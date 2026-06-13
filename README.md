@@ -1,19 +1,29 @@
-# Voyage View Fast Canvas V31 — Simplified Smooth Camera
+# Voyage View Fast Canvas V33 — Restored Four Zoom Controls
 
-This version removes the complicated camera controls and keeps only three:
+Fixes:
+- Restored from a working base after the V31 blank-map issue.
+- Removed leftover broken JavaScript references to old hidden controls.
+- Added the requested four zoom controls:
+  - Overview zoom
+  - Follow sailed route zoom
+  - Current position zoom
+  - Final route view zoom
+- Kept only two timing controls:
+  - Stationary time seconds
+  - Total flyover time seconds
 
-- Zoom amount
-- Stationary time seconds
-- Total flyover time seconds
+Zoom meaning:
+- Negative = farther out
+- 0 = Fit Route
+- Positive = closer in
 
-The camera sequence is automatic and smooth:
-
-Overview → Start → Follow sailed route → Current position hold → Final route view
-
-Suggested settings:
-- Zoom amount: 1.0–2.0
-- Stationary time: 8–14 seconds
-- Total flyover time: 30–40 seconds
+Suggested start:
+- Overview zoom: -0.75
+- Follow sailed route zoom: 1.25
+- Current position zoom: 1.75
+- Final route view zoom: -0.25
+- Stationary time: 12
+- Total flyover time: 36
 
 Upload only:
 - index.html
