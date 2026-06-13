@@ -1,9 +1,20 @@
-# Voyage View Fast Canvas V24 — Flyover Follows Sailed Route
+# Voyage View Fast Canvas V25 — Flight Controls + Storage Fix
 
-Changes from V23:
-- Fixed the animation so the camera flyover from START to current position follows the actual sailed RTZ route.
-- It no longer cuts straight across the map on the shortest path.
-- The flyover still zooms in gradually and blends smoothly into the close-current view.
+Changes from V24:
+- Added more control over the overview flight:
+  - Overview hold seconds
+  - Flyover zoom amount
+  - Flyover seconds
+  - Zoom-to-start seconds
+  - Return seconds
+- Added Preview Flyover Mid button.
+- Fixed browser save/load storage so uploaded RTZ/data should persist after refresh.
+- Added Clear saved browser data button.
+
+Notes:
+- Extra old JSON/RTZ/CSS files in GitHub repo are not used by this single-file index.html.
+- If the page opens an old route, it is usually browser localStorage/cache or an older deployed index.html.
+- Upload only index.html and optional README.md for this version.
 
 Upload only:
 - index.html
