@@ -1,22 +1,9 @@
-# Voyage View Fast Canvas V23 — Strong Close Zoom
+# Voyage View Fast Canvas V24 — Flyover Follows Sailed Route
 
-Fixes from V22:
-- Close zoom amount now works the same way as Far-out amount.
-- Close zoom amount is now relative to Fit Route.
-- Added Preview Close button.
-
-Scale:
-- 0.0 = Fit Route
-- 1.0 = about 2x closer
-- 2.0 = about 4x closer
-- 3.0 = about 8x closer
-- 4.0–5.0 = very close
-
-Workflow:
-1. Change Far-out amount / Close zoom amount.
-2. Click Apply update.
-3. Click Preview Overview or Preview Close.
-4. Generate video.
+Changes from V23:
+- Fixed the animation so the camera flyover from START to current position follows the actual sailed RTZ route.
+- It no longer cuts straight across the map on the shortest path.
+- The flyover still zooms in gradually and blends smoothly into the close-current view.
 
 Upload only:
 - index.html

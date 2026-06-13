@@ -197,7 +197,7 @@ input:focus, textarea:focus { border-color: rgba(112,223,255,.6); }
 </div>
 
 <script>
-const DEFAULT_DATA = {"vessel":"NORMAND MAXIMUS","title":"VOYAGE UPDATE","from":"Uaru Field, Guyana","to":"Las Palmas, Gran Canaria","dateLT":"2026-06-11","timeLT":"00:00","position":{"lat":10.013333333333334,"lon":-53.00333333333333},"navigation":{"cog":68,"sog":12.0,"hdg":70,"avgSog":12.0},"manual":{"etaEnabled":false,"eta":"","metricsEnabled":false,"sailed":null,"toGo":null,"total":null,"progress":null},"route":{"name":"Uaru Field Guyana - Las Palmas","waypoints":[{"seq":1,"id":"2","name":"","lat":7.956464,"lon":-56.916364},{"seq":2,"id":"11","name":"","lat":7.968903,"lon":-56.896033},{"seq":3,"id":"12","name":"","lat":8.123021,"lon":-56.840899},{"seq":4,"id":"13","name":"Buoy","lat":11.936551,"lon":-49.065186},{"seq":5,"id":"1","name":"Las Palmas Coast","lat":27.699771,"lon":-15.30229},{"seq":6,"id":"5","name":"","lat":27.790994,"lon":-15.263451},{"seq":7,"id":"3","name":"","lat":27.99901,"lon":-15.272485},{"seq":8,"id":"4","name":"","lat":28.095538,"lon":-15.353137},{"seq":9,"id":"6","name":"Pilot","lat":28.113942,"lon":-15.383892},{"seq":10,"id":"7","name":"","lat":28.11415,"lon":-15.405577},{"seq":11,"id":"8","name":"","lat":28.116801,"lon":-15.409253},{"seq":12,"id":"9","name":"","lat":28.123519,"lon":-15.409863},{"seq":13,"id":"10","name":"","lat":28.130027,"lon":-15.410924}]},"summary":"Proceeding from Uaru Field, Guyana to Las Palmas, Gran Canaria. Route and ETA are updated from RTZ, current position and average SOG.","appVersion":"v23","animation":{"closeZoomEnabled":true,"closeZoomLevel":6.2,"closeHoldSeconds":16,"overviewZoomOut":0.35}};
+const DEFAULT_DATA = {"vessel":"NORMAND MAXIMUS","title":"VOYAGE UPDATE","from":"Uaru Field, Guyana","to":"Las Palmas, Gran Canaria","dateLT":"2026-06-11","timeLT":"00:00","position":{"lat":10.013333333333334,"lon":-53.00333333333333},"navigation":{"cog":68,"sog":12.0,"hdg":70,"avgSog":12.0},"manual":{"etaEnabled":false,"eta":"","metricsEnabled":false,"sailed":null,"toGo":null,"total":null,"progress":null},"route":{"name":"Uaru Field Guyana - Las Palmas","waypoints":[{"seq":1,"id":"2","name":"","lat":7.956464,"lon":-56.916364},{"seq":2,"id":"11","name":"","lat":7.968903,"lon":-56.896033},{"seq":3,"id":"12","name":"","lat":8.123021,"lon":-56.840899},{"seq":4,"id":"13","name":"Buoy","lat":11.936551,"lon":-49.065186},{"seq":5,"id":"1","name":"Las Palmas Coast","lat":27.699771,"lon":-15.30229},{"seq":6,"id":"5","name":"","lat":27.790994,"lon":-15.263451},{"seq":7,"id":"3","name":"","lat":27.99901,"lon":-15.272485},{"seq":8,"id":"4","name":"","lat":28.095538,"lon":-15.353137},{"seq":9,"id":"6","name":"Pilot","lat":28.113942,"lon":-15.383892},{"seq":10,"id":"7","name":"","lat":28.11415,"lon":-15.405577},{"seq":11,"id":"8","name":"","lat":28.116801,"lon":-15.409253},{"seq":12,"id":"9","name":"","lat":28.123519,"lon":-15.409863},{"seq":13,"id":"10","name":"","lat":28.130027,"lon":-15.410924}]},"summary":"Proceeding from Uaru Field, Guyana to Las Palmas, Gran Canaria. Route and ETA are updated from RTZ, current position and average SOG.","appVersion":"v24","animation":{"closeZoomEnabled":true,"closeZoomLevel":6.2,"closeHoldSeconds":16,"overviewZoomOut":0.35}};
 
 const state = {
   data: structuredClone(DEFAULT_DATA),
@@ -935,6 +935,37 @@ function lerpView(a,b,t) {
   };
 }
 
+
+function sailedFlyoverView(ratio) {
+  // Follow the actual sailed RTZ route from start to current/projection point,
+  // instead of moving in a straight line across the map.
+  const t = easeInOut(clamp(ratio, 0, 1));
+  const start = routeStartView();
+  const current = currentPositionView();
+  const split = splitRoute();
+
+  if (!split.sailed || split.sailed.length < 2) return lerpView(start, current, t);
+
+  const partial = trimRoute(split.sailed, t);
+  const point = partial[partial.length - 1] || split.sailed[0];
+
+  // Zoom in gradually while the camera travels along the sailed route.
+  const z = start.zoom + (current.zoom - start.zoom) * t;
+  const p = mercator(point[1], point[0], z);
+
+  let routeView = {zoom: z, cx: p.x, cy: p.y};
+
+  // Blend into the final close-current view near the end,
+  // so there is no snap when the hold phase begins.
+  if (t < 0.10) {
+    return lerpView(start, routeView, t / 0.10);
+  }
+  if (t > 0.82) {
+    return lerpView(routeView, current, (t - 0.82) / 0.18);
+  }
+  return routeView;
+}
+
 function setAnimatedView(elapsed) {
   // Route overview -> start/route -> close coastal-safe current view -> final readable route view.
   const d = state.data;
@@ -956,7 +987,7 @@ function setAnimatedView(elapsed) {
   } else if (elapsed < t2) {
     state.view = lerpView(wide, start, (elapsed-t1)/(t2-t1));
   } else if (elapsed < t3) {
-    state.view = lerpView(start, current, (elapsed-t2)/(t3-t2));
+    state.view = sailedFlyoverView((elapsed-t2)/(t3-t2));
   } else if (elapsed < t4) {
     state.view = current;
   } else if (elapsed < t5) {
@@ -1066,7 +1097,7 @@ function loadFromLocalStorage() {
     const s=localStorage.getItem(voyage-view-fast-v20-data);
     if(!s) return;
     const saved=JSON.parse(s);
-    if(saved.appVersion !== "v23") return;
+    if(saved.appVersion !== "v24") return;
     state.data=saved;
   } catch(e){}
 }
