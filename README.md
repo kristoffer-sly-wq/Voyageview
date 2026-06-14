@@ -1,18 +1,10 @@
-# Voyage View Fast Canvas V39 — Matched Flyover Speed + Orange Progress
+# Voyage View Fast Canvas V40 — Camera Alignment Fix
 
-Fixes from V38:
-- Flyover route-follow time now means exactly the time spent flying along the sailed route.
-- The value is no longer split between overview/start/blend phases.
-- The orange sailed-route progress now uses the exact same route progress ratio as the camera.
-- Camera route speed and orange line growth should now match.
-
-Video phases:
-- 4s overview
-- 7s transition to start
-- user-selected route-follow flyover time
-- 3s blend to current position
-- user-selected stationary hold
-- automatic final zoom-out
+Fixes from V39:
+- Start point view now uses the same route-camera alignment as the flyover.
+- This removes the strange movement when going from start view into route-follow.
+- Current position zoom now centers directly on the vessel/current position.
+- Orange route progress and flyover camera speed remain synchronized.
 
 Upload only:
 - index.html
