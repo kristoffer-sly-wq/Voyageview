@@ -3,7 +3,7 @@
 <head>
 <meta charset="UTF-8" />
 <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-<title>Voyage View — Fast Canvas</title>
+<title>Voyage View — Fast Canvas V45</title>
 <style>
 :root {
   --bg: #04101e;
@@ -145,18 +145,19 @@ input:focus, textarea:focus { border-color: rgba(112,223,255,.6); }
       <h1 id="mainTitle">NORMAND MAXIMUS — VOYAGE UPDATE</h1>
     </div>
     <div class="actions">
-      <label class="filebtn">Upload RTZ<input id="rtzInput" type="file" accept=".rtz,.xml"></label>
-      <button id="fitBtn">Fit Route</button>
-      <button id="overviewBtn">Preview Overview</button>
-      <button id="startPreviewBtn">Preview Start</button>
-      <button id="closePreviewBtn">Preview Close</button>
-      <button id="followPreviewBtn">Preview Follow</button>
-      <button id="finalPreviewBtn">Preview Final</button>
-      <button id="worldBtn">World</button>
-      <button id="darkBtn" class="active">Dark</button>
-      <button id="lightBtn">Light</button>
-      <button id="pngBtn">Download PNG</button>
-      <button id="videoBtn" class="primary">Download 1-Min Video</button>
+      <label class="filebtn">Import RTZ Route<input id="rtzInput" type="file" accept=".rtz,.xml"></label>
+      <button id="fitBtn">Fit Full Route</button>
+      <button id="overviewBtn">Preview 1: Overview</button>
+      <button id="startPreviewBtn">Preview 2: Start View</button>
+      <button id="followPreviewBtn">Preview 3: Route Flyover</button>
+      <button id="closePreviewBtn">Preview 4: Current Position</button>
+      <button id="finalPreviewBtn">Preview 5: Final Route View</button>
+      <button id="worldBtn">World View</button>
+      <button id="darkBtn" class="active">Dark Map</button>
+      <button id="lightBtn">Light Map</button>
+      <button id="marineBtn">Marine Map (Worldwide)</button>
+      <button id="pngBtn">Export PNG</button>
+      <button id="videoBtn" class="primary">Export Video</button>
     </div>
   </header>
 
@@ -208,6 +209,11 @@ input:focus, textarea:focus { border-color: rgba(112,223,255,.6); }
           </div>
         </details>
 
+        <details>
+          <summary>Marine map source</summary>
+          <p class="help" style="margin-top:0">The <b>Marine Map (Worldwide)</b> button uses a stable global display stack: a light land/place-name base map, OpenSeaMap seamarks/lights/buoys, and OpenSeaMap depth contour tiles where those actual map tiles have coverage.</p>
+          <p class="help">This keeps worldwide coverage and avoids the slow/blank NOAA dependency. Depth information is now only from the actual map overlay; no fake or manually generated sounding numbers are drawn.</p>
+        </details>
 
         <details open>
           <summary>Video animation settings</summary>
@@ -273,7 +279,7 @@ input:focus, textarea:focus { border-color: rgba(112,223,255,.6); }
 </div>
 
 <script>
-const DEFAULT_DATA = {"vessel":"NORMAND MAXIMUS","title":"VOYAGE UPDATE","from":"Uaru Field, Guyana","to":"Las Palmas, Gran Canaria","dateLT":"2026-06-11","timeLT":"00:00","position":{"lat":10.013333333333334,"lon":-53.00333333333333},"navigation":{"cog":68,"sog":12.0,"hdg":70,"avgSog":12.0},"manual":{"etaEnabled":false,"eta":"","metricsEnabled":false,"sailed":null,"toGo":null,"total":null,"progress":null},"route":{"name":"Uaru Field Guyana - Las Palmas","waypoints":[{"seq":1,"id":"2","name":"","lat":7.956464,"lon":-56.916364},{"seq":2,"id":"11","name":"","lat":7.968903,"lon":-56.896033},{"seq":3,"id":"12","name":"","lat":8.123021,"lon":-56.840899},{"seq":4,"id":"13","name":"Buoy","lat":11.936551,"lon":-49.065186},{"seq":5,"id":"1","name":"Las Palmas Coast","lat":27.699771,"lon":-15.30229},{"seq":6,"id":"5","name":"","lat":27.790994,"lon":-15.263451},{"seq":7,"id":"3","name":"","lat":27.99901,"lon":-15.272485},{"seq":8,"id":"4","name":"","lat":28.095538,"lon":-15.353137},{"seq":9,"id":"6","name":"Pilot","lat":28.113942,"lon":-15.383892},{"seq":10,"id":"7","name":"","lat":28.11415,"lon":-15.405577},{"seq":11,"id":"8","name":"","lat":28.116801,"lon":-15.409253},{"seq":12,"id":"9","name":"","lat":28.123519,"lon":-15.409863},{"seq":13,"id":"10","name":"","lat":28.130027,"lon":-15.410924}]},"summary":"Proceeding from Uaru Field, Guyana to Las Palmas, Gran Canaria. Route and ETA are updated from RTZ, current position and average SOG.","appVersion":"v41","animation":{"cameraEnabled":true,"overviewZoom":-0.75,"routeZoom":1.25,"currentZoom":1.75,"finalZoom":-0.25,"stationarySeconds":12,"totalFlyoverSeconds":36,"closeZoomEnabled":true,"closeZoomLevel":1.75,"flyoverZoomAmount":1.25,"closeHoldSeconds":12,"startZoom":0.25,"endHoldSeconds":6}};
+const DEFAULT_DATA = {"vessel":"NORMAND MAXIMUS","title":"VOYAGE UPDATE","from":"Uaru Field, Guyana","to":"Las Palmas, Gran Canaria","dateLT":"2026-06-11","timeLT":"00:00","position":{"lat":10.013333333333334,"lon":-53.00333333333333},"navigation":{"cog":68,"sog":12.0,"hdg":70,"avgSog":12.0},"manual":{"etaEnabled":false,"eta":"","metricsEnabled":false,"sailed":null,"toGo":null,"total":null,"progress":null},"route":{"name":"Uaru Field Guyana - Las Palmas","waypoints":[{"seq":1,"id":"2","name":"","lat":7.956464,"lon":-56.916364},{"seq":2,"id":"11","name":"","lat":7.968903,"lon":-56.896033},{"seq":3,"id":"12","name":"","lat":8.123021,"lon":-56.840899},{"seq":4,"id":"13","name":"Buoy","lat":11.936551,"lon":-49.065186},{"seq":5,"id":"1","name":"Las Palmas Coast","lat":27.699771,"lon":-15.30229},{"seq":6,"id":"5","name":"","lat":27.790994,"lon":-15.263451},{"seq":7,"id":"3","name":"","lat":27.99901,"lon":-15.272485},{"seq":8,"id":"4","name":"","lat":28.095538,"lon":-15.353137},{"seq":9,"id":"6","name":"Pilot","lat":28.113942,"lon":-15.383892},{"seq":10,"id":"7","name":"","lat":28.11415,"lon":-15.405577},{"seq":11,"id":"8","name":"","lat":28.116801,"lon":-15.409253},{"seq":12,"id":"9","name":"","lat":28.123519,"lon":-15.409863},{"seq":13,"id":"10","name":"","lat":28.130027,"lon":-15.410924}]},"summary":"Proceeding from Uaru Field, Guyana to Las Palmas, Gran Canaria. Route and ETA are updated from RTZ, current position and average SOG.","chart":{"customName":"Marine Map (Worldwide)","customUrl":"","customMaxZoom":14},"appVersion":"v59","animation":{"cameraEnabled":true,"overviewZoom":-0.75,"routeZoom":1.25,"currentZoom":1.75,"finalZoom":-0.25,"stationarySeconds":12,"totalFlyoverSeconds":36,"closeZoomEnabled":true,"closeZoomLevel":1.75,"flyoverZoomAmount":1.25,"closeHoldSeconds":12,"startZoom":0.25,"endHoldSeconds":6}};
 
 const state = {
   data: structuredClone(DEFAULT_DATA),
@@ -282,8 +288,13 @@ const state = {
   mapStyle: "dark",
   tileCache: new Map(),
   tileErrors: new Set(),
+  noaaViewportCache: new Map(),
+  noaaViewportErrors: new Set(),
+  noaaPendingCount: 0,
   isRecording: false,
+  exportLeanTiles: false,
   routeDraw: 1,
+  renderScheduled: false,
   mouse: { dragging: false, sx: 0, sy: 0, view: null }
 };
 const STORAGE_KEY = "voyage-view-fast-v41-data";
@@ -293,7 +304,7 @@ const logoImage = new Image();
 logoImage.src = LOGO_DATA_URI;
 
 const el = {};
-const ids = ["dashCanvas","mainTitle","rtzInput","fitBtn","overviewBtn","startPreviewBtn","closePreviewBtn","finalPreviewBtn","followPreviewBtn","flyoverPreviewBtn","endPreviewBtn","worldBtn","darkBtn","lightBtn","pngBtn","videoBtn","vessel","title","from","to","dateLT","timeLT","lat","lon","cog","sog","hdg","avgSog","cameraEnabled","overviewZoom","startZoom","routeZoom","currentZoom","finalZoom","stationarySeconds","endHoldSeconds","totalFlyoverSeconds","summaryText","etaEnabled","manualEta","metricsEnabled","manualSailed","manualToGo","manualTotal","manualProgress","applyBtn","saveBtn","clearSavedBtn","recordProgress","recordText","recordTime","recordBar","videoLengthText","timelinePreview","tlOverview","tlStart","tlFly","tlHold","tlReturn"];
+const ids = ["dashCanvas","mainTitle","rtzInput","fitBtn","overviewBtn","startPreviewBtn","closePreviewBtn","finalPreviewBtn","followPreviewBtn","flyoverPreviewBtn","endPreviewBtn","worldBtn","darkBtn","lightBtn","marineBtn","pngBtn","videoBtn","vessel","title","from","to","dateLT","timeLT","lat","lon","cog","sog","hdg","avgSog","cameraEnabled","overviewZoom","startZoom","routeZoom","currentZoom","finalZoom","stationarySeconds","endHoldSeconds","totalFlyoverSeconds","summaryText","etaEnabled","manualEta","metricsEnabled","manualSailed","manualToGo","manualTotal","manualProgress","applyBtn","saveBtn","clearSavedBtn","recordProgress","recordText","recordTime","recordBar","videoLengthText","timelinePreview","tlOverview","tlStart","tlFly","tlHold","tlReturn"];
 for (const id of ids) el[id] = document.getElementById(id);
 
 const ctx = el.dashCanvas.getContext("2d");
@@ -315,7 +326,29 @@ function init() {
   fitRoute();
   bindEvents();
   render();
-  setInterval(() => render(), 800);
+  // Keep the static screen fresh for tile loads, but do not interrupt video export frames.
+  setInterval(() => { if (!state.isRecording) requestRender(); }, 800);
+}
+
+function requestRender() {
+  if (state.isRecording) return;
+  if (state.renderScheduled) return;
+  state.renderScheduled = true;
+  requestAnimationFrame(() => {
+    state.renderScheduled = false;
+    render();
+  });
+}
+
+
+function setMapStyle(style) {
+  state.mapStyle = style;
+  const styleButtons = { dark: "darkBtn", light: "lightBtn", ocean: "marineBtn" };
+  const activeButton = styleButtons[style] || "darkBtn";
+  ["darkBtn", "lightBtn", "marineBtn"].forEach(id => {
+    if (el[id]) el[id].classList.toggle("active", id === activeButton);
+  });
+  render();
 }
 
 function bindEvents() {
@@ -332,8 +365,9 @@ function bindEvents() {
   el.followPreviewBtn.addEventListener("click", () => { applyForm(); state.view = sailedFlyoverView(0.5); render(); });
   el.finalPreviewBtn.addEventListener("click", () => { applyForm(); state.view = endRouteViewObject(); render(); });
   el.worldBtn.addEventListener("click", () => { worldView(); render(); });
-  el.darkBtn.addEventListener("click", () => { state.mapStyle = "dark"; el.darkBtn.classList.add("active"); el.lightBtn.classList.remove("active"); render(); });
-  el.lightBtn.addEventListener("click", () => { state.mapStyle = "light"; el.lightBtn.classList.add("active"); el.darkBtn.classList.remove("active"); render(); });
+  el.darkBtn.addEventListener("click", () => setMapStyle("dark"));
+  el.lightBtn.addEventListener("click", () => setMapStyle("light"));
+  el.marineBtn.addEventListener("click", () => setMapStyle("ocean"));
 
   el.dashCanvas.addEventListener("mousedown", e => {
     state.mouse.dragging = true;
@@ -353,7 +387,7 @@ function bindEvents() {
   el.dashCanvas.addEventListener("wheel", e => {
     e.preventDefault();
     const oldZoom = state.view.zoom;
-    state.view.zoom = clamp(state.view.zoom + (e.deltaY < 0 ? 0.35 : -0.35), 1, 10);
+    state.view.zoom = clamp(state.view.zoom + (e.deltaY < 0 ? 0.35 : -0.35), 1, maxMapZoom());
     const factor = Math.pow(2, state.view.zoom - oldZoom);
     state.view.cx *= factor;
     state.view.cy *= factor;
@@ -415,6 +449,7 @@ function applyForm() {
   d.navigation.sog = num(el.sog.value, d.navigation.sog);
   d.navigation.hdg = num(el.hdg.value, d.navigation.hdg);
   d.navigation.avgSog = num(el.avgSog.value, d.navigation.avgSog);
+  applyChartForm(false);
   d.summary = el.summaryText.value.trim() || d.summary || "";
   d.animation = d.animation || {};
   d.animation.cameraEnabled = el.cameraEnabled.checked;
@@ -449,6 +484,7 @@ function fillForm() {
   el.lat.value = fmtLat(d.position.lat); el.lon.value = fmtLon(d.position.lon);
   el.cog.value = d.navigation.cog; el.sog.value = d.navigation.sog; el.hdg.value = d.navigation.hdg; el.avgSog.value = d.navigation.avgSog;
   el.summaryText.value = d.summary || "";
+  d.chart = d.chart || {};
   d.animation = d.animation || {
     cameraEnabled:true,
     overviewZoom:-0.75,
@@ -545,6 +581,8 @@ function sideArea() { return {x:1320, y:158, w:558, h:858}; }
 
 function render(routeT = state.routeDraw) {
   const W = 1920, H = 1080;
+  ctx.imageSmoothingEnabled = true;
+  ctx.imageSmoothingQuality = state.isRecording ? "medium" : "high";
   ctx.clearRect(0,0,W,H);
   drawBackground();
   drawHeader();
@@ -578,13 +616,20 @@ function drawHeader() {
 }
 
 
+function isBrightMap() { return ["light", "ocean"].includes(state.mapStyle); }
+function maxMapZoom() { return state.mapStyle === "ocean" ? 14 : 10; }
+function mapModeTitle() {
+  if (state.mapStyle === "ocean") return "Marine Map (Worldwide)";
+  return "Route Map";
+}
+
 function mapChip(x,y,w,h) {
-  const fill = state.mapStyle === "light" ? "rgba(9,24,42,.68)" : "rgba(8,21,38,.62)";
-  const stroke = state.mapStyle === "light" ? "rgba(255,255,255,.14)" : "rgba(255,255,255,.10)";
+  const fill = isBrightMap() ? "rgba(9,24,42,.68)" : "rgba(8,21,38,.62)";
+  const stroke = isBrightMap() ? "rgba(255,255,255,.14)" : "rgba(255,255,255,.10)";
   roundRect(x,y,w,h,8,fill,stroke);
 }
-function mapTextFill() { return state.mapStyle === "light" ? "#ffffff" : "#eaf4ff"; }
-function mapTextSubFill() { return state.mapStyle === "light" ? "#d8e6f4" : "#b9cde2"; }
+function mapTextFill() { return isBrightMap() ? "#ffffff" : "#eaf4ff"; }
+function mapTextSubFill() { return isBrightMap() ? "#d8e6f4" : "#b9cde2"; }
 
 function drawMap(routeT) {
   const a = mapArea();
@@ -597,47 +642,100 @@ function drawMap(routeT) {
 
   // Clean map title and legend without dark background boxes.
   ctx.save();
-  ctx.lineWidth = state.mapStyle === "light" ? 5.5 : 5;
-  ctx.strokeStyle = state.mapStyle === "light" ? "rgba(255,255,255,.96)" : "rgba(3,10,18,.92)";
-  ctx.fillStyle = state.mapStyle === "light" ? "#061A2E" : "#F2F8FF";
+  ctx.lineWidth = isBrightMap() ? 5.5 : 5;
+  ctx.strokeStyle = isBrightMap() ? "rgba(255,255,255,.96)" : "rgba(3,10,18,.92)";
+  ctx.fillStyle = isBrightMap() ? "#061A2E" : "#F2F8FF";
   ctx.font = "900 24px Segoe UI, Arial";
-  ctx.shadowColor = state.mapStyle === "light" ? "rgba(255,255,255,.55)" : "rgba(0,0,0,.45)";
+  ctx.shadowColor = isBrightMap() ? "rgba(255,255,255,.55)" : "rgba(0,0,0,.45)";
   ctx.shadowBlur = 3;
-  ctx.strokeText("Route Map", a.x+18, a.y+38);
-  ctx.fillText("Route Map", a.x+18, a.y+38);
+  const mapTitle = mapModeTitle();
+  ctx.strokeText(mapTitle, a.x+18, a.y+38);
+  ctx.fillText(mapTitle, a.x+18, a.y+38);
   ctx.restore();
   drawLegend(a.x+20, a.y+66);
 }
 
+
 function drawTiles(a) {
   const z = state.view?.zoom ?? 2;
-  const tileZ = clamp(Math.ceil(z), 1, 7);
+
+  // V59 performance reset:
+  // - The original file was fast because it used one base tile layer capped at z7.
+  // - The later marine stack added multiple overlays and high tile zooms during animation.
+  // For export/recording we now render like the original fast path: one stable base layer,
+  // capped at z7. Live Marine Map can still show the worldwide marine overlays.
+  const recording = !!state.isRecording;
+  const maxTileZ = recording ? 7 : (state.mapStyle === "ocean" ? 10 : 7);
+  const tileZ = clamp(Math.ceil(z), 1, maxTileZ);
   const scale = Math.pow(2, z - tileZ);
   const tileSize = 256 * scale;
-  const worldScale = Math.pow(2, z - tileZ);
   const centerAtTileZ = {x: state.view.cx / Math.pow(2, z - tileZ), y: state.view.cy / Math.pow(2, z - tileZ)};
   const topLeftX = centerAtTileZ.x - a.w/(2*scale);
   const topLeftY = centerAtTileZ.y - a.h/(2*scale);
   const n = Math.pow(2, tileZ);
 
-  ctx.fillStyle = state.mapStyle === "light" ? "#dde8f1" : "#061423";
+  ctx.fillStyle = state.mapStyle === "ocean" ? "#d8edf3" : (isBrightMap() ? "#dde8f1" : "#061423");
   ctx.fillRect(a.x,a.y,a.w,a.h);
 
+  if (state.mapStyle === "ocean") {
+    // Always draw the reliable global land/place-name base. This is the fast layer
+    // used during export so movement returns to original smoothness.
+    drawTileLayer(a, "light", tileZ, scale, tileSize, topLeftX, topLeftY, n);
+
+    if (!recording) {
+      // Live view gets marine overlays. Export skips them because these extra tile
+      // layers were the main cause of the sloppy/slow video render regression.
+      if (tileZ >= 2) {
+        ctx.save();
+        ctx.globalAlpha = 0.96;
+        drawTileLayer(a, "depthContours", tileZ, scale, tileSize, topLeftX, topLeftY, n);
+        ctx.restore();
+      }
+
+      ctx.save();
+      ctx.globalAlpha = 0.98;
+      drawTileLayer(a, "seamark", tileZ, scale, tileSize, topLeftX, topLeftY, n);
+      ctx.restore();
+    }
+
+    drawMarineMapStatus(a, tileZ);
+  } else {
+    drawTileLayer(a, state.mapStyle, tileZ, scale, tileSize, topLeftX, topLeftY, n);
+  }
+}
+
+function drawMarineMapStatus(a, tileZ) {
+  ctx.save();
+  ctx.font = "900 12px Segoe UI, Arial";
+  const text = tileZ >= 4
+    ? "OSM + OpenSeaMap + depth contours"
+    : "Worldwide marine overview";
+  const chipH = 24;
+  const bottomInset = 12;
+  const x = a.x + 14;
+  const y = a.y + a.h - chipH - bottomInset;
+  const w = Math.min(a.w * 0.58, ctx.measureText(text).width + 24);
+  roundRect(x, y, w, chipH, 9, "rgba(255,255,255,.88)", "rgba(0,45,80,.20)");
+  ctx.fillStyle = "#06324f";
+  ctx.fillText(text, x + 12, y + 16);
+  ctx.restore();
+}
+
+function drawTileLayer(a, style, tileZ, scale, tileSize, topLeftX, topLeftY, n) {
   const minTx = Math.floor(topLeftX/256)-1, maxTx = Math.floor((topLeftX + a.w/scale)/256)+1;
   const minTy = Math.floor(topLeftY/256)-1, maxTy = Math.floor((topLeftY + a.h/scale)/256)+1;
-
+  const isOverlay = ["seamark", "depthContours"].includes(style);
   for (let ty=minTy; ty<=maxTy; ty++) {
     if (ty < 0 || ty >= n) continue;
     for (let tx=minTx; tx<=maxTx; tx++) {
       const wx = ((tx % n) + n) % n;
-      const key = `${state.mapStyle}/${tileZ}/${wx}/${ty}`;
-      const img = getTile(state.mapStyle, tileZ, wx, ty);
+      const img = getTile(style, tileZ, wx, ty);
       const dx = a.x + (tx*256 - topLeftX)*scale;
       const dy = a.y + (ty*256 - topLeftY)*scale;
       if (img && img.complete && img.naturalWidth) {
         try { ctx.drawImage(img, dx, dy, tileSize+1, tileSize+1); } catch(e) {}
-      } else {
-        ctx.fillStyle = state.mapStyle === "light" ? "#d7e2ea" : "#07192b";
+      } else if (!isOverlay) {
+        ctx.fillStyle = state.mapStyle === "ocean" ? "#d8edf3" : (isBrightMap() ? "#d7e2ea" : "#07192b");
         ctx.fillRect(dx, dy, tileSize+1, tileSize+1);
       }
     }
@@ -648,19 +746,220 @@ function getTile(style,z,x,y) {
   const key = `${style}/${z}/${x}/${y}`;
   if (state.tileCache.has(key)) return state.tileCache.get(key);
   if (state.tileErrors.has(key)) return null;
+
+  // V58: during video export, do not start new expensive marine overlay requests.
+  // Already-cached seamarks/contours still draw, but missing overlay tiles are skipped
+  // instead of slowing the whole render/record loop. The light base map is still
+  // allowed to load so the TV video has land/place context.
+  if (state.exportLeanTiles && ["seamark", "depthContours"].includes(style)) return null;
+
   const img = new Image();
+  // Keep the canvas origin-clean for PNG/video export. If a tile server does not
+  // allow CORS, the tile will simply fail and the safe fallback map remains.
   img.crossOrigin = "anonymous";
-  img.onload = () => render();
-  img.onerror = () => { state.tileErrors.add(key); };
+  img.onload = () => requestRender();
+  img.onerror = () => { state.tileErrors.add(key); requestRender(); };
   if (style === "light") img.src = `https://a.basemaps.cartocdn.com/rastertiles/voyager/${z}/${x}/${y}@2x.png`;
+  else if (style === "seamark") img.src = `https://tiles.openseamap.org/seamark/${z}/${x}/${y}.png`;
+  else if (style === "depthContours") img.src = depthContourTileUrl(z, x, y);
   else img.src = `https://a.basemaps.cartocdn.com/dark_all/${z}/${x}/${y}@2x.png`;
   state.tileCache.set(key,img);
   return img;
 }
 
+function tileBbox3857(z, x, y) {
+  const origin = 20037508.342789244;
+  const resolution = (2 * origin) / (256 * Math.pow(2, z));
+  const minX = x * 256 * resolution - origin;
+  const maxX = (x + 1) * 256 * resolution - origin;
+  const maxY = origin - y * 256 * resolution;
+  const minY = origin - (y + 1) * 256 * resolution;
+  return [minX, minY, maxX, maxY].map(v => v.toFixed(3)).join(",");
+}
+
+function viewportBbox3857(a) {
+  const z = state.view?.zoom ?? 2;
+  const origin = 20037508.342789244;
+  const resolution = (2 * origin) / (256 * Math.pow(2, z));
+  const left = (state.view?.cx ?? 0) - a.w / 2;
+  const right = (state.view?.cx ?? 0) + a.w / 2;
+  const top = (state.view?.cy ?? 0) - a.h / 2;
+  const bottom = (state.view?.cy ?? 0) + a.h / 2;
+  const minX = left * resolution - origin;
+  const maxX = right * resolution - origin;
+  const maxY = origin - top * resolution;
+  const minY = origin - bottom * resolution;
+  return [minX, minY, maxX, maxY].map(v => v.toFixed(3)).join(",");
+}
+
+function noaaViewportKey(a) {
+  const z = Number(state.view?.zoom ?? 2);
+  const cx = Number(state.view?.cx ?? 0);
+  const cy = Number(state.view?.cy ?? 0);
+  return `noaaViewport/${z.toFixed(3)}/${Math.round(cx)}/${Math.round(cy)}/${Math.round(a.w)}x${Math.round(a.h)}`;
+}
+
+function noaaViewportChartUrl(a) {
+  const bbox = viewportBbox3857(a);
+  const base = "https://gis.charttools.noaa.gov/arcgis/rest/services/MCS/NOAAChartDisplay/MapServer/exts/MaritimeChartService/MapServer/export";
+  const width = Math.max(320, Math.round(a.w));
+  const height = Math.max(240, Math.round(a.h));
+  const params = new URLSearchParams({
+    bbox,
+    bboxSR: "102100",
+    imageSR: "102100",
+    size: `${width},${height}`,
+    format: "png32",
+    transparent: "false",
+    f: "image"
+  });
+  return `${base}?${params.toString()}`;
+}
+
+function getNoaaViewportImage(a) {
+  const key = noaaViewportKey(a);
+  if (state.noaaViewportCache.has(key)) return state.noaaViewportCache.get(key);
+  if (state.noaaViewportErrors.has(key)) return null;
+
+  // During video export or active dragging, do not create a new heavy chart export for every frame.
+  // The base map still draws immediately, and the full NOAA chart loads when the view is stable.
+  if (state.isRecording || state.mouse.dragging || state.noaaPendingCount >= 1) return null;
+
+  const img = new Image();
+  img.crossOrigin = "anonymous";
+  state.noaaPendingCount += 1;
+  img.onload = () => {
+    state.noaaPendingCount = Math.max(0, state.noaaPendingCount - 1);
+    render();
+  };
+  img.onerror = () => {
+    state.noaaPendingCount = Math.max(0, state.noaaPendingCount - 1);
+    state.noaaViewportErrors.add(key);
+    render();
+  };
+  img.src = noaaViewportChartUrl(a);
+  state.noaaViewportCache.set(key, img);
+  return img;
+}
+
+function drawNoaaViewportLayer(a) {
+  const img = getNoaaViewportImage(a);
+  if (img && img.complete && img.naturalWidth) {
+    try { ctx.drawImage(img, a.x, a.y, a.w, a.h); } catch(e) {}
+    return;
+  }
+
+  ctx.save();
+  ctx.font = "900 13px Segoe UI, Arial";
+  const text = state.isRecording
+    ? "NOAA chart held during video motion for speed"
+    : "Loading NOAA chart image… route remains live";
+  const w = ctx.measureText(text).width + 24;
+  roundRect(a.x + 16, a.y + a.h - 66, w, 28, 9, "rgba(255,255,255,.86)", "rgba(0,45,80,.18)");
+  ctx.fillStyle = "#06324f";
+  ctx.fillText(text, a.x + 28, a.y + a.h - 47);
+  ctx.restore();
+}
+
+function drawNoaaChartStatus(a) {
+  if (state.mapStyle !== "noaa") return;
+  ctx.save();
+  ctx.font = "900 12px Segoe UI, Arial";
+  const text = "NOAA cached chart tiles — U.S. coverage only — not for navigation";
+  const w = ctx.measureText(text).width + 22;
+  roundRect(a.x + 16, a.y + a.h - 66, w, 26, 9, "rgba(255,255,255,.82)", "rgba(0,45,80,.18)");
+  ctx.fillStyle = "#06324f";
+  ctx.fillText(text, a.x + 27, a.y + a.h - 48);
+  ctx.restore();
+}
+
+function depthContourTileUrl(z, x, y) {
+  const bbox = tileBbox3857(z, x, y);
+  return `https://depth.openseamap.org/cgi-bin/mapserv.fcgi?LAYERS=contour,contour2&NUMZOOMLEVELS=22&TYPE=png&TRANSPARENT=TRUE&SERVICE=WMS&VERSION=1.1.1&REQUEST=GetMap&STYLES=&FORMAT=image%2Fpng&SRS=EPSG%3A900913&BBOX=${bbox}&WIDTH=256&HEIGHT=256`;
+}
+
+function noaaPaperChartTileUrl(z, x, y) {
+  // NOAA's cached chart tile service is the right format for this canvas map.
+  // ArcGIS tile path order is /tile/{z}/{y}/{x}.
+  return `https://encdirect.noaa.gov/arcgis/rest/services/MarineChart_Services/NOAACharts/MapServer/tile/${z}/${y}/${x}`;
+}
+
+function applyChartForm(shouldSave = true) {
+  const d = state.data;
+  d.chart = d.chart || {};
+  d.chart.customName = "Marine Map (Worldwide)";
+  d.chart.customUrl = "";
+  d.chart.customMaxZoom = 14;
+  if (shouldSave) saveToLocalStorage();
+}
+
+function customChartName() {
+  return "Marine Map (Worldwide)";
+}
+
+function customChartUrl() {
+  return (state.data.chart?.customUrl || "").trim();
+}
+
+function customChartMaxZoom() {
+  return clamp(Math.round(num(state.data.chart?.customMaxZoom, 16)), 4, 20);
+}
+
+function customChartTileUrl(z, x, y) {
+  const template = customChartUrl();
+  if (!template) return "";
+  const bbox3857 = tileBbox3857(z, x, y);
+  const bbox4326 = tileBbox4326(z, x, y);
+  const quadkey = tileQuadkey(z, x, y);
+  return template
+    .replaceAll("{z}", encodeURIComponent(String(z)))
+    .replaceAll("{x}", encodeURIComponent(String(x)))
+    .replaceAll("{y}", encodeURIComponent(String(y)))
+    .replaceAll("{-y}", encodeURIComponent(String(Math.pow(2, z) - 1 - y)))
+    .replaceAll("{bbox3857}", encodeURIComponent(bbox3857))
+    .replaceAll("{bbox4326}", encodeURIComponent(bbox4326))
+    .replaceAll("{bbox}", encodeURIComponent(bbox3857))
+    .replaceAll("{quadkey}", encodeURIComponent(quadkey));
+}
+
+function tileBbox4326(z, x, y) {
+  const n = Math.pow(2, z);
+  const lon1 = x / n * 360 - 180;
+  const lon2 = (x + 1) / n * 360 - 180;
+  const lat1 = rad2deg(Math.atan(Math.sinh(Math.PI * (1 - 2 * (y + 1) / n))));
+  const lat2 = rad2deg(Math.atan(Math.sinh(Math.PI * (1 - 2 * y / n))));
+  return [lon1, lat1, lon2, lat2].map(v => v.toFixed(6)).join(",");
+}
+
+function tileQuadkey(z, x, y) {
+  let q = "";
+  for (let i = z; i > 0; i--) {
+    let digit = 0;
+    const mask = 1 << (i - 1);
+    if ((x & mask) !== 0) digit += 1;
+    if ((y & mask) !== 0) digit += 2;
+    q += String(digit);
+  }
+  return q;
+}
+
+function drawGlobalChartStatus(a, usingCustom) {
+  ctx.save();
+  ctx.font = "900 12px Segoe UI, Arial";
+  const text = usingCustom
+    ? `${customChartName()} source — check provider coverage/CORS — not for navigation`
+    : "No licensed global chart URL set — using open worldwide preview only";
+  const w = Math.min(a.w - 32, ctx.measureText(text).width + 22);
+  roundRect(a.x + 16, a.y + a.h - 66, w, 26, 9, "rgba(255,255,255,.84)", "rgba(0,45,80,.18)");
+  ctx.fillStyle = "#06324f";
+  ctx.fillText(text, a.x + 27, a.y + a.h - 48);
+  ctx.restore();
+}
+
+
 function drawGraticule(a) {
   ctx.save();
-  ctx.strokeStyle = state.mapStyle === "light" ? "rgba(0,30,60,.18)" : "rgba(255,255,255,.10)";
+  ctx.strokeStyle = isBrightMap() ? "rgba(0,30,60,.18)" : "rgba(255,255,255,.10)";
   ctx.lineWidth = 1;
   for (let lon=-180; lon<=180; lon+=20) {
     const p1 = mapProject(lon,-80,a), p2=mapProject(lon,80,a);
@@ -676,13 +975,15 @@ function drawGraticule(a) {
 
 function routePalette() {
   // Clear sailed vs remaining contrast.
-  if (state.mapStyle === "light") {
+  if (isBrightMap()) {
     return {
       full: "rgba(8, 21, 38, .10)",
       remaining: "#006CFF",
       remainingHalo: "rgba(255,255,255,.98)",
       sailed: "#F28C18",
       sailedHalo: "rgba(255,255,255,.98)",
+      sailedBorder: "rgba(242,140,24,.92)",
+      sailedPreview: "rgba(8,21,38,.34)",
       center: "rgba(8, 21, 38, .10)",
       activeOuter: "rgba(255,255,255,.18)",
       activeInner: "rgba(255,255,255,.18)"
@@ -694,11 +995,15 @@ function routePalette() {
     remainingHalo: "rgba(3,10,18,.96)",
     sailed: "#F4B04B",
     sailedHalo: "rgba(3,10,18,.96)",
+    sailedBorder: "rgba(244,176,75,.95)",
+    sailedPreview: "rgba(234,244,255,.24)",
     center: "rgba(234,244,255,.18)",
     activeOuter: "rgba(255,255,255,.14)",
     activeInner: "rgba(255,255,255,.14)"
   };
 }
+
+
 
 function drawRouteLines(a, routeT) {
   const pts = routePts();
@@ -714,7 +1019,12 @@ function drawRouteLines(a, routeT) {
 
   const animatedSailed = trimRoute(split.sailed, routeT);
 
-  // Sailed route: strong orange solid line.
+  // Sailed route preview: grey centre with a thin orange border so the viewer
+  // understands this is the sailed track before the animated orange fill arrives.
+  strokeRoute(split.sailed, a, palette.sailedBorder, 7.4, []);
+  strokeRoute(split.sailed, a, palette.sailedPreview, 4.7, []);
+
+  // Sailed route: strong orange solid line, animated in sync with the flyover.
   strokeRoute(animatedSailed, a, palette.sailedHalo, 9.5, []);
   strokeRoute(animatedSailed, a, palette.sailed, 6.2, []);
 
@@ -726,7 +1036,7 @@ function drawRouteLines(a, routeT) {
   const ship = mapProject(state.data.position.lon, state.data.position.lat, a);
   const projected = state.metrics?.projection?.projected || [state.data.position.lat, state.data.position.lon];
   const routePoint = mapProject(projected[1], projected[0], a);
-  const lightMode = state.mapStyle === "light";
+  const lightMode = isBrightMap();
 
   ctx.save();
   // Connector line: dark underlay + bright dashed overlay for both day and night.
@@ -805,7 +1115,7 @@ function drawActiveSegment(a) {
   if (!m || !pts[m.segmentIndex] || !pts[m.segmentIndex+1]) return;
 
   const seg = [pts[m.segmentIndex], pts[m.segmentIndex+1]];
-  strokeRoute(seg, a, state.mapStyle === "light" ? "rgba(255,255,255,.18)" : "rgba(255,255,255,.14)", 3.2, []);
+  strokeRoute(seg, a, isBrightMap() ? "rgba(255,255,255,.18)" : "rgba(255,255,255,.14)", 3.2, []);
 }
 
 function drawPanels() {
@@ -860,7 +1170,7 @@ function drawLegend(x,y) {
 
     // Larger clean color dot
     ctx.fillStyle = c;
-    ctx.strokeStyle = state.mapStyle === "light" ? "rgba(255,255,255,.98)" : "rgba(3,10,18,.98)";
+    ctx.strokeStyle = isBrightMap() ? "rgba(255,255,255,.98)" : "rgba(3,10,18,.98)";
     ctx.lineWidth = 3;
     ctx.beginPath();
     ctx.arc(dx, y-1, 6.5, 0, Math.PI*2);
@@ -868,10 +1178,10 @@ function drawLegend(x,y) {
     ctx.stroke();
 
     // Larger readable text with halo, no background chip
-    ctx.lineWidth = state.mapStyle === "light" ? 4.5 : 4;
-    ctx.strokeStyle = state.mapStyle === "light" ? "rgba(255,255,255,.98)" : "rgba(3,10,18,.95)";
-    ctx.fillStyle = state.mapStyle === "light" ? "#061A2E" : "#F2F8FF";
-    ctx.shadowColor = state.mapStyle === "light" ? "rgba(255,255,255,.45)" : "rgba(0,0,0,.35)";
+    ctx.lineWidth = isBrightMap() ? 4.5 : 4;
+    ctx.strokeStyle = isBrightMap() ? "rgba(255,255,255,.98)" : "rgba(3,10,18,.95)";
+    ctx.fillStyle = isBrightMap() ? "#061A2E" : "#F2F8FF";
+    ctx.shadowColor = isBrightMap() ? "rgba(255,255,255,.45)" : "rgba(0,0,0,.35)";
     ctx.shadowBlur = 2;
     ctx.strokeText(t, dx+14, y+4);
     ctx.fillText(t, dx+14, y+4);
@@ -987,14 +1297,19 @@ function routeCameraCenterAt(ratio) {
   }
 
   const t = clamp(ratio, 0, 1);
-  const pNow = pointAlongRoute(pts, t);
-  const pLook = pointAlongRoute(pts, Math.min(1, t + 0.025));
 
-  // Same look-ahead camera centre for both start view and route-follow view.
-  // This keeps the phases visually aligned.
+  // V57: smooth the camera centre over a small route window so the video does not
+  // visually snap at RTZ waypoint joins. The route geometry and progress math stay unchanged.
+  const pPrev = pointAlongRoute(pts, Math.max(0, t - 0.010));
+  const pNow = pointAlongRoute(pts, t);
+  const pLook = pointAlongRoute(pts, Math.min(1, t + 0.035));
+
+  const lonPrev = pNow[1] + shortLon(pNow[1], pPrev[1]);
+  const lonLook = pNow[1] + shortLon(pNow[1], pLook[1]);
+
   return {
-    lat: pNow[0] * 0.84 + pLook[0] * 0.16,
-    lon: pNow[1] + shortLon(pNow[1], pLook[1]) * 0.16
+    lat: pPrev[0] * 0.18 + pNow[0] * 0.58 + pLook[0] * 0.24,
+    lon: lonPrev * 0.18 + pNow[1] * 0.58 + lonLook * 0.24
   };
 }
 
@@ -1054,6 +1369,36 @@ function lerpView(a,b,t) {
   };
 }
 
+function viewBasePoint(v, baseZoom = 4) {
+  const scale = Math.pow(2, v.zoom - baseZoom);
+  return {x: v.cx / scale, y: v.cy / scale};
+}
+
+function viewFromBasePoint(base, zoom, baseZoom = 4) {
+  const scale = Math.pow(2, zoom - baseZoom);
+  return {zoom, cx: base.x * scale, cy: base.y * scale};
+}
+
+function startApproachView(wide, start, ratio) {
+  const r = clamp(ratio, 0, 1);
+
+  // V43: make the overview -> start transition feel like a camera approach.
+  // Pan toward the route start first, then let the zoom come in gently.
+  // This avoids the old diagonal zoom/pan motion that looked odd.
+  const a = viewBasePoint(wide);
+  const b = viewBasePoint(start);
+  const panT = smootherStep(Math.min(1, r / 0.74));
+  const zoomT = smootherStep(Math.max(0, (r - 0.18) / 0.82));
+
+  const zoom = wide.zoom + (start.zoom - wide.zoom) * zoomT;
+  const base = {
+    x: a.x + (b.x - a.x) * panT,
+    y: a.y + (b.y - a.y) * panT
+  };
+
+  return viewFromBasePoint(base, zoom);
+}
+
 
 function pointAlongRoute(pts, fraction) {
   if (!pts || pts.length === 0) return [0,0];
@@ -1106,6 +1451,12 @@ function smootherStep(t) {
   return t*t*t*(t*(t*6 - 15) + 10);
 }
 
+function flyoverProgressRatio(ratio) {
+  // Smooth start/stop for the route-follow phase. This removes the abrupt
+  // launch while keeping the camera and orange route-fill locked together.
+  return smootherStep(clamp(ratio, 0, 1));
+}
+
 function sailedFlyoverView(ratio) {
   const tRaw = clamp(ratio, 0, 1);
   const split = splitRoute();
@@ -1117,24 +1468,29 @@ function sailedFlyoverView(ratio) {
   // At t=0, return exactly the same view as Start point view.
   if (tRaw <= 0.0001) return startView;
 
-  // V40: position and orange-route progress use the same linear distance ratio.
-  // The start camera and flyover camera now use the same alignment helper.
-  const c = routeCameraCenterAt(tRaw);
+  // V42: camera movement eases in instead of launching at full speed.
+  // The orange route-fill uses the same progress function, so it remains synced.
+  const travelT = flyoverProgressRatio(tRaw);
+
+  // The start camera and flyover camera use the same alignment helper.
+  const c = routeCameraCenterAt(travelT);
 
   const anim = state.data.animation || {};
   const startAmt = Number(anim.startZoom ?? 0.25);
   const routeAmt = Number(anim.routeZoom ?? 1.25);
 
-  // Smooth zoom only; route distance progress remains linear.
+  // Smooth zoom only; route distance progress follows flyoverProgressRatio().
   const zoomBlend = smootherStep(Math.min(1, tRaw / 0.55));
   const zoomAmount = startAmt + (routeAmt - startAmt) * zoomBlend;
   const z = zoomFromFit(zoomAmount);
 
   const routeView = viewFromLatLon(c.lat, c.lon, z);
 
-  // Keep the first seconds locked visually to the start view, then ease in.
-  if (tRaw < 0.10) {
-    return lerpView(startView, routeView, smootherStep(tRaw / 0.10));
+  // Keep the first moments visually attached to the start view, then ease in.
+  // This prevents the flyover from feeling like a hard cut into motion.
+  const launchBlend = 0.16;
+  if (tRaw < launchBlend) {
+    return lerpView(startView, routeView, smootherStep(tRaw / launchBlend));
   }
 
   return routeView;
@@ -1167,10 +1523,11 @@ function routeDrawAtElapsed(elapsed) {
   const t2 = t1 + timing.zoomToStart;
   const t3 = t2 + timing.routeTravel;
 
-  // V39: orange progress uses the exact same ratio as the flyover camera.
+  // Orange progress uses the exact same softened ratio as the flyover camera.
   if (elapsed < t2) return 0;
   if (elapsed < t3) {
-    return clamp((elapsed - t2) / Math.max(0.1, (t3 - t2)), 0, 1);
+    const raw = clamp((elapsed - t2) / Math.max(0.1, (t3 - t2)), 0, 1);
+    return flyoverProgressRatio(raw);
   }
   return 1;
 }
@@ -1189,7 +1546,7 @@ function updateTimelinePreview() {
 
   el.videoLengthText.textContent = fmtDuration(total);
   el.timelinePreview.textContent =
-    `Overview ${Math.round(t.overviewHold)}s · Start transition ${Math.round(t.zoomToStart)}s · ` +
+    `Overview ${Math.round(t.overviewHold)}s · Smooth start approach ${Math.round(t.zoomToStart)}s · ` +
     `Actual route-follow flyover ${Math.round(t.routeTravel)}s · Current hold ${Math.round(t.stationary)}s · ` +
     `Final zoom-out ${Math.round(t.returnTime)}s · End hold ${Math.round(t.endHold)}s`;
 
@@ -1231,7 +1588,7 @@ function setAnimatedView(elapsed) {
     if (elapsed < t1) {
       state.view = wide;
     } else if (elapsed < t2) {
-      state.view = safeView(lerpView(wide, start, (elapsed-t1)/Math.max(0.1,t2-t1)), wide);
+      state.view = safeView(startApproachView(wide, start, (elapsed-t1)/Math.max(0.1,t2-t1)), wide);
     } else if (elapsed < t3) {
       state.view = safeView(sailedFlyoverView((elapsed-t2)/Math.max(0.1,t3-t2)), start);
     } else if (elapsed < t4) {
@@ -1254,35 +1611,131 @@ function easeInOut(t) {
   return smootherStep(t);
 }
 
+function selectVideoMime() {
+  if (!window.MediaRecorder || !MediaRecorder.isTypeSupported) return "";
+  // V59: restore the original fast recording behavior. In-browser MP4/H.264 and
+  // VP9 can be much slower on some ship/office PCs, so prefer the lightest stable
+  // browser recorder first. MP4 is still attempted if WebM is not available.
+  const candidates = [
+    "video/webm;codecs=vp8",
+    "video/webm",
+    "video/mp4;codecs=avc1.42E01E",
+    "video/mp4;codecs=h264",
+    "video/mp4",
+    "video/webm;codecs=vp9"
+  ];
+  return candidates.find(type => MediaRecorder.isTypeSupported(type)) || "";
+}
+
+function videoExtensionForMime(mime) {
+  return String(mime || "").includes("mp4") ? "mp4" : "webm";
+}
+
+function assertCanvasExportReady() {
+  if (!el.dashCanvas.captureStream) {
+    throw new Error("This browser does not support canvas video capture.");
+  }
+  if (!window.MediaRecorder) {
+    throw new Error("This browser does not support MediaRecorder video export.");
+  }
+  try {
+    // Throws if any previously drawn map tile has tainted the canvas.
+    ctx.getImageData(0, 0, 1, 1);
+  } catch (e) {
+    throw new Error("Video export is blocked by a map tile that does not allow browser recording. Switch to Dark Map or Light Map and try again.");
+  }
+}
+
+function sleep(ms) {
+  return new Promise(resolve => setTimeout(resolve, ms));
+}
+
+async function waitForAnimationFrame() {
+  return new Promise(resolve => requestAnimationFrame(resolve));
+}
+
 async function recordVideo() {
-  if(state.isRecording) return;
-  state.isRecording=true; el.videoBtn.disabled=true; el.recordProgress.classList.add("show");
-  const duration=Math.max(20, cameraTiming().totalVideo), fps=30, stream=el.dashCanvas.captureStream(fps), chunks=[];
-  const mime=["video/webm;codecs=vp9","video/webm;codecs=vp8","video/webm"].find(t=>MediaRecorder.isTypeSupported(t)) || "video/webm";
-  const rec=new MediaRecorder(stream,{mimeType:mime,videoBitsPerSecond:12000000});
-  rec.ondataavailable=e=>{if(e.data.size)chunks.push(e.data);};
+  if (state.isRecording) return;
+
   const originalView = cloneView(state.view);
-  const start=performance.now(); rec.start();
-  await new Promise(resolve=>{
-    function frame(now) {
-      const elapsed=(now-start)/1000, t=Math.min(1,elapsed/duration);
-      // Data panels are visible from second 0.
-      // Orange sailed-route progress now follows the flyover camera.
-      setAnimatedView(elapsed);
-      state.routeDraw = routeDrawAtElapsed(elapsed);
-      render(state.routeDraw);
-      el.recordTime.textContent=`${Math.max(0,Math.ceil(duration-elapsed))}s`;
-      el.recordBar.style.width=`${Math.round(t*100)}%`;
-      if(elapsed<duration) requestAnimationFrame(frame); else resolve();
-    }
-    requestAnimationFrame(frame);
-  });
-  const blob=await new Promise(resolve=>{rec.onstop=()=>resolve(new Blob(chunks,{type:"video/webm"})); rec.stop();});
-  state.view = originalView;
-  state.routeDraw=1; render(); 
-  const url=URL.createObjectURL(blob), a=document.createElement("a");
-  a.href=url; a.download=`Voyage_View_${safe(state.data.vessel)}_${state.data.dateLT}_${Math.round(duration)}s.webm`; a.click(); URL.revokeObjectURL(url);
-  el.recordProgress.classList.remove("show"); el.videoBtn.disabled=false; state.isRecording=false;
+  const originalRouteDraw = state.routeDraw;
+  let stream = null;
+  let rec = null;
+
+  try {
+    applyForm();
+
+    state.isRecording = true;
+    state.exportLeanTiles = true;
+    el.videoBtn.disabled = true;
+    el.recordProgress.classList.add("show");
+
+    // Draw once before capture, then verify the canvas is recordable.
+    render(state.routeDraw);
+    assertCanvasExportReady();
+
+    // V59: return to the original real-time requestAnimationFrame recorder.
+    // The fixed offline frame loop from V57/V58 made export slower than the original.
+    const duration = Math.max(20, cameraTiming().totalVideo);
+    const fps = 30;
+    stream = el.dashCanvas.captureStream(fps);
+    const chunks = [];
+    const mime = selectVideoMime();
+    const options = mime ? { mimeType: mime, videoBitsPerSecond: 12000000 } : { videoBitsPerSecond: 12000000 };
+    rec = new MediaRecorder(stream, options);
+    rec.ondataavailable = e => { if (e.data && e.data.size) chunks.push(e.data); };
+
+    const start = performance.now();
+    rec.start(250);
+
+    await new Promise(resolve => {
+      function frame(now) {
+        const elapsed = (now - start) / 1000;
+        const t = Math.min(1, elapsed / duration);
+
+        setAnimatedView(elapsed);
+        state.routeDraw = routeDrawAtElapsed(elapsed);
+        render(state.routeDraw);
+
+        el.recordTime.textContent = `${Math.max(0, Math.ceil(duration - elapsed))}s`;
+        el.recordBar.style.width = `${Math.round(t * 100)}%`;
+
+        if (elapsed < duration) requestAnimationFrame(frame);
+        else resolve();
+      }
+      requestAnimationFrame(frame);
+    });
+
+    const blob = await new Promise((resolve, reject) => {
+      rec.onstop = () => resolve(new Blob(chunks, { type: rec.mimeType || mime || "video/webm" }));
+      rec.onerror = event => reject(event.error || new Error("MediaRecorder failed."));
+      rec.stop();
+    });
+
+    if (!blob.size) throw new Error("The browser produced an empty video file.");
+
+    const url = URL.createObjectURL(blob);
+    const a = document.createElement("a");
+    const ext = videoExtensionForMime(blob.type || mime);
+    a.href = url;
+    a.download = `Voyage_View_${safe(state.data.vessel)}_${state.data.dateLT}_${Math.round(duration)}s.${ext}`;
+    document.body.appendChild(a);
+    a.click();
+    setTimeout(() => { URL.revokeObjectURL(url); a.remove(); }, 1500);
+  } catch (e) {
+    console.error(e);
+    alert(e?.message || "Video export failed.");
+  } finally {
+    if (stream) stream.getTracks().forEach(track => track.stop());
+    state.view = originalView;
+    state.routeDraw = originalRouteDraw ?? 1;
+    state.isRecording = false;
+    state.exportLeanTiles = false;
+    el.recordProgress.classList.remove("show");
+    el.videoBtn.disabled = false;
+    el.recordBar.style.width = "0%";
+    render(state.routeDraw);
+  }
 }
 
 function downloadPng() {
@@ -1300,14 +1753,14 @@ function glow(x,y,r,c) { const g=ctx.createRadialGradient(x,y,0,x,y,r); g.addCol
 function label(x,y,t,s) {
   ctx.save();
   ctx.lineWidth = 4;
-  ctx.strokeStyle = state.mapStyle === "light" ? "rgba(255,255,255,.98)" : "rgba(3,10,18,.95)";
-  ctx.fillStyle = state.mapStyle === "light" ? "#051629" : "#eaf4ff";
+  ctx.strokeStyle = isBrightMap() ? "rgba(255,255,255,.98)" : "rgba(3,10,18,.95)";
+  ctx.fillStyle = isBrightMap() ? "#051629" : "#eaf4ff";
   ctx.font="900 17px Segoe UI,Arial";
   ctx.strokeText(t,x,y);
   ctx.fillText(t,x,y);
 
   ctx.lineWidth = 3;
-  ctx.fillStyle = state.mapStyle === "light" ? "#123049" : "#9fb7d0";
+  ctx.fillStyle = isBrightMap() ? "#123049" : "#9fb7d0";
   ctx.font="700 16px Segoe UI,Arial";
   ctx.strokeText(s,x,y+22);
   ctx.fillText(s,x,y+22);
@@ -1322,8 +1775,8 @@ function pointLabel(p,t) {
 
   ctx.save();
   ctx.lineWidth = 4;
-  ctx.strokeStyle = state.mapStyle === "light" ? "rgba(255,255,255,.98)" : "rgba(3,10,18,.95)";
-  ctx.fillStyle = state.mapStyle === "light" ? "#051629" : "#eaf4ff";
+  ctx.strokeStyle = isBrightMap() ? "rgba(255,255,255,.98)" : "rgba(3,10,18,.95)";
+  ctx.fillStyle = isBrightMap() ? "#051629" : "#eaf4ff";
   ctx.font="900 15px Segoe UI,Arial";
   ctx.strokeText(t,p.x+10,p.y-8);
   ctx.fillText(t,p.x+10,p.y-8);
@@ -1356,7 +1809,8 @@ function loadFromLocalStorage() {
     const s = localStorage.getItem(STORAGE_KEY);
     if (!s) return;
     const saved = JSON.parse(s);
-    if (saved.appVersion !== "v41") return;
+    // Keep user data from earlier V41+ files; the saved voyage fields are still compatible.
+    if (!String(saved.appVersion || "").match(/^v(4[1-9]|5[0-9])$/)) return;
     state.data = saved;
   } catch(e) {}
 }

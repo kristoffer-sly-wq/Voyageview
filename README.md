@@ -1,21 +1,15 @@
-# Voyage View Fast Canvas V41 — Short Flyover + End Hold
+# Voyage View Fast Canvas V59 — Performance Regression Reset
 
-Changes from V40:
-- Flyover route-follow time can now be set as low as 5 seconds.
-- Added End zoomed-out hold seconds.
-- Timeline/video length preview includes the end hold.
-- Video stays on the final zoomed-out route view for the selected end hold time.
+This version fixes the slow/sloppy video export regression by reverting the performance-sensitive export path closer to the original fast renderer.
 
-Controls:
-- Overview zoom
-- Start point zoom
-- Follow sailed route zoom
-- Current position zoom
-- Final route view zoom
-- Stationary time seconds
-- End zoomed-out hold seconds
-- Flyover route-follow time seconds
+Changes from V58:
+- Video export uses the original real-time `requestAnimationFrame` recording loop again.
+- Removed the slower fixed/offline frame stepping loop used in V57/V58.
+- Export now prefers the faster browser recorder path first instead of prioritizing potentially slow MP4/H.264/VP9 encoders.
+- During recording, Marine Map renders with one reliable worldwide land/place-name base layer capped at z7, like the original renderer.
+- Live Marine Map still keeps OpenSeaMap seamark/depth-contour overlays where available.
+- RTZ import, coordinates, projection, route order, route progress, flyover/camera timing, and route geometry were not changed.
 
-Upload only:
-- index.html
-- README.md optional
+Notes:
+- A guaranteed MP4 file from a browser-only HTML app depends on the browser's MediaRecorder support. Fast export is prioritized in this build because the previous MP4-first/fixed-frame approach caused the regression.
+- For onboard TV display, export should now behave much closer to the original fast file.
