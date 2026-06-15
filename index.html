@@ -217,7 +217,7 @@ input:focus, textarea:focus { border-color: rgba(112,223,255,.6); }
 
         <details open>
           <summary>Video animation settings</summary>
-          <label class="checkbox"><input id="cameraEnabled" type="checkbox"> Use smooth route-following camera</label>
+          <label class="checkbox"><input id="cameraEnabled" type="checkbox"> Use smooth route-following camera <span class="small">(off = simple overview/current zoom)</span></label>
           <div class="formgrid">
             <label>Overview zoom
               <input id="overviewZoom" type="number" step="0.25" min="-3" max="3">
@@ -268,7 +268,7 @@ input:focus, textarea:focus { border-color: rgba(112,223,255,.6); }
           <button id="saveBtn">Download voyage-data.json</button>
           <button id="clearSavedBtn" type="button">Clear saved browser data</button>
         </div>
-        <p class="help"><b>Flyover route-follow time</b> can now be as low as 5 seconds. <b>End zoomed-out hold</b> controls how long the video stays on the final route view before ending.</p>
+        <p class="help"><b>Flyover route-follow time</b> controls the route-following phase when smooth camera is enabled. If smooth camera is unchecked, the video uses a simple full-route overview → current-position zoom → zoom-out sequence instead.</p>
         <div id="recordProgress" class="progress">
           <div class="progress-top"><span id="recordText">Recording…</span><span id="recordTime">60s</span></div>
           <div class="bar"><span id="recordBar"></span></div>
@@ -279,7 +279,7 @@ input:focus, textarea:focus { border-color: rgba(112,223,255,.6); }
 </div>
 
 <script>
-const DEFAULT_DATA = {"vessel":"NORMAND MAXIMUS","title":"VOYAGE UPDATE","from":"Uaru Field, Guyana","to":"Las Palmas, Gran Canaria","dateLT":"2026-06-11","timeLT":"00:00","position":{"lat":10.013333333333334,"lon":-53.00333333333333},"navigation":{"cog":68,"sog":12.0,"hdg":70,"avgSog":12.0},"manual":{"etaEnabled":false,"eta":"","metricsEnabled":false,"sailed":null,"toGo":null,"total":null,"progress":null},"route":{"name":"Uaru Field Guyana - Las Palmas","waypoints":[{"seq":1,"id":"2","name":"","lat":7.956464,"lon":-56.916364},{"seq":2,"id":"11","name":"","lat":7.968903,"lon":-56.896033},{"seq":3,"id":"12","name":"","lat":8.123021,"lon":-56.840899},{"seq":4,"id":"13","name":"Buoy","lat":11.936551,"lon":-49.065186},{"seq":5,"id":"1","name":"Las Palmas Coast","lat":27.699771,"lon":-15.30229},{"seq":6,"id":"5","name":"","lat":27.790994,"lon":-15.263451},{"seq":7,"id":"3","name":"","lat":27.99901,"lon":-15.272485},{"seq":8,"id":"4","name":"","lat":28.095538,"lon":-15.353137},{"seq":9,"id":"6","name":"Pilot","lat":28.113942,"lon":-15.383892},{"seq":10,"id":"7","name":"","lat":28.11415,"lon":-15.405577},{"seq":11,"id":"8","name":"","lat":28.116801,"lon":-15.409253},{"seq":12,"id":"9","name":"","lat":28.123519,"lon":-15.409863},{"seq":13,"id":"10","name":"","lat":28.130027,"lon":-15.410924}]},"summary":"Proceeding from Uaru Field, Guyana to Las Palmas, Gran Canaria. Route and ETA are updated from RTZ, current position and average SOG.","chart":{"customName":"Marine Map (Worldwide)","customUrl":"","customMaxZoom":14},"appVersion":"v62","animation":{"cameraEnabled":true,"overviewZoom":-0.75,"routeZoom":1.25,"currentZoom":1.75,"finalZoom":-0.25,"stationarySeconds":12,"totalFlyoverSeconds":36,"closeZoomEnabled":true,"closeZoomLevel":1.75,"flyoverZoomAmount":1.25,"closeHoldSeconds":12,"startZoom":0.25,"endHoldSeconds":6}};
+const DEFAULT_DATA = {"vessel":"NORMAND MAXIMUS","title":"VOYAGE UPDATE","from":"Uaru Field, Guyana","to":"Las Palmas, Gran Canaria","dateLT":"2026-06-11","timeLT":"00:00","position":{"lat":10.013333333333334,"lon":-53.00333333333333},"navigation":{"cog":68,"sog":12.0,"hdg":70,"avgSog":12.0},"manual":{"etaEnabled":false,"eta":"","metricsEnabled":false,"sailed":null,"toGo":null,"total":null,"progress":null},"route":{"name":"Uaru Field Guyana - Las Palmas","waypoints":[{"seq":1,"id":"2","name":"","lat":7.956464,"lon":-56.916364},{"seq":2,"id":"11","name":"","lat":7.968903,"lon":-56.896033},{"seq":3,"id":"12","name":"","lat":8.123021,"lon":-56.840899},{"seq":4,"id":"13","name":"Buoy","lat":11.936551,"lon":-49.065186},{"seq":5,"id":"1","name":"Las Palmas Coast","lat":27.699771,"lon":-15.30229},{"seq":6,"id":"5","name":"","lat":27.790994,"lon":-15.263451},{"seq":7,"id":"3","name":"","lat":27.99901,"lon":-15.272485},{"seq":8,"id":"4","name":"","lat":28.095538,"lon":-15.353137},{"seq":9,"id":"6","name":"Pilot","lat":28.113942,"lon":-15.383892},{"seq":10,"id":"7","name":"","lat":28.11415,"lon":-15.405577},{"seq":11,"id":"8","name":"","lat":28.116801,"lon":-15.409253},{"seq":12,"id":"9","name":"","lat":28.123519,"lon":-15.409863},{"seq":13,"id":"10","name":"","lat":28.130027,"lon":-15.410924}]},"summary":"Proceeding from Uaru Field, Guyana to Las Palmas, Gran Canaria. Route and ETA are updated from RTZ, current position and average SOG.","chart":{"customName":"Marine Map (Worldwide)","customUrl":"","customMaxZoom":14},"appVersion":"v63","animation":{"cameraEnabled":true,"overviewZoom":-0.75,"routeZoom":1.25,"currentZoom":1.75,"finalZoom":-0.25,"stationarySeconds":12,"totalFlyoverSeconds":36,"closeZoomEnabled":true,"closeZoomLevel":1.75,"flyoverZoomAmount":1.25,"closeHoldSeconds":12,"startZoom":0.25,"endHoldSeconds":6}};
 
 const state = {
   data: structuredClone(DEFAULT_DATA),
@@ -1509,12 +1509,34 @@ function sailedFlyoverView(ratio) {
 
 function cameraTiming() {
   const anim = state.data.animation || {};
+  const stationary = clamp(Number(anim.stationarySeconds ?? 12), 3, 25);
+  const endHold = clamp(Number(anim.endHoldSeconds ?? 6), 0, 30);
+
+  // V63: if smooth route-following is disabled, use a simple TV-friendly
+  // camera move: full-route overview -> current-position zoom -> zoom out again.
+  // This replaces the old disabled-camera behaviour that only froze on a fitted route view.
+  if (anim.cameraEnabled === false) {
+    const overviewHold = 4;
+    const zoomToCurrent = 8;
+    const returnTime = 8;
+    const totalVideo = Math.ceil(overviewHold + zoomToCurrent + stationary + returnTime + endHold + 2);
+    return {
+      mode: "simpleCurrent",
+      overviewHold,
+      zoomToStart: zoomToCurrent,
+      zoomToCurrent,
+      routeTravel: 0,
+      blendToCurrent: 0,
+      stationary,
+      returnTime,
+      endHold,
+      totalVideo
+    };
+  }
 
   // V41: This number now means exactly the time spent following the sailed route.
   // Minimum is 5s for fast preview/export options.
   const routeTravel = clamp(Number(anim.totalFlyoverSeconds ?? 36), 5, 110);
-  const stationary = clamp(Number(anim.stationarySeconds ?? 12), 3, 25);
-  const endHold = clamp(Number(anim.endHoldSeconds ?? 6), 0, 30);
 
   // Automatic support phases.
   const overviewHold = 4;
@@ -1524,11 +1546,15 @@ function cameraTiming() {
 
   const totalVideo = Math.ceil(overviewHold + zoomToStart + routeTravel + blendToCurrent + stationary + returnTime + endHold + 2);
 
-  return {overviewHold, zoomToStart, routeTravel, blendToCurrent, stationary, returnTime, endHold, totalVideo};
+  return {mode:"routeFollow", overviewHold, zoomToStart, routeTravel, blendToCurrent, stationary, returnTime, endHold, totalVideo};
 }
 
 function routeDrawAtElapsed(elapsed) {
   const timing = cameraTiming();
+
+  // Simple-current mode has no route-follow fill animation, so show the sailed
+  // route immediately while the camera zooms to/from the vessel position.
+  if (timing.mode === "simpleCurrent") return 1;
 
   const t1 = timing.overviewHold;
   const t2 = t1 + timing.zoomToStart;
@@ -1556,36 +1582,66 @@ function updateTimelinePreview() {
   const total = t.totalVideo;
 
   el.videoLengthText.textContent = fmtDuration(total);
-  el.timelinePreview.textContent =
-    `Overview ${Math.round(t.overviewHold)}s · Smooth start approach ${Math.round(t.zoomToStart)}s · ` +
-    `Actual route-follow flyover ${Math.round(t.routeTravel)}s · Current hold ${Math.round(t.stationary)}s · ` +
-    `Final zoom-out ${Math.round(t.returnTime)}s · End hold ${Math.round(t.endHold)}s`;
+
+  if (t.mode === "simpleCurrent") {
+    el.timelinePreview.textContent =
+      `Simple mode: overview ${Math.round(t.overviewHold)}s · Zoom to current ${Math.round(t.zoomToCurrent)}s · ` +
+      `Current hold ${Math.round(t.stationary)}s · Zoom back out ${Math.round(t.returnTime)}s · End hold ${Math.round(t.endHold)}s`;
+  } else {
+    el.timelinePreview.textContent =
+      `Overview ${Math.round(t.overviewHold)}s · Smooth start approach ${Math.round(t.zoomToStart)}s · ` +
+      `Actual route-follow flyover ${Math.round(t.routeTravel)}s · Current hold ${Math.round(t.stationary)}s · ` +
+      `Final zoom-out ${Math.round(t.returnTime)}s · End hold ${Math.round(t.endHold)}s`;
+  }
 
   const setW = (node, seconds) => {
     if (!node) return;
     node.style.width = `${Math.max(1, (seconds / total) * 100)}%`;
   };
   setW(el.tlOverview, t.overviewHold);
-  setW(el.tlStart, t.zoomToStart);
-  setW(el.tlFly, t.routeTravel + t.blendToCurrent);
+  setW(el.tlStart, t.mode === "simpleCurrent" ? t.zoomToCurrent : t.zoomToStart);
+  setW(el.tlFly, t.mode === "simpleCurrent" ? 0 : t.routeTravel + t.blendToCurrent);
   setW(el.tlHold, t.stationary);
   setW(el.tlReturn, t.returnTime + t.endHold);
 }
 
 function setAnimatedView(elapsed) {
-  // V37: dynamic-length smooth camera.
-  const anim = state.data.animation || {};
-  if (anim.cameraEnabled === false) {
-    state.view = fitRouteViewObject();
+  // V37/V63: dynamic-length camera. Smooth route-follow mode follows the sailed
+  // route. With smooth route disabled, use a simple overview/current/overview move.
+  const timing = cameraTiming();
+  const wide = safeView(wideRouteViewObject());
+  const current = safeView(currentPositionView(), wide);
+  const end = safeView(endRouteViewObject(), wide);
+
+  if (timing.mode === "simpleCurrent") {
+    const t1 = timing.overviewHold;
+    const t2 = t1 + timing.zoomToCurrent;
+    const t3 = t2 + timing.stationary;
+    const t4 = t3 + timing.returnTime;
+    const t5 = t4 + timing.endHold;
+
+    try {
+      if (elapsed < t1) {
+        state.view = wide;
+      } else if (elapsed < t2) {
+        state.view = safeView(lerpView(wide, current, (elapsed-t1)/Math.max(0.1,t2-t1)), current);
+      } else if (elapsed < t3) {
+        state.view = current;
+      } else if (elapsed < t4) {
+        state.view = safeView(lerpView(current, end, (elapsed-t3)/Math.max(0.1,t4-t3)), end);
+      } else if (elapsed < t5) {
+        state.view = end;
+      } else {
+        state.view = end;
+      }
+    } catch (e) {
+      state.view = fitRouteViewObject();
+    }
     return;
   }
 
-  const timing = cameraTiming();
-  const wide = safeView(wideRouteViewObject());
   const start = safeView(routeStartView(), wide);
   const routeEnd = safeView(sailedFlyoverView(1), start);
-  const current = safeView(currentPositionView(), routeEnd);
-  const end = safeView(endRouteViewObject(), wide);
 
   const t1 = timing.overviewHold;
   const t2 = t1 + timing.zoomToStart;
@@ -1821,7 +1877,7 @@ function loadFromLocalStorage() {
     if (!s) return;
     const saved = JSON.parse(s);
     // Keep user data from earlier V41+ files; the saved voyage fields are still compatible.
-    if (!String(saved.appVersion || "").match(/^v(4[1-9]|[5-9][0-9])$/)) return;
+    if (!String(saved.appVersion || "").match(/^v(?:4[1-9]|[5-9]\d|[1-9]\d{2,})$/)) return;
     state.data = saved;
   } catch(e) {}
 }
