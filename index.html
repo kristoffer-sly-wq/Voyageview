@@ -229,7 +229,7 @@ input:focus, textarea:focus { border-color: rgba(112,223,255,.6); }
               <input id="routeZoom" type="number" step="0.25" min="-1" max="5">
             </label>
             <label>Current position zoom
-              <input id="currentZoom" type="number" step="0.25" min="0" max="5">
+              <input id="currentZoom" type="number" step="0.25" min="-2" max="5">
             </label>
             <label>Final route view zoom
               <input id="finalZoom" type="number" step="0.25" min="-3" max="3">
@@ -279,7 +279,7 @@ input:focus, textarea:focus { border-color: rgba(112,223,255,.6); }
 </div>
 
 <script>
-const DEFAULT_DATA = {"vessel":"NORMAND MAXIMUS","title":"VOYAGE UPDATE","from":"Uaru Field, Guyana","to":"Las Palmas, Gran Canaria","dateLT":"2026-06-11","timeLT":"00:00","position":{"lat":10.013333333333334,"lon":-53.00333333333333},"navigation":{"cog":68,"sog":12.0,"hdg":70,"avgSog":12.0},"manual":{"etaEnabled":false,"eta":"","metricsEnabled":false,"sailed":null,"toGo":null,"total":null,"progress":null},"route":{"name":"Uaru Field Guyana - Las Palmas","waypoints":[{"seq":1,"id":"2","name":"","lat":7.956464,"lon":-56.916364},{"seq":2,"id":"11","name":"","lat":7.968903,"lon":-56.896033},{"seq":3,"id":"12","name":"","lat":8.123021,"lon":-56.840899},{"seq":4,"id":"13","name":"Buoy","lat":11.936551,"lon":-49.065186},{"seq":5,"id":"1","name":"Las Palmas Coast","lat":27.699771,"lon":-15.30229},{"seq":6,"id":"5","name":"","lat":27.790994,"lon":-15.263451},{"seq":7,"id":"3","name":"","lat":27.99901,"lon":-15.272485},{"seq":8,"id":"4","name":"","lat":28.095538,"lon":-15.353137},{"seq":9,"id":"6","name":"Pilot","lat":28.113942,"lon":-15.383892},{"seq":10,"id":"7","name":"","lat":28.11415,"lon":-15.405577},{"seq":11,"id":"8","name":"","lat":28.116801,"lon":-15.409253},{"seq":12,"id":"9","name":"","lat":28.123519,"lon":-15.409863},{"seq":13,"id":"10","name":"","lat":28.130027,"lon":-15.410924}]},"summary":"Proceeding from Uaru Field, Guyana to Las Palmas, Gran Canaria. Route and ETA are updated from RTZ, current position and average SOG.","chart":{"customName":"Marine Map (Worldwide)","customUrl":"","customMaxZoom":14},"appVersion":"v59","animation":{"cameraEnabled":true,"overviewZoom":-0.75,"routeZoom":1.25,"currentZoom":1.75,"finalZoom":-0.25,"stationarySeconds":12,"totalFlyoverSeconds":36,"closeZoomEnabled":true,"closeZoomLevel":1.75,"flyoverZoomAmount":1.25,"closeHoldSeconds":12,"startZoom":0.25,"endHoldSeconds":6}};
+const DEFAULT_DATA = {"vessel":"NORMAND MAXIMUS","title":"VOYAGE UPDATE","from":"Uaru Field, Guyana","to":"Las Palmas, Gran Canaria","dateLT":"2026-06-11","timeLT":"00:00","position":{"lat":10.013333333333334,"lon":-53.00333333333333},"navigation":{"cog":68,"sog":12.0,"hdg":70,"avgSog":12.0},"manual":{"etaEnabled":false,"eta":"","metricsEnabled":false,"sailed":null,"toGo":null,"total":null,"progress":null},"route":{"name":"Uaru Field Guyana - Las Palmas","waypoints":[{"seq":1,"id":"2","name":"","lat":7.956464,"lon":-56.916364},{"seq":2,"id":"11","name":"","lat":7.968903,"lon":-56.896033},{"seq":3,"id":"12","name":"","lat":8.123021,"lon":-56.840899},{"seq":4,"id":"13","name":"Buoy","lat":11.936551,"lon":-49.065186},{"seq":5,"id":"1","name":"Las Palmas Coast","lat":27.699771,"lon":-15.30229},{"seq":6,"id":"5","name":"","lat":27.790994,"lon":-15.263451},{"seq":7,"id":"3","name":"","lat":27.99901,"lon":-15.272485},{"seq":8,"id":"4","name":"","lat":28.095538,"lon":-15.353137},{"seq":9,"id":"6","name":"Pilot","lat":28.113942,"lon":-15.383892},{"seq":10,"id":"7","name":"","lat":28.11415,"lon":-15.405577},{"seq":11,"id":"8","name":"","lat":28.116801,"lon":-15.409253},{"seq":12,"id":"9","name":"","lat":28.123519,"lon":-15.409863},{"seq":13,"id":"10","name":"","lat":28.130027,"lon":-15.410924}]},"summary":"Proceeding from Uaru Field, Guyana to Las Palmas, Gran Canaria. Route and ETA are updated from RTZ, current position and average SOG.","chart":{"customName":"Marine Map (Worldwide)","customUrl":"","customMaxZoom":14},"appVersion":"v62","animation":{"cameraEnabled":true,"overviewZoom":-0.75,"routeZoom":1.25,"currentZoom":1.75,"finalZoom":-0.25,"stationarySeconds":12,"totalFlyoverSeconds":36,"closeZoomEnabled":true,"closeZoomLevel":1.75,"flyoverZoomAmount":1.25,"closeHoldSeconds":12,"startZoom":0.25,"endHoldSeconds":6}};
 
 const state = {
   data: structuredClone(DEFAULT_DATA),
@@ -287,7 +287,7 @@ const state = {
   view: null,
   mapStyle: "dark",
   tileCache: new Map(),
-  tileErrors: new Set(),
+  tileErrors: new Map(),
   noaaViewportCache: new Map(),
   noaaViewportErrors: new Set(),
   noaaPendingCount: 0,
@@ -456,7 +456,7 @@ function applyForm() {
   d.animation.overviewZoom = clamp(num(el.overviewZoom.value, d.animation.overviewZoom ?? -0.75), -3, 3);
   d.animation.startZoom = clamp(num(el.startZoom.value, d.animation.startZoom ?? 0.25), -2, 5);
   d.animation.routeZoom = clamp(num(el.routeZoom.value, d.animation.routeZoom ?? 1.25), -1, 5);
-  d.animation.currentZoom = clamp(num(el.currentZoom.value, d.animation.currentZoom ?? 1.75), 0, 5);
+  d.animation.currentZoom = clamp(num(el.currentZoom.value, d.animation.currentZoom ?? 1.75), -2, 5);
   d.animation.finalZoom = clamp(num(el.finalZoom.value, d.animation.finalZoom ?? -0.25), -3, 3);
   d.animation.stationarySeconds = clamp(num(el.stationarySeconds.value, d.animation.stationarySeconds ?? 12), 3, 25);
   d.animation.endHoldSeconds = clamp(num(el.endHoldSeconds.value, d.animation.endHoldSeconds ?? 6), 0, 30);
@@ -600,9 +600,9 @@ function drawBackground() {
 
 function drawHeader() {
   // Clean video/canvas header with logo top-left.
-  const logoSize = 58;
-  const logoX = 42;
-  const logoY = 34;
+  const logoSize = 76;
+  const logoX = 38;
+  const logoY = 22;
 
   if (logoImage.complete && logoImage.naturalWidth) {
     try {
@@ -612,7 +612,7 @@ function drawHeader() {
 
   ctx.fillStyle = "#eaf4ff";
   ctx.font = "900 54px Segoe UI, Arial";
-  ctx.fillText("NORMAND MAXIMUS — VOYAGE UPDATE", 116, 92);
+  ctx.fillText("NORMAND MAXIMUS — VOYAGE UPDATE", 132, 92);
 }
 
 
@@ -659,13 +659,14 @@ function drawMap(routeT) {
 function drawTiles(a) {
   const z = state.view?.zoom ?? 2;
 
-  // V59 performance reset:
-  // - The original file was fast because it used one base tile layer capped at z7.
-  // - The later marine stack added multiple overlays and high tile zooms during animation.
-  // For export/recording we now render like the original fast path: one stable base layer,
-  // capped at z7. Live Marine Map can still show the worldwide marine overlays.
+  // V60: keep export fast, but restore proper zoomed-in live Marine Map loading.
+  // V59 capped live Marine Map tiles at z10, which made close-up map views stretch
+  // low-detail tiles instead of loading the real higher-zoom base/seamark tiles.
+  // Recording still uses the original-style z7 cap for performance. Live Marine Map
+  // can use z14, matching the manual zoom limit and earlier working versions.
   const recording = !!state.isRecording;
-  const maxTileZ = recording ? 7 : (state.mapStyle === "ocean" ? 10 : 7);
+  const liveMarineMaxZ = 14;
+  const maxTileZ = recording ? 7 : (state.mapStyle === "ocean" ? liveMarineMaxZ : 7);
   const tileZ = clamp(Math.ceil(z), 1, maxTileZ);
   const scale = Math.pow(2, z - tileZ);
   const tileSize = 256 * scale;
@@ -684,11 +685,19 @@ function drawTiles(a) {
 
     if (!recording) {
       // Live view gets marine overlays. Export skips them because these extra tile
-      // layers were the main cause of the sloppy/slow video render regression.
+      // layers were the main cause of the slow video render regression. Depth
+      // contour WMS is kept slightly capped because high-zoom contour tiles are
+      // heavier and often sparse; seamarks/base map still use the actual live zoom.
       if (tileZ >= 2) {
+        const contourZ = Math.min(tileZ, 12);
+        const contourScale = scale * Math.pow(2, tileZ - contourZ);
+        const contourTileSize = 256 * contourScale;
+        const contourTopLeftX = topLeftX / Math.pow(2, tileZ - contourZ);
+        const contourTopLeftY = topLeftY / Math.pow(2, tileZ - contourZ);
+        const contourN = Math.pow(2, contourZ);
         ctx.save();
         ctx.globalAlpha = 0.96;
-        drawTileLayer(a, "depthContours", tileZ, scale, tileSize, topLeftX, topLeftY, n);
+        drawTileLayer(a, "depthContours", contourZ, contourScale, contourTileSize, contourTopLeftX, contourTopLeftY, contourN);
         ctx.restore();
       }
 
@@ -745,7 +754,9 @@ function drawTileLayer(a, style, tileZ, scale, tileSize, topLeftX, topLeftY, n) 
 function getTile(style,z,x,y) {
   const key = `${style}/${z}/${x}/${y}`;
   if (state.tileCache.has(key)) return state.tileCache.get(key);
-  if (state.tileErrors.has(key)) return null;
+  const failedAt = state.tileErrors.get(key);
+  if (failedAt && Date.now() - failedAt < 30000) return null;
+  if (failedAt) state.tileErrors.delete(key);
 
   // V58: during video export, do not start new expensive marine overlay requests.
   // Already-cached seamarks/contours still draw, but missing overlay tiles are skipped
@@ -757,8 +768,8 @@ function getTile(style,z,x,y) {
   // Keep the canvas origin-clean for PNG/video export. If a tile server does not
   // allow CORS, the tile will simply fail and the safe fallback map remains.
   img.crossOrigin = "anonymous";
-  img.onload = () => requestRender();
-  img.onerror = () => { state.tileErrors.add(key); requestRender(); };
+  img.onload = () => { state.tileErrors.delete(key); requestRender(); };
+  img.onerror = () => { state.tileErrors.set(key, Date.now()); requestRender(); };
   if (style === "light") img.src = `https://a.basemaps.cartocdn.com/rastertiles/voyager/${z}/${x}/${y}@2x.png`;
   else if (style === "seamark") img.src = `https://tiles.openseamap.org/seamark/${z}/${x}/${y}.png`;
   else if (style === "depthContours") img.src = depthContourTileUrl(z, x, y);
@@ -1810,7 +1821,7 @@ function loadFromLocalStorage() {
     if (!s) return;
     const saved = JSON.parse(s);
     // Keep user data from earlier V41+ files; the saved voyage fields are still compatible.
-    if (!String(saved.appVersion || "").match(/^v(4[1-9]|5[0-9])$/)) return;
+    if (!String(saved.appVersion || "").match(/^v(4[1-9]|[5-9][0-9])$/)) return;
     state.data = saved;
   } catch(e) {}
 }
