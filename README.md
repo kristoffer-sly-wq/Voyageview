@@ -1,13 +1,13 @@
-# Voyage View Fast Canvas V64 — Marine Export + Current Zoom + Anchored Final Zoom
+# Voyage View Fast Canvas V65 — Marine Export Detail + Anchored Zoom-Out
 
-Changes from V63:
-- Marine Map (Worldwide) now remains Marine Map during video export instead of visually falling back to the plain Light Map.
-- Marine overlays are allowed during export with a capped recording zoom for performance.
-- Current position zoom range increased from -2…5 to -2…8.
-- Final preview / final zoom-out now stays anchored on the current vessel position, so it zooms out from that location instead of sliding away toward the route centre.
-- Smooth route-following and simple overview/current/overview mode are preserved.
-- RTZ import, coordinate parsing, projection, route order, route progress and vessel position calculations were not changed.
+Changes from V63/V64:
+- Uses the old/original-style real-time video export loop instead of the slow fixed-frame render path.
+- Marine Map now renders in export using the same close-zoom tile level as live preview, so close renders no longer downgrade to Light Map only.
+- OpenSeaMap seamark and actual depth-contour overlays are allowed during export where the tiles are available.
+- Current position zoom range is now -2 to 8.
+- Final zoom-out now first zooms out from the current vessel position, then pans to the full-route center.
+- No RTZ import, coordinate parser, projection, route order, or route-progress math changes.
 
-Files:
-- index.html
-- README.md
+Notes:
+- Marine map detail still depends on internet/tile availability and OpenSeaMap coverage.
+- Depth contours are only from the actual map overlay; no fake/manual soundings are drawn.
