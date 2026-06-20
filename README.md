@@ -1,18 +1,25 @@
-# Voyage View Fast Canvas V67 — Correct Time-To-Go
+# Voyage View Fast Canvas V68 — Marine Map Export Preload
 
-Fixes from V66:
-- The ETA card no longer uses stale calendar distance when showing **time to go**.
-- The **time to go** line is now calculated from remaining distance / Avg SOG ETA, falling back to SOG if Avg SOG is not set.
-- Example: 26 NM remaining at 11.0 kn now displays about **2 hrs 22 min to go**, not 9 days.
-- Manual ETA still controls the displayed estimated arrival date/time.
+Changes from V67:
+- Fixes Marine Map not fully rendering during video export.
+- Before recording starts, the app now preloads the visible Marine Map tiles at key camera positions.
+- Export no longer starts immediately while close-zoom map tiles are still blank/loading.
+- OpenSeaMap seamark and depth-contour layers are kept in the export path.
+- Old failed tile marks are cleared before export so Marine Map tiles get a fresh load attempt.
+- Keeps the original-style real-time video recorder, instead of the slow fixed-frame renderer.
 
 Unchanged:
 - RTZ import
-- coordinate parsing
-- projection
-- route geometry/order/progress
-- map style/tile logic
-- camera/flyover/export logic
+- Coordinate parser
+- Map projection
+- Route order
+- Route progress/rhumb calculations
+- Camera/flyover timing
+- ETA/time-to-go calculation from V67
+
+Notes:
+- The Marine Map still depends on live internet tile services. If the vessel internet blocks or delays some tiles, the app will wait briefly and then continue rather than freezing forever.
+- Export may take a few seconds longer to start because it prepares the map first, but the recorded video should contain far more complete map detail.
 
 Upload only:
 - index.html
