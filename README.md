@@ -1,23 +1,13 @@
-# Voyage View Fast Canvas V63 — Simple Current Position Camera Mode
+# Voyage View Fast Canvas V64 — Marine Export + Current Zoom + Anchored Final Zoom
 
-Changes from V62:
-- When **Use smooth route-following camera** is unchecked, video export/preview no longer freezes on a fitted route view.
-- Disabled smooth mode now uses a simple TV-friendly camera sequence:
-  - full-route overview
-  - zoom to current vessel position
-  - hold on current position
-  - zoom back out to the final route overview
-  - optional end hold
-- Route-follow flyover behavior is unchanged when smooth route-following camera is checked.
-- Route drawing in simple mode shows the sailed route immediately instead of animating the orange route fill.
-- Timeline text now changes to describe the simple mode when the checkbox is off.
+Changes from V63:
+- Marine Map (Worldwide) now remains Marine Map during video export instead of visually falling back to the plain Light Map.
+- Marine overlays are allowed during export with a capped recording zoom for performance.
+- Current position zoom range increased from -2…5 to -2…8.
+- Final preview / final zoom-out now stays anchored on the current vessel position, so it zooms out from that location instead of sliding away toward the route centre.
+- Smooth route-following and simple overview/current/overview mode are preserved.
+- RTZ import, coordinate parsing, projection, route order, route progress and vessel position calculations were not changed.
 
-Unchanged:
-- RTZ import
-- coordinate parser
-- map projection
-- route geometry
-- rhumb/progress calculations
-- Marine Map tile stack
-- video export loop
-- Solstad logo sizing
+Files:
+- index.html
+- README.md
