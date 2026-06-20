@@ -3,7 +3,7 @@
 <head>
 <meta charset="UTF-8" />
 <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-<title>Voyage View — Fast Canvas V65</title>
+<title>Voyage View — Fast Canvas V45</title>
 <style>
 :root {
   --bg: #04101e;
@@ -217,7 +217,7 @@ input:focus, textarea:focus { border-color: rgba(112,223,255,.6); }
 
         <details open>
           <summary>Video animation settings</summary>
-          <label class="checkbox"><input id="cameraEnabled" type="checkbox"> Use smooth route-following camera <span class="small">(off = simple overview/current zoom)</span></label>
+          <label class="checkbox"><input id="cameraEnabled" type="checkbox"> Use smooth route-following camera</label>
           <div class="formgrid">
             <label>Overview zoom
               <input id="overviewZoom" type="number" step="0.25" min="-3" max="3">
@@ -229,7 +229,7 @@ input:focus, textarea:focus { border-color: rgba(112,223,255,.6); }
               <input id="routeZoom" type="number" step="0.25" min="-1" max="5">
             </label>
             <label>Current position zoom
-              <input id="currentZoom" type="number" step="0.25" min="-2" max="8">
+              <input id="currentZoom" type="number" step="0.25" min="0" max="5">
             </label>
             <label>Final route view zoom
               <input id="finalZoom" type="number" step="0.25" min="-3" max="3">
@@ -268,7 +268,7 @@ input:focus, textarea:focus { border-color: rgba(112,223,255,.6); }
           <button id="saveBtn">Download voyage-data.json</button>
           <button id="clearSavedBtn" type="button">Clear saved browser data</button>
         </div>
-        <p class="help"><b>Flyover route-follow time</b> controls the route-following phase when smooth camera is enabled. If smooth camera is unchecked, the video uses a simple full-route overview → current-position zoom → anchored zoom-out sequence instead.</p>
+        <p class="help"><b>Flyover route-follow time</b> can now be as low as 5 seconds. <b>End zoomed-out hold</b> controls how long the video stays on the final route view before ending.</p>
         <div id="recordProgress" class="progress">
           <div class="progress-top"><span id="recordText">Recording…</span><span id="recordTime">60s</span></div>
           <div class="bar"><span id="recordBar"></span></div>
@@ -279,7 +279,7 @@ input:focus, textarea:focus { border-color: rgba(112,223,255,.6); }
 </div>
 
 <script>
-const DEFAULT_DATA = {"vessel":"NORMAND MAXIMUS","title":"VOYAGE UPDATE","from":"Uaru Field, Guyana","to":"Las Palmas, Gran Canaria","dateLT":"2026-06-11","timeLT":"00:00","position":{"lat":10.013333333333334,"lon":-53.00333333333333},"navigation":{"cog":68,"sog":12.0,"hdg":70,"avgSog":12.0},"manual":{"etaEnabled":false,"eta":"","metricsEnabled":false,"sailed":null,"toGo":null,"total":null,"progress":null},"route":{"name":"Uaru Field Guyana - Las Palmas","waypoints":[{"seq":1,"id":"2","name":"","lat":7.956464,"lon":-56.916364},{"seq":2,"id":"11","name":"","lat":7.968903,"lon":-56.896033},{"seq":3,"id":"12","name":"","lat":8.123021,"lon":-56.840899},{"seq":4,"id":"13","name":"Buoy","lat":11.936551,"lon":-49.065186},{"seq":5,"id":"1","name":"Las Palmas Coast","lat":27.699771,"lon":-15.30229},{"seq":6,"id":"5","name":"","lat":27.790994,"lon":-15.263451},{"seq":7,"id":"3","name":"","lat":27.99901,"lon":-15.272485},{"seq":8,"id":"4","name":"","lat":28.095538,"lon":-15.353137},{"seq":9,"id":"6","name":"Pilot","lat":28.113942,"lon":-15.383892},{"seq":10,"id":"7","name":"","lat":28.11415,"lon":-15.405577},{"seq":11,"id":"8","name":"","lat":28.116801,"lon":-15.409253},{"seq":12,"id":"9","name":"","lat":28.123519,"lon":-15.409863},{"seq":13,"id":"10","name":"","lat":28.130027,"lon":-15.410924}]},"summary":"Proceeding from Uaru Field, Guyana to Las Palmas, Gran Canaria. Route and ETA are updated from RTZ, current position and average SOG.","chart":{"customName":"Marine Map (Worldwide)","customUrl":"","customMaxZoom":14},"appVersion":"v65","animation":{"cameraEnabled":true,"overviewZoom":-0.75,"routeZoom":1.25,"currentZoom":1.75,"finalZoom":-0.25,"stationarySeconds":12,"totalFlyoverSeconds":36,"closeZoomEnabled":true,"closeZoomLevel":1.75,"flyoverZoomAmount":1.25,"closeHoldSeconds":12,"startZoom":0.25,"endHoldSeconds":6}};
+const DEFAULT_DATA = {"vessel":"NORMAND MAXIMUS","title":"VOYAGE UPDATE","from":"Uaru Field, Guyana","to":"Las Palmas, Gran Canaria","dateLT":"2026-06-11","timeLT":"00:00","position":{"lat":10.013333333333334,"lon":-53.00333333333333},"navigation":{"cog":68,"sog":12.0,"hdg":70,"avgSog":12.0},"manual":{"etaEnabled":false,"eta":"","metricsEnabled":false,"sailed":null,"toGo":null,"total":null,"progress":null},"route":{"name":"Uaru Field Guyana - Las Palmas","waypoints":[{"seq":1,"id":"2","name":"","lat":7.956464,"lon":-56.916364},{"seq":2,"id":"11","name":"","lat":7.968903,"lon":-56.896033},{"seq":3,"id":"12","name":"","lat":8.123021,"lon":-56.840899},{"seq":4,"id":"13","name":"Buoy","lat":11.936551,"lon":-49.065186},{"seq":5,"id":"1","name":"Las Palmas Coast","lat":27.699771,"lon":-15.30229},{"seq":6,"id":"5","name":"","lat":27.790994,"lon":-15.263451},{"seq":7,"id":"3","name":"","lat":27.99901,"lon":-15.272485},{"seq":8,"id":"4","name":"","lat":28.095538,"lon":-15.353137},{"seq":9,"id":"6","name":"Pilot","lat":28.113942,"lon":-15.383892},{"seq":10,"id":"7","name":"","lat":28.11415,"lon":-15.405577},{"seq":11,"id":"8","name":"","lat":28.116801,"lon":-15.409253},{"seq":12,"id":"9","name":"","lat":28.123519,"lon":-15.409863},{"seq":13,"id":"10","name":"","lat":28.130027,"lon":-15.410924}]},"summary":"Proceeding from Uaru Field, Guyana to Las Palmas, Gran Canaria. Route and ETA are updated from RTZ, current position and average SOG.","chart":{"customName":"Marine Map (Worldwide)","customUrl":"","customMaxZoom":14},"appVersion":"v56","animation":{"cameraEnabled":true,"overviewZoom":-0.75,"routeZoom":1.25,"currentZoom":1.75,"finalZoom":-0.25,"stationarySeconds":12,"totalFlyoverSeconds":36,"closeZoomEnabled":true,"closeZoomLevel":1.75,"flyoverZoomAmount":1.25,"closeHoldSeconds":12,"startZoom":0.25,"endHoldSeconds":6}};
 
 const state = {
   data: structuredClone(DEFAULT_DATA),
@@ -287,14 +287,12 @@ const state = {
   view: null,
   mapStyle: "dark",
   tileCache: new Map(),
-  tileErrors: new Map(),
+  tileErrors: new Set(),
   noaaViewportCache: new Map(),
   noaaViewportErrors: new Set(),
   noaaPendingCount: 0,
   isRecording: false,
-  exportLeanTiles: false,
   routeDraw: 1,
-  renderScheduled: false,
   mouse: { dragging: false, sx: 0, sy: 0, view: null }
 };
 const STORAGE_KEY = "voyage-view-fast-v41-data";
@@ -326,18 +324,7 @@ function init() {
   fitRoute();
   bindEvents();
   render();
-  // Keep the static screen fresh for tile loads, but do not interrupt video export frames.
-  setInterval(() => { if (!state.isRecording) requestRender(); }, 800);
-}
-
-function requestRender() {
-  if (state.isRecording) return;
-  if (state.renderScheduled) return;
-  state.renderScheduled = true;
-  requestAnimationFrame(() => {
-    state.renderScheduled = false;
-    render();
-  });
+  setInterval(() => render(), 800);
 }
 
 
@@ -456,7 +443,7 @@ function applyForm() {
   d.animation.overviewZoom = clamp(num(el.overviewZoom.value, d.animation.overviewZoom ?? -0.75), -3, 3);
   d.animation.startZoom = clamp(num(el.startZoom.value, d.animation.startZoom ?? 0.25), -2, 5);
   d.animation.routeZoom = clamp(num(el.routeZoom.value, d.animation.routeZoom ?? 1.25), -1, 5);
-  d.animation.currentZoom = clamp(num(el.currentZoom.value, d.animation.currentZoom ?? 1.75), -2, 8);
+  d.animation.currentZoom = clamp(num(el.currentZoom.value, d.animation.currentZoom ?? 1.75), 0, 5);
   d.animation.finalZoom = clamp(num(el.finalZoom.value, d.animation.finalZoom ?? -0.25), -3, 3);
   d.animation.stationarySeconds = clamp(num(el.stationarySeconds.value, d.animation.stationarySeconds ?? 12), 3, 25);
   d.animation.endHoldSeconds = clamp(num(el.endHoldSeconds.value, d.animation.endHoldSeconds ?? 6), 0, 30);
@@ -581,8 +568,6 @@ function sideArea() { return {x:1320, y:158, w:558, h:858}; }
 
 function render(routeT = state.routeDraw) {
   const W = 1920, H = 1080;
-  ctx.imageSmoothingEnabled = true;
-  ctx.imageSmoothingQuality = state.isRecording ? "medium" : "high";
   ctx.clearRect(0,0,W,H);
   drawBackground();
   drawHeader();
@@ -600,9 +585,9 @@ function drawBackground() {
 
 function drawHeader() {
   // Clean video/canvas header with logo top-left.
-  const logoSize = 76;
-  const logoX = 38;
-  const logoY = 22;
+  const logoSize = 58;
+  const logoX = 42;
+  const logoY = 34;
 
   if (logoImage.complete && logoImage.naturalWidth) {
     try {
@@ -612,7 +597,7 @@ function drawHeader() {
 
   ctx.fillStyle = "#eaf4ff";
   ctx.font = "900 54px Segoe UI, Arial";
-  ctx.fillText("NORMAND MAXIMUS — VOYAGE UPDATE", 132, 92);
+  ctx.fillText("NORMAND MAXIMUS — VOYAGE UPDATE", 116, 92);
 }
 
 
@@ -658,10 +643,6 @@ function drawMap(routeT) {
 
 function drawTiles(a) {
   const z = state.view?.zoom ?? 2;
-
-  // V65: export now uses the same Marine Map tile zoom as live preview.
-  // The previous export-only cap made close-up video frames look like the Light Map.
-  // Keep dark/light maps capped for speed, but do not downgrade Marine Map.
   const maxTileZ = state.mapStyle === "ocean" ? 14 : 7;
   const tileZ = clamp(Math.ceil(z), 1, maxTileZ);
   const scale = Math.pow(2, z - tileZ);
@@ -675,21 +656,16 @@ function drawTiles(a) {
   ctx.fillRect(a.x,a.y,a.w,a.h);
 
   if (state.mapStyle === "ocean") {
-    // Marine Map is drawn the same way for live preview and export: global land/place
-    // base + actual OpenSeaMap overlays where the map service has tiles. Nothing is
-    // faked, and close-up export no longer falls back visually to Light Map only.
+    // Stable worldwide marine-display map:
+    // 1) light land/place-name map for context, 2) actual OpenSeaMap depth contours where available,
+    // 3) OpenSeaMap seamarks/lights/buoys where available.
+    // The base layer always gives a useful global map even if an overlay tile fails.
     drawTileLayer(a, "light", tileZ, scale, tileSize, topLeftX, topLeftY, n);
 
     if (tileZ >= 2) {
-      const contourZ = Math.min(tileZ, 12);
-      const contourScale = scale * Math.pow(2, tileZ - contourZ);
-      const contourTileSize = 256 * contourScale;
-      const contourTopLeftX = topLeftX / Math.pow(2, tileZ - contourZ);
-      const contourTopLeftY = topLeftY / Math.pow(2, tileZ - contourZ);
-      const contourN = Math.pow(2, contourZ);
       ctx.save();
       ctx.globalAlpha = 0.96;
-      drawTileLayer(a, "depthContours", contourZ, contourScale, contourTileSize, contourTopLeftX, contourTopLeftY, contourN);
+      drawTileLayer(a, "depthContours", tileZ, scale, tileSize, topLeftX, topLeftY, n);
       ctx.restore();
     }
 
@@ -745,19 +721,13 @@ function drawTileLayer(a, style, tileZ, scale, tileSize, topLeftX, topLeftY, n) 
 function getTile(style,z,x,y) {
   const key = `${style}/${z}/${x}/${y}`;
   if (state.tileCache.has(key)) return state.tileCache.get(key);
-  const failedAt = state.tileErrors.get(key);
-  if (failedAt && Date.now() - failedAt < 30000) return null;
-  if (failedAt) state.tileErrors.delete(key);
-
-  // V65: do not suppress Marine Map overlay tiles during export. If the tile exists
-  // and the service allows it, export should show the same marine details as preview.
-
+  if (state.tileErrors.has(key)) return null;
   const img = new Image();
   // Keep the canvas origin-clean for PNG/video export. If a tile server does not
   // allow CORS, the tile will simply fail and the safe fallback map remains.
   img.crossOrigin = "anonymous";
-  img.onload = () => { state.tileErrors.delete(key); requestRender(); };
-  img.onerror = () => { state.tileErrors.set(key, Date.now()); requestRender(); };
+  img.onload = () => render();
+  img.onerror = () => { state.tileErrors.add(key); render(); };
   if (style === "light") img.src = `https://a.basemaps.cartocdn.com/rastertiles/voyager/${z}/${x}/${y}@2x.png`;
   else if (style === "seamark") img.src = `https://tiles.openseamap.org/seamark/${z}/${x}/${y}.png`;
   else if (style === "depthContours") img.src = depthContourTileUrl(z, x, y);
@@ -1296,19 +1266,14 @@ function routeCameraCenterAt(ratio) {
   }
 
   const t = clamp(ratio, 0, 1);
-
-  // V57: smooth the camera centre over a small route window so the video does not
-  // visually snap at RTZ waypoint joins. The route geometry and progress math stay unchanged.
-  const pPrev = pointAlongRoute(pts, Math.max(0, t - 0.010));
   const pNow = pointAlongRoute(pts, t);
-  const pLook = pointAlongRoute(pts, Math.min(1, t + 0.035));
+  const pLook = pointAlongRoute(pts, Math.min(1, t + 0.025));
 
-  const lonPrev = pNow[1] + shortLon(pNow[1], pPrev[1]);
-  const lonLook = pNow[1] + shortLon(pNow[1], pLook[1]);
-
+  // Same look-ahead camera centre for both start view and route-follow view.
+  // This keeps the phases visually aligned.
   return {
-    lat: pPrev[0] * 0.18 + pNow[0] * 0.58 + pLook[0] * 0.24,
-    lon: lonPrev * 0.18 + pNow[1] * 0.58 + lonLook * 0.24
+    lat: pNow[0] * 0.84 + pLook[0] * 0.16,
+    lon: pNow[1] + shortLon(pNow[1], pLook[1]) * 0.16
   };
 }
 
@@ -1376,29 +1341,6 @@ function viewBasePoint(v, baseZoom = 4) {
 function viewFromBasePoint(base, zoom, baseZoom = 4) {
   const scale = Math.pow(2, zoom - baseZoom);
   return {zoom, cx: base.x * scale, cy: base.y * scale};
-}
-
-function zoomOutThenPanView(from, to, ratio) {
-  // V65: final return first zooms out from the current vessel position, then pans
-  // toward the full-route center. This avoids the old diagonal slide away before
-  // the user sees the actual zoom-out from current position.
-  const t = clamp(ratio, 0, 1);
-  const fromBase = viewBasePoint(from);
-  const toBase = viewBasePoint(to);
-  const zoomPart = 0.58;
-
-  if (t <= zoomPart) {
-    const r = smootherStep(t / zoomPart);
-    const zoom = from.zoom + (to.zoom - from.zoom) * r;
-    return viewFromBasePoint(fromBase, zoom);
-  }
-
-  const r = smootherStep((t - zoomPart) / (1 - zoomPart));
-  const base = {
-    x: fromBase.x + (toBase.x - fromBase.x) * r,
-    y: fromBase.y + (toBase.y - fromBase.y) * r
-  };
-  return viewFromBasePoint(base, to.zoom);
 }
 
 function startApproachView(wide, start, ratio) {
@@ -1520,34 +1462,12 @@ function sailedFlyoverView(ratio) {
 
 function cameraTiming() {
   const anim = state.data.animation || {};
-  const stationary = clamp(Number(anim.stationarySeconds ?? 12), 3, 25);
-  const endHold = clamp(Number(anim.endHoldSeconds ?? 6), 0, 30);
-
-  // V63: if smooth route-following is disabled, use a simple TV-friendly
-  // camera move: full-route overview -> current-position zoom -> zoom out again.
-  // This replaces the old disabled-camera behaviour that only froze on a fitted route view.
-  if (anim.cameraEnabled === false) {
-    const overviewHold = 4;
-    const zoomToCurrent = 8;
-    const returnTime = 8;
-    const totalVideo = Math.ceil(overviewHold + zoomToCurrent + stationary + returnTime + endHold + 2);
-    return {
-      mode: "simpleCurrent",
-      overviewHold,
-      zoomToStart: zoomToCurrent,
-      zoomToCurrent,
-      routeTravel: 0,
-      blendToCurrent: 0,
-      stationary,
-      returnTime,
-      endHold,
-      totalVideo
-    };
-  }
 
   // V41: This number now means exactly the time spent following the sailed route.
   // Minimum is 5s for fast preview/export options.
   const routeTravel = clamp(Number(anim.totalFlyoverSeconds ?? 36), 5, 110);
+  const stationary = clamp(Number(anim.stationarySeconds ?? 12), 3, 25);
+  const endHold = clamp(Number(anim.endHoldSeconds ?? 6), 0, 30);
 
   // Automatic support phases.
   const overviewHold = 4;
@@ -1557,15 +1477,11 @@ function cameraTiming() {
 
   const totalVideo = Math.ceil(overviewHold + zoomToStart + routeTravel + blendToCurrent + stationary + returnTime + endHold + 2);
 
-  return {mode:"routeFollow", overviewHold, zoomToStart, routeTravel, blendToCurrent, stationary, returnTime, endHold, totalVideo};
+  return {overviewHold, zoomToStart, routeTravel, blendToCurrent, stationary, returnTime, endHold, totalVideo};
 }
 
 function routeDrawAtElapsed(elapsed) {
   const timing = cameraTiming();
-
-  // Simple-current mode has no route-follow fill animation, so show the sailed
-  // route immediately while the camera zooms to/from the vessel position.
-  if (timing.mode === "simpleCurrent") return 1;
 
   const t1 = timing.overviewHold;
   const t2 = t1 + timing.zoomToStart;
@@ -1593,66 +1509,36 @@ function updateTimelinePreview() {
   const total = t.totalVideo;
 
   el.videoLengthText.textContent = fmtDuration(total);
-
-  if (t.mode === "simpleCurrent") {
-    el.timelinePreview.textContent =
-      `Simple mode: overview ${Math.round(t.overviewHold)}s · Zoom to current ${Math.round(t.zoomToCurrent)}s · ` +
-      `Current hold ${Math.round(t.stationary)}s · Zoom back out ${Math.round(t.returnTime)}s · End hold ${Math.round(t.endHold)}s`;
-  } else {
-    el.timelinePreview.textContent =
-      `Overview ${Math.round(t.overviewHold)}s · Smooth start approach ${Math.round(t.zoomToStart)}s · ` +
-      `Actual route-follow flyover ${Math.round(t.routeTravel)}s · Current hold ${Math.round(t.stationary)}s · ` +
-      `Final zoom-out ${Math.round(t.returnTime)}s · End hold ${Math.round(t.endHold)}s`;
-  }
+  el.timelinePreview.textContent =
+    `Overview ${Math.round(t.overviewHold)}s · Smooth start approach ${Math.round(t.zoomToStart)}s · ` +
+    `Actual route-follow flyover ${Math.round(t.routeTravel)}s · Current hold ${Math.round(t.stationary)}s · ` +
+    `Final zoom-out ${Math.round(t.returnTime)}s · End hold ${Math.round(t.endHold)}s`;
 
   const setW = (node, seconds) => {
     if (!node) return;
     node.style.width = `${Math.max(1, (seconds / total) * 100)}%`;
   };
   setW(el.tlOverview, t.overviewHold);
-  setW(el.tlStart, t.mode === "simpleCurrent" ? t.zoomToCurrent : t.zoomToStart);
-  setW(el.tlFly, t.mode === "simpleCurrent" ? 0 : t.routeTravel + t.blendToCurrent);
+  setW(el.tlStart, t.zoomToStart);
+  setW(el.tlFly, t.routeTravel + t.blendToCurrent);
   setW(el.tlHold, t.stationary);
   setW(el.tlReturn, t.returnTime + t.endHold);
 }
 
 function setAnimatedView(elapsed) {
-  // V37/V63: dynamic-length camera. Smooth route-follow mode follows the sailed
-  // route. With smooth route disabled, use a simple overview/current/overview move.
-  const timing = cameraTiming();
-  const wide = safeView(wideRouteViewObject());
-  const current = safeView(currentPositionView(), wide);
-  const end = safeView(endRouteViewObject(), wide);
-
-  if (timing.mode === "simpleCurrent") {
-    const t1 = timing.overviewHold;
-    const t2 = t1 + timing.zoomToCurrent;
-    const t3 = t2 + timing.stationary;
-    const t4 = t3 + timing.returnTime;
-    const t5 = t4 + timing.endHold;
-
-    try {
-      if (elapsed < t1) {
-        state.view = wide;
-      } else if (elapsed < t2) {
-        state.view = safeView(lerpView(wide, current, (elapsed-t1)/Math.max(0.1,t2-t1)), current);
-      } else if (elapsed < t3) {
-        state.view = current;
-      } else if (elapsed < t4) {
-        state.view = safeView(zoomOutThenPanView(current, end, (elapsed-t3)/Math.max(0.1,t4-t3)), end);
-      } else if (elapsed < t5) {
-        state.view = end;
-      } else {
-        state.view = end;
-      }
-    } catch (e) {
-      state.view = fitRouteViewObject();
-    }
+  // V37: dynamic-length smooth camera.
+  const anim = state.data.animation || {};
+  if (anim.cameraEnabled === false) {
+    state.view = fitRouteViewObject();
     return;
   }
 
+  const timing = cameraTiming();
+  const wide = safeView(wideRouteViewObject());
   const start = safeView(routeStartView(), wide);
   const routeEnd = safeView(sailedFlyoverView(1), start);
+  const current = safeView(currentPositionView(), routeEnd);
+  const end = safeView(endRouteViewObject(), wide);
 
   const t1 = timing.overviewHold;
   const t2 = t1 + timing.zoomToStart;
@@ -1674,7 +1560,7 @@ function setAnimatedView(elapsed) {
     } else if (elapsed < t5) {
       state.view = current;
     } else if (elapsed < t6) {
-      state.view = safeView(zoomOutThenPanView(current, end, (elapsed-t5)/Math.max(0.1,t6-t5)), end);
+      state.view = safeView(lerpView(current, end, (elapsed-t5)/Math.max(0.1,t6-t5)), end);
     } else if (elapsed < t7) {
       state.view = end;
     } else {
@@ -1691,16 +1577,13 @@ function easeInOut(t) {
 
 function selectVideoMime() {
   if (!window.MediaRecorder || !MediaRecorder.isTypeSupported) return "";
-  // V59: restore the original fast recording behavior. In-browser MP4/H.264 and
-  // VP9 can be much slower on some ship/office PCs, so prefer the lightest stable
-  // browser recorder first. MP4 is still attempted if WebM is not available.
   const candidates = [
-    "video/webm;codecs=vp8",
-    "video/webm",
     "video/mp4;codecs=avc1.42E01E",
     "video/mp4;codecs=h264",
     "video/mp4",
-    "video/webm;codecs=vp9"
+    "video/webm;codecs=vp9",
+    "video/webm;codecs=vp8",
+    "video/webm"
   ];
   return candidates.find(type => MediaRecorder.isTypeSupported(type)) || "";
 }
@@ -1724,17 +1607,8 @@ function assertCanvasExportReady() {
   }
 }
 
-function sleep(ms) {
-  return new Promise(resolve => setTimeout(resolve, ms));
-}
-
-async function waitForAnimationFrame() {
-  return new Promise(resolve => requestAnimationFrame(resolve));
-}
-
 async function recordVideo() {
   if (state.isRecording) return;
-
   const originalView = cloneView(state.view);
   const originalRouteDraw = state.routeDraw;
   let stream = null;
@@ -1742,19 +1616,14 @@ async function recordVideo() {
 
   try {
     applyForm();
-
-    state.isRecording = true;
-    state.exportLeanTiles = false;
-    el.videoBtn.disabled = true;
-    el.recordProgress.classList.add("show");
-
-    // Draw once before capture, then verify the canvas is recordable.
     render(state.routeDraw);
     assertCanvasExportReady();
 
-    // V59: return to the original real-time requestAnimationFrame recorder.
-    // The fixed offline frame loop from V57/V58 made export slower than the original.
-    const duration = Math.max(20, cameraTiming().totalVideo);
+    state.isRecording = true;
+    el.videoBtn.disabled = true;
+    el.recordProgress.classList.add("show");
+
+    const duration = Math.max(1, cameraTiming().totalVideo);
     const fps = 30;
     stream = el.dashCanvas.captureStream(fps);
     const chunks = [];
@@ -1770,14 +1639,11 @@ async function recordVideo() {
       function frame(now) {
         const elapsed = (now - start) / 1000;
         const t = Math.min(1, elapsed / duration);
-
         setAnimatedView(elapsed);
         state.routeDraw = routeDrawAtElapsed(elapsed);
         render(state.routeDraw);
-
         el.recordTime.textContent = `${Math.max(0, Math.ceil(duration - elapsed))}s`;
         el.recordBar.style.width = `${Math.round(t * 100)}%`;
-
         if (elapsed < duration) requestAnimationFrame(frame);
         else resolve();
       }
@@ -1808,7 +1674,6 @@ async function recordVideo() {
     state.view = originalView;
     state.routeDraw = originalRouteDraw ?? 1;
     state.isRecording = false;
-    state.exportLeanTiles = false;
     el.recordProgress.classList.remove("show");
     el.videoBtn.disabled = false;
     el.recordBar.style.width = "0%";

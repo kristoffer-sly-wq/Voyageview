@@ -1,13 +1,22 @@
-# Voyage View Fast Canvas V65 — Marine Export Detail + Anchored Zoom-Out
+# Voyage View Fast Canvas V66 — ETA Duration Readability Fix
 
-Changes from V63/V64:
-- Uses the old/original-style real-time video export loop instead of the slow fixed-frame render path.
-- Marine Map now renders in export using the same close-zoom tile level as live preview, so close renders no longer downgrade to Light Map only.
-- OpenSeaMap seamark and actual depth-contour overlays are allowed during export where the tiles are available.
-- Current position zoom range is now -2 to 8.
-- Final zoom-out now first zooms out from the current vessel position, then pans to the full-route center.
-- No RTZ import, coordinate parser, projection, route order, or route-progress math changes.
+Changes from V65:
+- Fixed the ETA remaining-time display so it no longer shows decimal days like `9.4 days to go`.
+- ETA now displays human-readable duration, for example: `9 days 9 hrs to go`.
+- Manual ETA and calculated ETA both use the same duration formatter.
+- Handles sub-day ETAs with hours/minutes instead of decimal days.
 
-Notes:
-- Marine map detail still depends on internet/tile availability and OpenSeaMap coverage.
-- Depth contours are only from the actual map overlay; no fake/manual soundings are drawn.
+Unchanged:
+- RTZ import parser
+- Coordinate parser
+- Web Mercator projection
+- Route order
+- Route progress/rhumb calculations
+- Marine Map tile stack
+- Camera/flyover logic
+- Video export logic
+- Current position zoom range
+- Solstad logo size
+
+Validation:
+- JavaScript syntax check passed.
