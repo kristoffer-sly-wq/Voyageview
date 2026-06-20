@@ -1,26 +1,13 @@
-# Voyage View Fast Canvas V68 — Marine Map Export Preload
+# Voyage View Fast Canvas V65 — Marine Export Detail + Anchored Zoom-Out
 
-Changes from V67:
-- Fixes Marine Map not fully rendering during video export.
-- Before recording starts, the app now preloads the visible Marine Map tiles at key camera positions.
-- Export no longer starts immediately while close-zoom map tiles are still blank/loading.
-- OpenSeaMap seamark and depth-contour layers are kept in the export path.
-- Old failed tile marks are cleared before export so Marine Map tiles get a fresh load attempt.
-- Keeps the original-style real-time video recorder, instead of the slow fixed-frame renderer.
-
-Unchanged:
-- RTZ import
-- Coordinate parser
-- Map projection
-- Route order
-- Route progress/rhumb calculations
-- Camera/flyover timing
-- ETA/time-to-go calculation from V67
+Changes from V63/V64:
+- Uses the old/original-style real-time video export loop instead of the slow fixed-frame render path.
+- Marine Map now renders in export using the same close-zoom tile level as live preview, so close renders no longer downgrade to Light Map only.
+- OpenSeaMap seamark and actual depth-contour overlays are allowed during export where the tiles are available.
+- Current position zoom range is now -2 to 8.
+- Final zoom-out now first zooms out from the current vessel position, then pans to the full-route center.
+- No RTZ import, coordinate parser, projection, route order, or route-progress math changes.
 
 Notes:
-- The Marine Map still depends on live internet tile services. If the vessel internet blocks or delays some tiles, the app will wait briefly and then continue rather than freezing forever.
-- Export may take a few seconds longer to start because it prepares the map first, but the recorded video should contain far more complete map detail.
-
-Upload only:
-- index.html
-- README.md optional
+- Marine map detail still depends on internet/tile availability and OpenSeaMap coverage.
+- Depth contours are only from the actual map overlay; no fake/manual soundings are drawn.
