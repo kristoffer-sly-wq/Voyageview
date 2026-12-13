@@ -728,10 +728,10 @@ function getTile(style,z,x,y) {
   img.crossOrigin = "anonymous";
   img.onload = () => render();
   img.onerror = () => { state.tileErrors.add(key); render(); };
-  if (style === "light") img.src = `https://a.basemaps.cartocdn.com/rastertiles/voyager/${z}/${x}/${y}@2x.png`;
+  if (style === "light") img.src = `https://a.basemaps.cartocdn.com/rastertiles/voyager/${z}/${x}/${y}@2x.png?key=cb1_5pnv_1_0eeb3a9eca951c00f3b026a5`;
   else if (style === "seamark") img.src = `https://tiles.openseamap.org/seamark/${z}/${x}/${y}.png`;
   else if (style === "depthContours") img.src = depthContourTileUrl(z, x, y);
-  else img.src = `https://a.basemaps.cartocdn.com/dark_all/${z}/${x}/${y}@2x.png`;
+  else img.src = `https://a.basemaps.cartocdn.com/dark_all/${z}/${x}/${y}@2x.png?key=cb1_5pnv_1_0eeb3a9eca951c00f3b026a5`;
   state.tileCache.set(key,img);
   return img;
 }
