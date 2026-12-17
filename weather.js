@@ -269,9 +269,10 @@ function lantern(x,y,core,halo,r=13){
  circle(x,y,2.6,core);c.restore();
 }
 for(const [x,y] of [[119,157],[339,15],[363,15],[550,47],[606,192],[442,192]])lantern(x,y,"#ffe899","#ffd36b",8);
-lantern(13,163,"#fff4c9","#ffda78",13);
-lantern(218,44,"#fffef1","#fff0b0",15);
+lantern(13,163,"#ffe9a8","#ffd36b",13);
+lantern(218,44,"#ffe9a8","#ffd36b",15);
 lantern(148,179,"#ff4247","#ff2838",14);
+lantern(609,214,"#ffe9a8","#ffd36b",13);
 }
 function weatherKind(s){return {night:s.day===0?1:0,rain:(s.code>=51&&s.code<=67||s.code>=80&&s.code<=82||s.code>=95)?1:0,snow:(s.code>=71&&s.code<=77||s.code===85||s.code===86)?1:0,fog:s.code===45||s.code===48?1:0,thunder:s.code>=95?1:0,cloud:Number.isFinite(s.cloud)?s.cloud/100:s.code===0?.05:.7};}
 // Approximate solar elevation and solar time along the predicted route.
@@ -304,7 +305,11 @@ function solarScene(s,b,f,i){
   const sunPos=skyTrack((hour-rise)/Math.max(.1,set-rise));
   const nightLength=Math.max(.1,24-set+rise);
   const nightHour=hour>=set?hour-set:hour<rise?hour+24-set:0;
-  const moonPos=skyTrack(nightHour/nightLength);
+  // The moon rises into the upper sky, then drifts right without descending
+  // during the final midnight hold. Keep this decorative track continuous.
+  const moonProgress=clampV(nightHour/nightLength,0,1);
+  const moonRise=clampV(moonProgress/.42,0,1);
+  const moonPos={x:150+620*moonProgress+(i===3?75*f:0),y:214-174*(1-Math.pow(1-moonRise,3))};
   return {hour,elevation,daylight,twilight,night:1-daylight,
     sunX:sunPos.x,sunY:sunPos.y,moonX:moonPos.x,moonY:moonPos.y};
 }
