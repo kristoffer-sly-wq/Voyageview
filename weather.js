@@ -216,11 +216,11 @@ function moon(x,y,r,alpha,phase=.125){
  c.closePath();c.fillStyle="#ffebba";c.fill();c.restore();
 }
 function skyTrack(u){
- // A continuous wide sky arc, rising in the east (screen left) and
- // setting beyond the right edge. The shallow upper section clears the tower.
- u=clampV(u,0,1);
+ // Wide continuous arc with a high central section and a true sea-horizon
+ // crossing. Keep the setting disk near the stern, behind the vessel layer.
+ u=clampV(u,-.055,1.055);
  const q=2*u-1;
- return {x:20+945*u,y:235-195*(1-Math.pow(q,6))};
+ return {x:120+715*u,y:214-174*(1-Math.pow(q,4))};
 }
 function particleSeed(j,salt){
  let n=Math.imul(j+1,0x9e3779b1)^Math.imul(salt+1,0x85ebca6b);
@@ -231,7 +231,7 @@ function ship(night){
 fill("M22 190L86 178L229 166L265 190H320L321 205H612V230Q611 242 590 244H65Q45 240 35 218Z","#ee4826");
 fill("M35 228H612L605 239Q600 244 581 244H65Q45 241 35 228Z","#a82f2b");
 fill("M22 190L67 185L112 167L139 150L150 113H244L256 143L266 190V205L22 201Z","#f3f5ef");
-fill("M145 113H248L242 101H159Z","#ed5b33");fill("M151 115H246L241 129H156Z",night>.5?"#b5a56b":"#163e57");
+fill("M145 113H248L242 101H159Z","#ed5b33");fill("M151 115H246L241 129H156Z",mix("#163e57","#b5a56b",clampV(night,0,1)));
 stroke("M167 114L170 129M184 114L185 129M201 114V129M219 114L217 129M235 114L232 129","#e9f2f0",2.7);
 stroke("M150 140H250","#cfdae0");rect(174,147,42,7,"#31556a",2);
 for(const [x,y,w] of [[139,154,8],[154,164,7],[169,164,9],[188,164,22],[223,144,7],[236,144,7],[245,161,8],[111,175,6],[99,181,6]])rect(x,y,w,5,"#23465c",1);
@@ -257,7 +257,21 @@ let zig="M290 140";for(let x=305,i=0;x<=510;x+=13,i++)zig+="L"+x+" "+(i%2?143:12
 stroke("M281 146L263 173M305 146L268 184","#eab529",7);
 fill("M389 146L379 205H408L398 146Z","#e9b82b");stroke("M379 159H415","#ffdc50",5);stroke("M370 157V150H416V157","#eaf3f1",1.5);
 for(const [a,b] of [[269,316],[363,492],[550,610]]){stroke("M"+a+" 202H"+b+"M"+a+" 194H"+b,"#f6f2df",1.6);for(let x=a+4;x<b;x+=14)stroke("M"+x+" 194V205","#f6f2df",1.5);}
-c.save();c.globalAlpha=night;for(const [x,y] of [[13,157],[119,157],[339,15],[363,15],[550,47],[606,192],[442,192]])circle(x,y,3,"#ffe899");c.restore();
+// The three marked lanterns: forward helideck light, white masthead
+// light, and red port-side light. These are illustrative, not a COLREG diagram.
+const lanternAlpha=clampV((night-.08)/.82,0,1);
+function lantern(x,y,core,halo,r=13){
+ if(lanternAlpha<=0)return;
+ c.save();c.globalAlpha=lanternAlpha;
+ const g=c.createRadialGradient(x,y,0,x,y,r);
+ g.addColorStop(0,halo+"b8");g.addColorStop(.35,halo+"60");g.addColorStop(1,halo+"00");
+ c.fillStyle=g;c.beginPath();c.arc(x,y,r,0,Math.PI*2);c.fill();
+ circle(x,y,2.6,core);c.restore();
+}
+for(const [x,y] of [[119,157],[339,15],[363,15],[550,47],[606,192],[442,192]])lantern(x,y,"#ffe899","#ffd36b",8);
+lantern(13,163,"#fff4c9","#ffda78",13);
+lantern(218,44,"#fffef1","#fff0b0",15);
+lantern(148,179,"#ff4247","#ff2838",14);
 }
 function weatherKind(s){return {night:s.day===0?1:0,rain:(s.code>=51&&s.code<=67||s.code>=80&&s.code<=82||s.code>=95)?1:0,snow:(s.code>=71&&s.code<=77||s.code===85||s.code===86)?1:0,fog:s.code===45||s.code===48?1:0,thunder:s.code>=95?1:0,cloud:Number.isFinite(s.cloud)?s.cloud/100:s.code===0?.05:.7};}
 // Approximate solar elevation and solar time along the predicted route.
@@ -294,20 +308,28 @@ function solarScene(s,b,f,i){
   return {hour,elevation,daylight,twilight,night:1-daylight,
     sunX:sunPos.x,sunY:sunPos.y,moonX:moonPos.x,moonY:moonPos.y};
 }
+function goldenHour(solar,w){
+ const clear=clampV(1-Math.max(w.cloud*.95,w.rain,w.snow,w.fog),0,1);
+ const smooth=x=>{x=clampV(x,0,1);return x*x*(3-2*x);};
+ // Colours develop smoothly before sunrise/after sunset and fade into blue sky.
+ return Math.pow(clear,1.55)*smooth((solar.elevation+13)/12)*(1-smooth((solar.elevation-2)/23));
+}
 function scenePalette(solar,w){
-  const overcast=clampV(Math.max(w.cloud*.88,w.rain*.95,w.snow*.85,w.fog*.85),0,1);
-  const a=["#07172e","#34516c","#1b4d65","#09273f"];
-  const day=["#215e94","#a6d7e5","#328ca8","#124d72"];
-  const grey=["#536679","#aab8c2","#416c83","#1b405e"];
-  const dusk=["#35496c","#eeae83","#446d85","#193e5c"];
-  // Interpolate RGB channels without assuming the intermediate color is hex.
-  const rgb=h=>h.match(/\w\w/g).map(x=>parseInt(x,16));
-  const lerp=(p,q,t)=>p.map((x,j)=>x+(q[j]-x)*t);
-  return a.map((v,j)=>{
-    let col=lerp(rgb(v),lerp(rgb(day[j]),rgb(grey[j]),overcast),solar.daylight);
-    col=lerp(col,rgb(dusk[j]),solar.twilight*(1-overcast*.9)*.58);
-    return "rgb("+col.map(Math.round).join(",")+")";
-  });
+ const overcast=clampV(Math.max(w.cloud*.88,w.rain*.95,w.snow*.85,w.fog*.85),0,1);
+ const night=["#07172e","#34516c","#1b4d65","#09273f","#43546e"];
+ const day=["#246da6","#9fcee4","#328ca8","#124d72","#b9e1eb"];
+ const grey=["#536679","#aab8c2","#416c83","#1b405e","#b5c3cc"];
+ const dawn=["#4d5186","#e7a5ad","#63889e","#234862","#ffcf9c"];
+ const dusk=["#514171","#ec8b85","#69758b","#253b60","#ffd08a"];
+ const warm=solar.hour<12?dawn:dusk;
+ const rgb=h=>h.match(/\w\w/g).map(x=>parseInt(x,16));
+ const lerp=(p,q,t)=>p.map((x,j)=>x+(q[j]-x)*t);
+ const factor=goldenHour(solar,w);
+ return night.map((v,j)=>{
+   let col=lerp(rgb(v),lerp(rgb(day[j]),rgb(grey[j]),overcast),solar.daylight);
+   col=lerp(col,rgb(warm[j]),factor*.96);
+   return "rgb("+col.map(Math.round).join(",")+")";
+ });
 }
 function wave(y,amp,phase,color){c.fillStyle=color;c.beginPath();c.moveTo(0,500);c.lineTo(0,y+Math.sin(phase)*amp);for(let x=0;x<=900;x+=5)c.lineTo(x,y+Math.sin(x/35+phase)*amp+Math.sin(x/65-phase*.6)*amp*.25);c.lineTo(900,500);c.closePath();c.fill();}
 function icon(s,x,y,r){
@@ -370,24 +392,41 @@ rect(0,0,900,506.25,"#071b2c");
 text("◈ VOYAGE",26,29,17,"#f2f8fc",800);text("WEATHER",115,29,17,"#65d5e0",800);
 text((navSnapshot?.vessel||"NORMAND MAXIMUS")+"  /  DAILY FORECAST",874,28,12,"#b2d8e6",600,"right",510);
 c.save();c.beginPath();c.roundRect(12,44,876,310,9);c.clip();c.translate(0,44);
-rect(0,0,900,310,colorGradient(0,310,colors[0],colors[1]));
+const skyGradient=c.createLinearGradient(0,0,0,214);
+skyGradient.addColorStop(0,colors[0]);skyGradient.addColorStop(.55,colors[1]);skyGradient.addColorStop(1,colors[4]);
+rect(0,0,900,310,skyGradient);
 if(weather.night>0){c.save();c.globalAlpha=weather.night*(1-weather.cloud*.9);for(let j=0;j<85;j++){const x=12+particleSeed(j,7)*876,y=5+particleSeed(j,8)*202;circle(x,y,.65+particleSeed(j,9)*.95,"#e7f2ff");}c.restore();}
 // Celestial bodies travel through the sky and disappear below the sea horizon.
 c.save();c.beginPath();c.rect(0,0,900,214);c.clip();
 const visibility=(1-Math.pow(weather.cloud,1.3))*(1-weather.rain)*(1-weather.fog)*(1-weather.snow);
 const lunar=lunarPhase(phaseTime(s)+(i<3?f*6*3600000:0));
-sun(solar.sunX,solar.sunY,19,visibility*clampV((solar.elevation+5)/10,0,1));
+const sunAlpha=visibility*clampV((solar.elevation+7)/6,0,1);
+const warm=goldenHour(solar,weather);
+// The sea horizon clips the disk naturally as it rises or sinks.
+sun(solar.sunX,solar.sunY,19,sunAlpha);
 moon(solar.moonX,solar.moonY,24,visibility*clampV((-solar.elevation+2)/10,0,1),lunar);
 c.restore();
 for(let j=0;j<12;j++){
  const x=-130+((particleSeed(j,11)*1160+t*(1+wind*.22))%1160);
  const y=30+particleSeed(j,12)*124, size=.55+particleSeed(j,13)*.75;
  const cover=clampV((weather.cloud-particleSeed(j,14)*.72)*3,0,1);
- cloud(x,y,size,mix("#d5e8ef","#647487",Math.max(weather.rain,weather.snow*.5,weather.night*.65)),cover*(.45+particleSeed(j,15)*.37));
+ const cloudColor=warm>.05?mix("#d5e8ef",solar.hour<12?"#ffc3ac":"#f3a292",warm):mix("#d5e8ef","#647487",Math.max(weather.rain,weather.snow*.5,weather.night*.65));
+ cloud(x,y,size,cloudColor,cover*(.45+particleSeed(j,15)*.37));
 }
 if(weather.night<1&&weather.rain<1){c.save();c.globalAlpha=(1-weather.night)*(1-weather.rain)*(1-weather.snow);c.translate(Math.sin(t*.25)*35,Math.sin(t*.5)*4);stroke("M490 113Q500 108 509 117Q518 108 528 113M535 132Q542 128 548 134Q554 127 561 132","#eaf4f5",2);c.restore();}
 rect(0,214,900,96,colorGradient(214,96,colors[2],colors[3]));
 wave(227,amp,t*(1+wind*.025),mix("#3d92a8","#25485f",weather.night));
+// Subtle moving golden reflections on the sea, behind the vessel.
+if(warm>.01&&sunAlpha>.01){
+ c.save();c.beginPath();c.rect(12,214,876,96);c.clip();
+ for(let j=0;j<20;j++){
+   const y=215+j*3.1, width=5+j*3.1+particleSeed(j,31)*14;
+   const x=solar.sunX+Math.sin(t*1.3+j*1.7)*(3+j*.65);
+   c.globalAlpha=warm*sunAlpha*(.25+.22*particleSeed(j,32))*(1-j/24);
+   rect(x-width/2,y,width,1.6,"#ffcf91",.8);
+ }
+ c.restore();
+}
 c.save();c.translate(371,74+Math.sin(t*1.7)*clampV(height,0,5));c.scale(.79,.79);c.translate(310,225);c.rotate(Math.sin(t*1.45)*clampV(height*.014,0,.065));c.translate(-310,-225);ship(weather.night);c.restore();
 wave(271,amp*.68,-t*(1.15+wind*.018),mix("#237c9d","#173d58",weather.night));wave(296,amp*.75,t*1.2,mix("#155574","#102b44",weather.night));
 // Separate layers allow precipitation types to crossfade without a sudden switch.
