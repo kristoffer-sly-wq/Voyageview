@@ -186,7 +186,13 @@ function text(t,x,y,size,color="#f2f8fc",weight=500,align="left",max){c.font=wei
 function mix(a,b,f){const p=a.match(/\w\w/g).map(x=>parseInt(x,16)),q=b.match(/\w\w/g).map(x=>parseInt(x,16));return "rgb("+p.map((x,i)=>Math.round(x+(q[i]-x)*f)).join(",")+")";}
 function blend(a,b,f){return Number.isFinite(a)&&Number.isFinite(b)?a+(b-a)*f:Number.isFinite(a)?a:0;}
 function colorGradient(y,h,a,b){const g=c.createLinearGradient(0,y,0,y+h);g.addColorStop(0,a);g.addColorStop(1,b);return g;}
-function cloud(x,y,scale,color,alpha=1){c.save();c.globalAlpha=clampV(alpha,0,1);c.translate(x,y);c.scale(scale,scale);rect(-47,0,125,22,color,11);circle(-20,0,20,color);circle(10,-13,30,color);circle(47,0,22,color);c.restore();}
+function cloud(x,y,scale,color,alpha=1){
+ c.save();c.globalAlpha=clampV(alpha,0,1);c.translate(x,y);c.scale(scale,scale);
+ // Paint a single silhouette so semi-transparent clouds have no internal overlaps.
+ c.fillStyle=color;c.beginPath();c.roundRect(-47,0,125,22,11);
+ for(const [cx,cy,r] of [[-20,0,20],[10,-13,30],[47,0,22]]){c.moveTo(cx+r,cy);c.arc(cx,cy,r,0,Math.PI*2);}
+ c.fill();c.restore();
+}
 function sun(x,y,r,alpha){c.save();c.globalAlpha=clampV(alpha,0,1);circle(x,y,r,"#ffd86e");for(let i=0;i<8;i++){const a=i*Math.PI/4;stroke("M"+(x+Math.cos(a)*(r+9))+" "+(y+Math.sin(a)*(r+9))+"L"+(x+Math.cos(a)*(r+19))+" "+(y+Math.sin(a)*(r+19)),"#ffe29a",4);}c.restore();}
 // Mean lunar phase, based on the 2000-01-06 18:14 UTC new moon.
 // This is an approximate phase, not an astronomical moonrise calculation.
@@ -210,13 +216,11 @@ function moon(x,y,r,alpha,phase=.125){
  c.closePath();c.fillStyle="#ffebba";c.fill();c.restore();
 }
 function skyTrack(u){
- // Upper-sky travel corridor: clear of the bridge, lay tower and aft crane.
- // The bodies rise and set in the open space near the ends of the vessel.
- const smooth=x=>{x=clampV(x,0,1);return x*x*(3-2*x);};
+ // A continuous wide sky arc, rising in the east (screen left) and
+ // setting beyond the right edge. The shallow upper section clears the tower.
  u=clampV(u,0,1);
- if(u<.20){const k=smooth(u/.20);return {x:425+65*k,y:145-108*k};}
- if(u>.80){const k=smooth((u-.80)/.20);return {x:850,y:37+108*k};}
- return {x:490+360*smooth((u-.20)/.60),y:37};
+ const q=2*u-1;
+ return {x:20+945*u,y:235-195*(1-Math.pow(q,6))};
 }
 function particleSeed(j,salt){
  let n=Math.imul(j+1,0x9e3779b1)^Math.imul(salt+1,0x85ebca6b);
@@ -367,7 +371,7 @@ text("◈ VOYAGE",26,29,17,"#f2f8fc",800);text("WEATHER",115,29,17,"#65d5e0",800
 text((navSnapshot?.vessel||"NORMAND MAXIMUS")+"  /  DAILY FORECAST",874,28,12,"#b2d8e6",600,"right",510);
 c.save();c.beginPath();c.roundRect(12,44,876,310,9);c.clip();c.translate(0,44);
 rect(0,0,900,310,colorGradient(0,310,colors[0],colors[1]));
-if(weather.night>0){c.save();c.globalAlpha=weather.night*(1-weather.cloud*.9);for(let j=0;j<42;j++){const x=415+(j*97.3)%470,y=8+(j*57.1)%170;circle(x,y,0.8+(j%3)*.35,"#e7f2ff");}c.restore();}
+if(weather.night>0){c.save();c.globalAlpha=weather.night*(1-weather.cloud*.9);for(let j=0;j<85;j++){const x=12+particleSeed(j,7)*876,y=5+particleSeed(j,8)*202;circle(x,y,.65+particleSeed(j,9)*.95,"#e7f2ff");}c.restore();}
 // Celestial bodies travel through the sky and disappear below the sea horizon.
 c.save();c.beginPath();c.rect(0,0,900,214);c.clip();
 const visibility=(1-Math.pow(weather.cloud,1.3))*(1-weather.rain)*(1-weather.fog)*(1-weather.snow);
@@ -375,7 +379,12 @@ const lunar=lunarPhase(phaseTime(s)+(i<3?f*6*3600000:0));
 sun(solar.sunX,solar.sunY,19,visibility*clampV((solar.elevation+5)/10,0,1));
 moon(solar.moonX,solar.moonY,24,visibility*clampV((-solar.elevation+2)/10,0,1),lunar);
 c.restore();
-for(let j=0;j<5;j++){const x=430+((j*143+t*(1+wind*.22))%550);cloud(x,58+(j%3)*34,.55+(j%3)*.23,mix("#d5e8ef","#647487",Math.max(weather.rain,weather.snow*.5,weather.night*.65)),weather.cloud*(.65+(j%2)*.3));}
+for(let j=0;j<12;j++){
+ const x=-130+((particleSeed(j,11)*1160+t*(1+wind*.22))%1160);
+ const y=30+particleSeed(j,12)*124, size=.55+particleSeed(j,13)*.75;
+ const cover=clampV((weather.cloud-particleSeed(j,14)*.72)*3,0,1);
+ cloud(x,y,size,mix("#d5e8ef","#647487",Math.max(weather.rain,weather.snow*.5,weather.night*.65)),cover*(.45+particleSeed(j,15)*.37));
+}
 if(weather.night<1&&weather.rain<1){c.save();c.globalAlpha=(1-weather.night)*(1-weather.rain)*(1-weather.snow);c.translate(Math.sin(t*.25)*35,Math.sin(t*.5)*4);stroke("M490 113Q500 108 509 117Q518 108 528 113M535 132Q542 128 548 134Q554 127 561 132","#eaf4f5",2);c.restore();}
 rect(0,214,900,96,colorGradient(214,96,colors[2],colors[3]));
 wave(227,amp,t*(1+wind*.025),mix("#3d92a8","#25485f",weather.night));
@@ -383,23 +392,29 @@ c.save();c.translate(371,74+Math.sin(t*1.7)*clampV(height,0,5));c.scale(.79,.79)
 wave(271,amp*.68,-t*(1.15+wind*.018),mix("#237c9d","#173d58",weather.night));wave(296,amp*.75,t*1.2,mix("#155574","#102b44",weather.night));
 // Separate layers allow precipitation types to crossfade without a sudden switch.
 if(weather.rain>0){
- c.save();c.beginPath();c.rect(392,0,496,310);c.clip();
+ c.save();c.beginPath();c.rect(12,0,876,310);c.clip();
  // Independent, deterministic particle seeds avoid the previous repeating diagonal rows.
  // Two depth layers, varied streak lengths/speeds, and gentle wind slant.
- for(let j=0;j<180;j++){
+ for(let j=0;j<300;j++){
    const near=j%3===0, speed=(near?155:105)+particleSeed(j,2)*100;
    const fall=particleSeed(j,1)*365+t*speed;
    const y=((fall%365)+365)%365-28;
    const dx=(.16+Math.min(35,wind)*.012);
-   const rawX=particleSeed(j,0)*580-y*dx;
-   const x=370+((rawX%580)+580)%580;
+   const rawX=particleSeed(j,0)*980-y*dx;
+   const x=-40+((rawX%980)+980)%980;
    const len=(near?9:5)+particleSeed(j,3)*(near?8:6);
    c.globalAlpha=weather.rain*(near?.46:.23)*(.55+particleSeed(j,4)*.45);
    stroke("M"+x+" "+y+"l"+(-dx*len)+" "+len,near?"#dcebf5":"#a8c7dd",near?1.15:.7);
  }
  c.restore();
 }
-if(weather.snow>0){c.save();for(let j=0;j<100;j++){const layer=j%3,x=385+((j*71.37-t*(5+wind*.25)+Math.sin(t*.8+j)*12+10000)%515),y=(j*43.13+t*(12+layer*11))%310;c.globalAlpha=weather.snow*(.40+layer*.22);circle(x,y,1.3+layer*.9,"#f8fcff");}c.restore();}
+if(weather.snow>0){
+ c.save();for(let j=0;j<180;j++){
+ const layer=j%3,rawX=particleSeed(j,21)*980-t*(4+wind*.25)+Math.sin(t*.8+j)*12;
+ const x=-40+((rawX%980)+980)%980,y=(particleSeed(j,22)*340+t*(10+layer*10+particleSeed(j,23)*8))%340-15;
+ c.globalAlpha=weather.snow*(.35+layer*.20);circle(x,y,1.1+layer*.8,"#f8fcff");
+ }c.restore();
+}
 if(weather.fog>0){c.save();c.globalAlpha=weather.fog*.5;for(let j=0;j<3;j++)rect(0,95+j*55+Math.sin(t*.3+j)*12,900,32,"#b9c9cd",14);c.restore();}
 // Occasional distant lightning, with a soft local glow rather than a full-screen flash.
 const flashPhase=(t+1.4)%6.8;
@@ -410,12 +425,12 @@ if(weather.thunder>.05&&flashPhase<.65){
  c.globalAlpha=glow;stroke("M770 76L749 112L763 108L738 150L751 145L728 183M749 112L731 130L734 147","#fff0bd",3.1);c.restore();
 }
 c.fillStyle=colorGradient(0,310,"#071b2c20","#071b2c30");c.fillRect(0,0,900,310);
-const fade=c.createLinearGradient(0,0,480,0);fade.addColorStop(0,"#0a26477d");fade.addColorStop(1,"#0a264700");rect(0,0,480,310,fade);
+const fade=c.createLinearGradient(0,0,480,0);fade.addColorStop(0,"#0a264794");fade.addColorStop(.58,"#0a26475e");fade.addColorStop(1,"#0a264700");rect(0,0,480,310,fade);
 text(s.label+" LT · "+["MORNING","MIDDAY","EVENING","NIGHT"][i]+(s.date?" · "+s.date:""),30,25,12,"#cbe8f3",700);
-const heading=i===0?"Good morning, crew":i===3?"Good night, crew":condition(s);
+const heading=condition(s);
 text(heading,30,66,34,"#fff",750,"left",360);
-text(i===0?condition(s)+" along our route":windText(s)+" · "+(Number.isFinite(s.wave)?"Waves "+numText(s.wave,1)+" m":"Sea state unavailable"),30,92,15,"#e1f1f8",500,"left",356);
-text(numText(s.temp)+"°",28,169,72,"#fff",750);text(condition(s),32,192,15,"#e1f1f8",500);
+text(windText(s)+" · "+(Number.isFinite(s.wave)?"Waves "+numText(s.wave,1)+" m":"Sea state unavailable"),30,92,15,"#e1f1f8",500,"left",356);
+text(numText(s.temp)+"°",28,169,72,"#fff",750);text("Air temperature",32,192,15,"#e1f1f8",500);
 const metrics=[[windText(s),"WIND"],[numText(s.wave,1)+(Number.isFinite(s.wave)?" m":""),"SIG. WAVES"],[numText(s.period)+(Number.isFinite(s.period)?" sec":""),"WAVE PERIOD"]];
 metrics.forEach(([v,l],j)=>{const x=30+j*120;text(v,x,247,22,"#fff",750);text(l,x,264,10,"#d1e5ef",600);});
 text("Gusts "+(Number.isFinite(s.gust)?numText(s.gust)+" kn":"N/A")+"  ·  Swell "+(Number.isFinite(s.swell)?numText(s.swell,1)+" m":"N/A"),30,287,12,"#d1e5ef",500,"left",360);
