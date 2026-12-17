@@ -510,18 +510,45 @@ function christmasProgress(clock,date,enabled){
  if(!enabled||!christmasSeason(date)||clock<15||clock>=18)return null;
  return (clock-15)/3;
 }
+// A deterministic trail works identically in preview, seeking and video export.
+function christmasPath(p){
+ const angle=4*Math.PI*p-.65;
+ return {x:-238+1162*p,y:43+15*Math.sin(angle)+3*Math.sin(p*Math.PI),
+ tilt:Math.atan2(60*Math.PI*Math.cos(angle)+3*Math.PI*Math.cos(p*Math.PI),1162)*.7};
+}
+function drawChristmasSparkles(p){
+ const endFade=clampV((1-p)/.095,0,1);
+ // Each particle is emitted behind the runners and stays near its original
+ // point on the curved flight path, gently spreading and fading with age.
+ for(let j=0;j<52;j++){
+   const age=((p*8.6+j/52*1.12)%1.12)/1.12;
+   const born=p-age*1.12/8.6;
+   if(born<0)continue;
+   const q=christmasPath(born);
+   const spread=2+age*10;
+   const x=q.x-12+Math.cos(j*2.39)*spread;
+   const y=q.y+10+Math.sin(j*2.39)*spread+age*5;
+   const twinkle=.55+.45*Math.sin(p*8.6*8+j*2.1)**2;
+   const alpha=(1-age)**1.55*twinkle*endFade;
+   const r=(.8+particleSeed(j,71)*2.1)*(1-age*.48);
+   c.save();c.globalAlpha=alpha*.28;
+   circle(x,y,r*2.3,"#f7bd4c");
+   c.globalAlpha=alpha;
+   if(j%4===0){
+     fill("M"+x+" "+(y-r*2.2)+" Q"+(x+r*.25)+" "+(y-r*.25)+" "+(x+r*1.4)+" "+y+" Q"+(x+r*.25)+" "+(y+r*.25)+" "+x+" "+(y+r*2.2)+" Q"+(x-r*.25)+" "+(y+r*.25)+" "+(x-r*1.4)+" "+y+" Q"+(x-r*.25)+" "+(y-r*.25)+" "+x+" "+(y-r*2.2)+" Z","#ffe4a0");
+   }else circle(x,y,r*.65,j%3===0?"#fff1c8":"#edbd5b");
+   c.restore();
+ }
+}
 function drawChristmasFlyby(clock,night,t,date){
  const p=christmasProgress(clock,date,$("christmas").checked);
  if(p===null)return;
  // Left to right, a small distant sleigh above the ship. All elements share
  // a transform so reindeer, harness and sleigh remain a single moving team.
- const x=-238+1162*p;
- // Two gentle rises and dips, with a matching pitch along the flight path.
- const angle=4*Math.PI*p-.65;
- const y=43+15*Math.sin(angle)+3*Math.sin(p*Math.PI);
- const tilt=Math.atan2(60*Math.PI*Math.cos(angle)+3*Math.PI*Math.cos(p*Math.PI),1162)*.7;
+ const {x,y,tilt}=christmasPath(p);
  const flightTime=p*8.6;
  c.save();c.beginPath();c.rect(0,-44,900,258);c.clip();
+ drawChristmasSparkles(p);
  c.translate(x,y);c.rotate(tilt);c.scale(.82,.82);
  const dark=night>.45,ink=dark?"#203143":"#594332";
  const edge=dark?"#b6c1cc":"#81664c";
