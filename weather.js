@@ -10,7 +10,7 @@ css.textContent=`
 #vw-page .vw-toolbar{margin-bottom:14px;display:flex;gap:10px;flex-wrap:wrap;justify-content:space-between;align-items:center}
 #vw-page .vw-toolbar h1{font-size:clamp(22px,2.4vw,36px)}#vw-page .vw-controls{display:flex;gap:8px;flex-wrap:wrap}
 #vw-page .vw-grid{display:grid;grid-template-columns:minmax(0,1.58fr) minmax(330px,.62fr);gap:14px;align-items:start}
-#vw-page canvas{display:block;width:100%;aspect-ratio:16/9;border-radius:12px;background:#edf3f7}
+#vw-page canvas{display:block;width:100%;aspect-ratio:16/9;border-radius:0;background:#edf3f7}
 #vw-page .vw-side{display:grid;gap:12px}#vw-page .vw-side label{gap:6px}
 #vw-page input[type=checkbox]{width:auto}#vw-page .vw-check{display:flex;flex-direction:row;align-items:flex-start;gap:9px;line-height:1.5}
 #vw-page .vw-check input{flex:none;margin-top:3px}
@@ -381,8 +381,8 @@ function goldenHour(solar,w){
 function scenePalette(solar,w){
  const overcast=clampV(Math.max(w.cloud*.88,w.rain*.95,w.snow*.85,w.fog*.85),0,1);
  const night=["#07172e","#34516c","#1b4d65","#09273f","#43546e"];
- const day=["#83bde0","#bce0ef","#479cb8","#237a9c","#e4f3f6"];
- const grey=["#536679","#aab8c2","#416c83","#1b405e","#b5c3cc"];
+ const day=["#3c87bf","#75b5dd","#479cb8","#237a9c","#afd5e8"];
+ const grey=["#607b91","#879faf","#416c83","#1b405e","#b0c2cf"];
  const dawn=["#4d5186","#e7a5ad","#63889e","#234862","#ffcf9c"];
  const dusk=["#514171","#ec8b85","#69758b","#253b60","#ffd08a"];
  const warm=solar.hour<12?dawn:dusk;
@@ -560,7 +560,7 @@ c.restore();
 for(let j=0;j<12;j++){
  const depth=.72+particleSeed(j,16)*.46;
  const x=-130+((particleSeed(j,11)*1160+motion.cloudTravel*depth)%1160);
- const y=-18+particleSeed(j,12)*173, size=.55+particleSeed(j,13)*.75;
+ const y=-42+particleSeed(j,12)*195, size=.55+particleSeed(j,13)*.75;
  const cover=clampV((weather.cloud-particleSeed(j,14)*.72)*3,0,1);
  const cloudColor=warm>.05?mix("#d5e8ef",solar.hour<12?"#ffc3ac":"#f3a292",warm):mix("#f4f9fc","#647487",Math.max(weather.rain,weather.snow*.5,weather.night*.65));
  cloud(x,y,size,cloudColor,cover*(.45+particleSeed(j,15)*.37));
@@ -619,18 +619,24 @@ if(weather.thunder>.05&&flashPhase<.65){
 // Transparent contrast scrims, confined to the information area.
 const lightText=solar.daylight<.46;
 const ink=lightText?"#f5f9fc":"#17394f",muted=lightText?"#d4e6f0":"#35586d";
-const topFade=c.createLinearGradient(0,-44,0,12);
-topFade.addColorStop(0,lightText?"#081c326e":"#f3f9fbb5");topFade.addColorStop(1,lightText?"#081c3200":"#f3f9fb00");
-rect(0,-44,900,56,topFade);
-const infoFade=c.createLinearGradient(0,0,455,0);
-infoFade.addColorStop(0,lightText?"#081c32a8":"#f3f9fbd4");
-infoFade.addColorStop(.58,lightText?"#081c3265":"#f3f9fb8a");infoFade.addColorStop(1,lightText?"#081c3200":"#f3f9fb00");
-rect(0,0,455,214,infoFade);
+// One continuous sky from the top edge to the horizon. No header panel
+// or rectangular overlay starting beneath the logo. Keep the sky saturated.
+const infoFade=c.createLinearGradient(0,-44,475,-44);
+infoFade.addColorStop(0,lightText?"#081c326b":"#edf7fc38");
+infoFade.addColorStop(.45,lightText?"#081c3248":"#edf7fc26");
+infoFade.addColorStop(.8,lightText?"#081c3218":"#edf7fc0c");
+infoFade.addColorStop(1,lightText?"#081c3200":"#edf7fc00");
+rect(0,-44,475,258,infoFade);
 const seaFade=c.createLinearGradient(0,0,430,0);
 seaFade.addColorStop(0,"#0b34517d");seaFade.addColorStop(.65,"#0b345151");seaFade.addColorStop(1,"#0b345100");
 rect(0,214,430,101,seaFade);
-text("◈ VOYAGE",26,-15,17,ink,800);text("WEATHER",115,-15,17,lightText?"#80dbe5":"#087f98",800);
+// Branding is drawn directly over the animated sky. A small text-only
+// shadow preserves contrast when a cloud passes behind it.
+c.save();c.shadowColor=lightText?"#071b2c99":"#f0f9fbb3";c.shadowBlur=3;c.shadowOffsetY=.5;
+text("◈ VOYAGE",26,-15,17,ink,800);
+text("WEATHER",115,-15,17,lightText?"#80dbe5":"#07546e",800);
 text((navSnapshot?.vessel||"NORMAND MAXIMUS")+"  /  DAILY FORECAST",874,-16,12,ink,650,"right",510);
+c.restore();
 text(s.label+" LT · "+periodName(s.hourOffset)+(s.date?" · "+s.date:""),30,25,12,muted,700);
 const heading=condition(s);
 text(heading,30,66,34,ink,750,"left",360);
