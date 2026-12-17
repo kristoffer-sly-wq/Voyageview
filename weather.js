@@ -360,7 +360,65 @@ function scenePalette(solar,w){
    return "rgb("+col.map(Math.round).join(",")+")";
  });
 }
-function wave(y,amp,phase,color){c.fillStyle=color;c.beginPath();c.moveTo(0,500);c.lineTo(0,y+Math.sin(phase)*amp);for(let x=0;x<=900;x+=5)c.lineTo(x,y+Math.sin(x/35+phase)*amp+Math.sin(x/65-phase*.6)*amp*.25);c.lineTo(900,500);c.closePath();c.fill();}
+// Illustrative sea state, not a vessel-motion or seakeeping model.
+function seaStyle(height,wind,period){
+ const h=Number.isFinite(height)?Math.max(0,height):0;
+ const w=Number.isFinite(wind)?Math.max(0,wind):0;
+ const p=clampV(Number.isFinite(period)&&period>0?period:8,3,22);
+ return {
+   amp:clampV(0.7+h*3.6,.7,65),
+   wavelength:75+19*p,
+   foam:clampV((h-2.5)/10+Math.max(0,w-16)/125,0,.78)*clampV(h/3,0,1),
+   heave:Math.min(18,h*1.3),
+   pitch:Math.min(.12,h*.008),
+   period:p
+ };
+}
+function wave(y,amp,phase,color,wavelength,foam=0,night=0){
+ const k=2*Math.PI/wavelength;
+ const yy=x=>y+amp*(Math.sin(x*k-phase)+.15*Math.sin(x*k*2-phase*1.35+.7));
+ c.fillStyle=color;c.beginPath();c.moveTo(0,500);c.lineTo(0,yy(0));
+ for(let x=3;x<=900;x+=3)c.lineTo(x,yy(x));
+ c.lineTo(900,500);c.closePath();c.fill();
+ // Only continuous short strokes on the crest itself. No detached spray,
+ // dots, droplets, or floating foam particles.
+ if(foam>.015){
+   c.save();c.globalAlpha=foam;c.strokeStyle=mix("#d9eff3","#819fb2",night);
+   c.lineWidth=1.1+foam*1.4;c.lineCap="round";c.lineJoin="round";
+   let run=[];
+   const paint=()=>{
+     if(run.length>=4){c.beginPath();c.moveTo(run[0],yy(run[0])+1);
+       for(let j=1;j<run.length;j++)c.lineTo(run[j],yy(run[j])+1);
+       c.stroke();}
+     run=[];
+   };
+   for(let x=3;x<=897;x+=3){
+     if(Math.sin(x*k-phase)<-.88)run.push(x);else if(run.length)paint();
+   }
+   if(run.length)paint();
+   c.restore();
+ }
+}
+// Integrate movement across the hourly timeline instead of multiplying the
+// current speed by elapsed time. This avoids clouds jumping backwards and
+// wave phases resetting when the forecast changes or a scene is selected.
+function motionAt(rows,ms,duration){
+ const clock=clampV(ms/duration,0,1)*TIMELINE_HOURS;
+ const secondsPerHour=duration/1000/TIMELINE_HOURS;
+ const speed=s=>2+Math.max(0,Number.isFinite(s.wind)?s.wind:0)*.85;
+ const frequency=s=>2*Math.PI*2.5/clampV(Number.isFinite(s.period)&&s.period>0?s.period:8,3,22);
+ let cloudTravel=0,wavePhase=0;
+ for(let j=0;j<rows.length-1;j++){
+   const a=rows[j],b=rows[j+1],span=b.hourOffset-a.hourOffset;
+   if(span<=0||clock<=a.hourOffset)continue;
+   const f=clampV((clock-a.hourOffset)/span,0,1);
+   const area=f*f*f-.5*f*f*f*f;
+   cloudTravel+=span*secondsPerHour*(speed(a)*f+(speed(b)-speed(a))*area);
+   wavePhase+=span*secondsPerHour*(frequency(a)*f+(frequency(b)-frequency(a))*area);
+ }
+ const last=rows[rows.length-1],hold=Math.max(0,clock-last.hourOffset)*secondsPerHour;
+ return {cloudTravel:cloudTravel+hold*speed(last),wavePhase:wavePhase+hold*frequency(last)};
+}
 function icon(s,x,y,r){
   const w=weatherKind(s),k=s.code;
   // Dedicated compact card artwork. Keep all rays and precipitation
@@ -430,7 +488,12 @@ const weather=Object.fromEntries(Object.keys(w).map(k=>[k,blend(w[k],wb[k],trans
 const solar=solarScene(s,b,f,hold);
 weather.night=solar.night;
 const colors=scenePalette(solar,weather);
-const height=blend(s.wave,b.wave,transition), wind=blend(s.wind,b.wind,transition), amp=clampV(4+height*4,4,25);
+const height=blend(s.wave,b.wave,transition), wind=blend(s.wind,b.wind,transition);
+const period=Number.isFinite(s.period)&&s.period>0
+ ? (Number.isFinite(b.period)&&b.period>0?blend(s.period,b.period,transition):s.period)
+ : Number.isFinite(b.period)&&b.period>0?b.period:8;
+const sea=seaStyle(height,wind,period), motion=motionAt(data,ms,duration);
+const amp=sea.amp,phase=motion.wavePhase,night=weather.night;
 c.setTransform(1920/900,0,0,1080/506.25,0,0);
 rect(0,0,900,506.25,"#071b2c");
 text("◈ VOYAGE",26,29,17,"#f2f8fc",800);text("WEATHER",115,29,17,"#65d5e0",800);
@@ -451,7 +514,8 @@ sun(solar.sunX,solar.sunY,19,sunAlpha);
 moon(solar.moonX,solar.moonY,24,visibility*clampV((-solar.elevation+2)/10,0,1),lunar);
 c.restore();
 for(let j=0;j<12;j++){
- const x=-130+((particleSeed(j,11)*1160+t*(1+wind*.22))%1160);
+ const depth=.72+particleSeed(j,16)*.46;
+ const x=-130+((particleSeed(j,11)*1160+motion.cloudTravel*depth)%1160);
  const y=30+particleSeed(j,12)*124, size=.55+particleSeed(j,13)*.75;
  const cover=clampV((weather.cloud-particleSeed(j,14)*.72)*3,0,1);
  const cloudColor=warm>.05?mix("#d5e8ef",solar.hour<12?"#ffc3ac":"#f3a292",warm):mix("#d5e8ef","#647487",Math.max(weather.rain,weather.snow*.5,weather.night*.65));
@@ -459,7 +523,7 @@ for(let j=0;j<12;j++){
 }
 if(weather.night<1&&weather.rain<1){c.save();c.globalAlpha=(1-weather.night)*(1-weather.rain)*(1-weather.snow);c.translate(Math.sin(t*.25)*35,Math.sin(t*.5)*4);stroke("M490 113Q500 108 509 117Q518 108 528 113M535 132Q542 128 548 134Q554 127 561 132","#eaf4f5",2);c.restore();}
 rect(0,214,900,96,colorGradient(214,96,colors[2],colors[3]));
-wave(227,amp,t*(1+wind*.025),mix("#3d92a8","#25485f",weather.night));
+wave(230,amp*.68,phase,mix("#3d92a8","#25485f",night),sea.wavelength,sea.foam*.46,night);
 // Subtle moving golden reflections on the sea, behind the vessel.
 if(warm>.01&&sunAlpha>.01){
  c.save();c.beginPath();c.rect(12,214,876,96);c.clip();
@@ -471,8 +535,9 @@ if(warm>.01&&sunAlpha>.01){
  }
  c.restore();
 }
-c.save();c.translate(371,74+Math.sin(t*1.7)*clampV(height,0,5));c.scale(.79,.79);c.translate(310,225);c.rotate(Math.sin(t*1.45)*clampV(height*.014,0,.065));c.translate(-310,-225);ship(weather.night);c.restore();
-wave(271,amp*.68,-t*(1.15+wind*.018),mix("#237c9d","#173d58",weather.night));wave(296,amp*.75,t*1.2,mix("#155574","#102b44",weather.night));
+c.save();c.translate(371,74+Math.sin(phase)*sea.heave);c.scale(.79,.79);c.translate(310,225);c.rotate(Math.sin(phase+.7)*sea.pitch);c.translate(-310,-225);ship(night);c.restore();
+wave(271,amp*.90,phase+1.9,mix("#237c9d","#173d58",night),sea.wavelength*.91,sea.foam*.82,night);
+wave(296,amp*.74,phase+3.8,mix("#155574","#102b44",night),sea.wavelength*.83,sea.foam*.56,night);
 // Separate layers allow precipitation types to crossfade without a sudden switch.
 if(weather.rain>0){
  c.save();c.beginPath();c.rect(12,0,876,310);c.clip();
