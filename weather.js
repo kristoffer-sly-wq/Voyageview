@@ -465,7 +465,8 @@ function icon(s,x,y,r){
   c.restore();
 }
 function timelineSample(rows,progress){
- const clock=clampV(progress,0,1)*TIMELINE_HOURS;
+ const rawClock=clampV(progress,0,1)*TIMELINE_HOURS;
+ const clock=Math.abs(rawClock-Math.round(rawClock))<1e-9?Math.round(rawClock):rawClock;
  const h=Math.min(18,clock);
  let index=rows.length-1;
  for(let j=0;j<rows.length-1;j++){if(h<rows[j+1].hourOffset){index=j;break;}}
@@ -473,14 +474,25 @@ function timelineSample(rows,progress){
  const f=b.hourOffset>s.hourOffset?clampV((h-s.hourOffset)/(b.hourOffset-s.hourOffset),0,1):0;
  let cardIndex=0;
  for(let j=0;j<CARD_HOURS.length;j++)if(h>=CARD_HOURS[j])cardIndex=j;
- return {s,b,f,cardIndex,hold:clampV((clock-18)/(TIMELINE_HOURS-18),0,1)};
+ return {s,b,f,cardIndex,clock,hold:clampV((clock-18)/(TIMELINE_HOURS-18),0,1)};
+}
+// The six equal-width cards represent unequal forecast intervals.
+const CARD_SPAN=876,CARD_GAP=4;
+const CARD_WIDTH=(CARD_SPAN-CARD_GAP*(CARD_HOURS.length-1))/CARD_HOURS.length;
+function cardProgress(clock,cardIndex){
+ const start=CARD_HOURS[cardIndex];
+ const end=CARD_HOURS[cardIndex+1]??TIMELINE_HOURS;
+ const left=cardIndex*(CARD_WIDTH+CARD_GAP);
+ const width=cardIndex===CARD_HOURS.length-1?CARD_WIDTH:CARD_WIDTH+CARD_GAP;
+ return clampV((left+width*clampV((clock-start)/(end-start),0,1))/CARD_SPAN,0,1);
 }
 function periodName(h){
  return h<6?"MORNING":h<9?"MIDDAY":h<12?"AFTERNOON":h<18?"EVENING":"NIGHT";
 }
 function draw(ms){
 const duration=Number($("duration").value)*1000,t=ms/1000;
-const {s,b,f,cardIndex,hold}=timelineSample(data,ms/duration);
+const {s,b,f,cardIndex,clock,hold}=timelineSample(data,ms/duration);
+const progress=cardProgress(clock,cardIndex);
 const w=weatherKind(s),wb=weatherKind(b);
 // Interpolate between actual hourly forecast samples, or manual supplied times.
 const transition=f*f*(3-2*f);
@@ -583,9 +595,9 @@ const metrics=[[windText(s),"WIND"],[numText(s.wave,1)+(Number.isFinite(s.wave)?
 metrics.forEach(([v,l],j)=>{const x=30+j*120;text(v,x,247,22,"#fff",750);text(l,x,264,10,"#d1e5ef",600);});
 text("Gusts "+(Number.isFinite(s.gust)?numText(s.gust)+" kn":"N/A")+"  ·  Swell "+(Number.isFinite(s.swell)?numText(s.swell,1)+" m":"N/A"),30,287,12,"#d1e5ef",500,"left",360);
 c.restore();
-rect(12,359,876,3,"#294455");rect(12,359,876*clampV(ms/duration,0,1),3,"#63d5df");
+rect(12,359,CARD_SPAN,3,"#294455");rect(12,359,CARD_SPAN*progress,3,"#63d5df");
 // Six evenly sized cards; keep the icon and temperature in separate columns.
-const cardGap=4,cardW=(876-cardGap*(CARD_HOURS.length-1))/CARD_HOURS.length;
+const cardGap=CARD_GAP,cardW=CARD_WIDTH;
 for(let j=0;j<CARD_HOURS.length;j++){
  const x=12+j*(cardW+cardGap),ss=data.find(v=>v.hourOffset===CARD_HOURS[j]);
  const selected=j===cardIndex;
@@ -602,7 +614,7 @@ for(let j=0;j<CARD_HOURS.length;j++){
 text(mode==="demo"?source:source+" · Retrieved "+stamp.slice(0,16).replace("T"," ")+" UTC",20,491,10,"#a1c2d4",500,"left",580);
 text("CREW INFORMATION ONLY",880,491,10,"#a1c2d4",600,"right");
 if(s.date)text("Predicted "+fmtLat(s.lat)+" "+fmtLon(s.lon),880,503,9,"#a1c2d4",500,"right");
-$("bar").style.width=(ms/duration*100)+"%";page.querySelectorAll("[data-scene]").forEach(el=>el.classList.toggle("active",Number(el.dataset.scene)===CARD_HOURS[cardIndex]));
+$("bar").style.width=(progress*100)+"%";page.querySelectorAll("[data-scene]").forEach(el=>el.classList.toggle("active",Number(el.dataset.scene)===CARD_HOURS[cardIndex]));
 }
 function tick(now){const dt=Math.min(100,Math.max(0,now-last));last=now;if(active&&!recording){if(playing)elapsed=(elapsed+dt)%(Number($("duration").value)*1000);draw(elapsed);}requestAnimationFrame(tick);}
 $("play").onclick=()=>{elapsed=0;playing=true;last=performance.now();$("pause").textContent="Pause";};
