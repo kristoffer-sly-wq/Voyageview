@@ -226,7 +226,51 @@ function palette(s){
 const w=weatherKind(s);return w.night?["#07172e","#34516c","#1b4d65","#09273f"]:w.rain||w.fog||w.snow?["#35465b","#8b98a6","#416c83","#1b405e"]:["#215e94","#93c6d9","#328ca8","#124d72"];
 }
 function wave(y,amp,phase,color){c.fillStyle=color;c.beginPath();c.moveTo(0,500);c.lineTo(0,y+Math.sin(phase)*amp);for(let x=0;x<=900;x+=5)c.lineTo(x,y+Math.sin(x/35+phase)*amp+Math.sin(x/65-phase*.6)*amp*.25);c.lineTo(900,500);c.closePath();c.fill();}
-function icon(s,x,y,r){const w=weatherKind(s);if(w.night)moon(x,y,r,1);else if(!w.rain&&!w.snow&&!w.fog)sun(x-6,y-5,r*.7,1);if(w.cloud>.2||w.rain||w.snow||w.fog)cloud(x,y+4,r/31,w.rain?"#9fb5c7":"#d5e8ef",1);if(w.rain||w.snow){for(let j=0;j<3;j++){if(w.snow)circle(x-12+j*14,y+24,2.5,"#fff");else stroke("M"+(x-12+j*14)+" "+(y+18)+"l-4 9","#7dd9ff",2.5);}}}
+function icon(s,x,y,r){
+  const w=weatherKind(s),k=s.code;
+  // Dedicated compact card artwork. Keep all rays and precipitation
+  // inside the reserved icon area, independent of the large scene art.
+  c.save();
+  c.translate(x,y);
+  c.scale(r/20,r/20);
+  c.beginPath();c.rect(-34,-23,68,46);c.clip();
+  const miniSun=(sx,sy,rr)=>{
+    circle(sx,sy,rr,"#ffd86e");
+    for(let j=0;j<8;j++){
+      const a=j*Math.PI/4;
+      stroke("M"+(sx+Math.cos(a)*(rr+3))+" "+(sy+Math.sin(a)*(rr+3))+"L"+(sx+Math.cos(a)*(rr+7))+" "+(sy+Math.sin(a)*(rr+7)),"#ffe29a",2);
+    }
+  };
+  const miniCloud=(cx,cy,scale=.35,color="#d5e8ef")=>cloud(cx,cy,scale,color,1);
+  if(w.fog){
+    miniCloud(-5,-6,.36,"#c4d5df");
+    for(let j=0;j<3;j++)stroke("M"+(-20+j*3)+" "+(8+j*5)+"H"+(20-j*3),"#a7c7d7",2.4);
+  }else if(w.rain||w.snow){
+    miniCloud(-5,-5,.39,"#9fb5c7");
+    if(w.thunder){
+      fill("M2 5L-5 14H1L-3 22L10 10H4L8 5Z","#ffd86e");
+      stroke("M-15 9l-3 7M15 9l-3 7","#7dd9ff",2.2);
+    }else{
+      for(let j=0;j<3;j++){
+        const dx=-14+j*14;
+        if(w.snow)circle(dx,13+(j%2)*4,2.2,"#fff");
+        else stroke("M"+dx+" 9l-4 9","#7dd9ff",2.2);
+      }
+    }
+  }else if(k===0){
+    if(w.night)moon(-3,0,16,1);
+    else miniSun(0,0,13);
+  }else if(k===1||k===2){
+    if(w.night)moon(-14,-8,12,1);
+    else miniSun(-13,-7,9);
+    miniCloud(4,6,k===1?.29:.36);
+  }else if(k===3){
+    miniCloud(-5,3,.44);
+  }else{
+    text("?",0,9,24,"#a1c2d4",700,"center");
+  }
+  c.restore();
+}
 function draw(ms){
 const duration=Number($("duration").value)*1000, per=duration/4,i=Math.min(3,Math.floor(ms/per)),next=Math.min(3,i+1),f=clampV((ms-i*per)/per,0,1),t=ms/1000;
 const s=data[i],b=data[next],w=weatherKind(s),wb=weatherKind(b);
@@ -254,9 +298,9 @@ if(weather.thunder>.5&&Math.sin(t*2.7)>.995){rect(0,0,900,310,"#dbe6f04d");strok
 c.fillStyle=colorGradient(0,310,"#071b2c20","#071b2c30");c.fillRect(0,0,900,310);
 const fade=c.createLinearGradient(0,0,480,0);fade.addColorStop(0,"#0a26477d");fade.addColorStop(1,"#0a264700");rect(0,0,480,310,fade);
 text(s.label+" LT · "+["MORNING","MIDDAY","EVENING","NIGHT"][i]+(s.date?" · "+s.date:""),30,25,12,"#cbe8f3",700);
-const heading=i===0?"Good morning, crew.":i===3?"Good night, crew.":condition(s)+".";
+const heading=i===0?"Good morning, crew":i===3?"Good night, crew":condition(s);
 text(heading,30,66,34,"#fff",750,"left",360);
-text(i===0?condition(s)+" along our route.":windText(s)+" · "+(Number.isFinite(s.wave)?"Waves "+numText(s.wave,1)+" m":"Sea state unavailable"),30,92,15,"#e1f1f8",500,"left",356);
+text(i===0?condition(s)+" along our route":windText(s)+" · "+(Number.isFinite(s.wave)?"Waves "+numText(s.wave,1)+" m":"Sea state unavailable"),30,92,15,"#e1f1f8",500,"left",356);
 text(numText(s.temp)+"°",28,169,72,"#fff",750);text(condition(s),32,192,15,"#e1f1f8",500);
 const metrics=[[windText(s),"WIND"],[numText(s.wave,1)+(Number.isFinite(s.wave)?" m":""),"SIG. WAVES"],[numText(s.period)+(Number.isFinite(s.period)?" sec":""),"WAVE PERIOD"]];
 metrics.forEach(([v,l],j)=>{const x=30+j*120;text(v,x,247,22,"#fff",750);text(l,x,264,10,"#d1e5ef",600);});
@@ -264,7 +308,7 @@ text("Gusts "+(Number.isFinite(s.gust)?numText(s.gust)+" kn":"N/A")+"  ·  Swell
 c.restore();
 rect(12,359,876,3,"#294455");rect(12,359,876*clampV(ms/duration,0,1),3,"#63d5df");
 for(let j=0;j<4;j++){const x=12+j*220,ss=data[j];rect(x,370,216,104,j===i?"#1b4056":"#102b40",7);c.strokeStyle=j===i?"#72dce3":"#31495c";c.lineWidth=j===i?1.8:1;c.beginPath();c.roundRect(x,370,216,104,7);c.stroke();
-text(ss.label+" · "+["MORNING","MIDDAY","EVENING","NIGHT"][j],x+13,389,12,"#b4d8e8",650);icon(ss,x+34,417,20);text(numText(ss.temp)+"°",x+200,434,30,"#fff",750,"right");text(windText(ss),x+13,450,13,"#e1edf5");text("Waves "+(Number.isFinite(ss.wave)?numText(ss.wave,1)+" m":"N/A"),x+13,466,13,"#e1edf5");}
+text(ss.label+" · "+["MORNING","MIDDAY","EVENING","NIGHT"][j],x+13,389,12,"#b4d8e8",650);icon(ss,x+45,417,20);text(numText(ss.temp)+"°",x+200,434,30,"#fff",750,"right");text(windText(ss),x+13,450,13,"#e1edf5");text("Waves "+(Number.isFinite(ss.wave)?numText(ss.wave,1)+" m":"N/A"),x+13,466,13,"#e1edf5");}
 text(mode==="demo"?source:source+" · Retrieved "+stamp.slice(0,16).replace("T"," ")+" UTC",20,491,10,"#a1c2d4",500,"left",580);
 text("CREW INFORMATION ONLY",880,491,10,"#a1c2d4",600,"right");
 if(s.date)text("Predicted "+fmtLat(s.lat)+" "+fmtLon(s.lon),880,503,9,"#a1c2d4",500,"right");
