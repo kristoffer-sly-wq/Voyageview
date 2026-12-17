@@ -1,0 +1,300 @@
+/* VoyageWeather: independent canvas renderer and forecast tab. */
+(function voyageWeather(){
+"use strict";
+const shell=document.querySelector(".shell"), header=shell.querySelector(".topbar"), voyage=shell.querySelector("main.grid");
+const css=document.createElement("style");
+css.textContent=`
+.vw-tabs{display:flex;gap:10px;margin-bottom:12px;padding:10px 16px;border:1px solid var(--border);background:#0b1c2d;border-radius:14px;align-items:center}
+.vw-tabs button{font-weight:750;min-width:160px}.vw-tabs button.active{border-color:#70dfff;background:#153e56}
+#vw-page[hidden],.vw-hidden{display:none!important}
+#vw-page .vw-toolbar{margin-bottom:14px;display:flex;gap:10px;flex-wrap:wrap;justify-content:space-between;align-items:center}
+#vw-page .vw-toolbar h1{font-size:clamp(22px,2.4vw,36px)}#vw-page .vw-controls{display:flex;gap:8px;flex-wrap:wrap}
+#vw-page .vw-grid{display:grid;grid-template-columns:minmax(0,1.58fr) minmax(330px,.62fr);gap:14px;align-items:start}
+#vw-page canvas{display:block;width:100%;aspect-ratio:16/9;border-radius:12px;background:#071b2c}
+#vw-page .vw-side{display:grid;gap:12px}#vw-page .vw-side label{gap:6px}
+#vw-page input[type=checkbox]{width:auto}#vw-page .vw-check{display:flex;flex-direction:row;align-items:flex-start;gap:9px;line-height:1.5}
+#vw-page .vw-check input{flex:none;margin-top:3px}
+#vw-page .vw-status{white-space:pre-line;line-height:1.5;color:#c1d9e8;font-size:13px;margin:6px 0}
+#vw-page .vw-table{width:100%;border-collapse:collapse;font-size:12px;line-height:1.5}
+#vw-page .vw-table td,#vw-page .vw-table th{text-align:left;padding:7px 3px;border-bottom:1px solid #ffffff15}
+#vw-page .vw-table th{color:#9fb7d0}
+#vw-page .vw-progress{height:5px;border-radius:4px;background:#294357;overflow:hidden;margin-top:10px}
+#vw-page .vw-progress div{height:100%;width:0;background:#70dfff}
+#vw-page a{color:#70dfff}#vw-page .vw-scenes{display:flex;gap:6px;flex-wrap:wrap;margin-top:9px}
+#vw-page .vw-scenes button{flex:1;padding:8px;min-width:75px}
+@media(max-width:900px){#vw-page .vw-grid{grid-template-columns:1fr}}
+`;
+document.head.append(css);
+const tabs=document.createElement("nav");tabs.className="vw-tabs";tabs.setAttribute("aria-label","Application views");
+tabs.innerHTML='<button id="vw-voyage" class="active" aria-pressed="true">Voyage Update</button><button id="vw-weather" aria-pressed="false">Weather Forecast</button>';
+shell.insertBefore(tabs,header);
+const page=document.createElement("section");page.id="vw-page";page.hidden=true;
+page.innerHTML=`<div class="topbar vw-toolbar"><h1 id="vw-title">NORMAND MAXIMUS — WEATHER FORECAST</h1><div class="vw-controls"><button id="vw-generate" class="primary">Generate Forecast</button><button id="vw-play">Preview Full Day</button><button id="vw-png">Export PNG</button><button id="vw-video" class="primary">Export Video</button></div></div>
+<div class="vw-grid"><section class="canvas-card"><canvas id="vw-canvas" width="1920" height="1080" aria-label="Animated marine weather forecast"></canvas><div class="vw-progress"><div id="vw-bar"></div></div><div class="vw-scenes"><button data-scene="0">06:00</button><button data-scene="1">12:00</button><button data-scene="2">18:00</button><button data-scene="3">00:00</button><button id="vw-pause">Pause</button></div></section>
+<aside class="panel vw-side"><div class="panel-title"><h2>Weather Settings</h2><span class="small">Shared voyage inputs</span></div>
+<div id="vw-inputs" class="vw-status"></div>
+<label>Vessel time zone (UTC offset in hours, e.g. +2 or -3.5)<input id="vw-offset" type="number" step="0.25" min="-12" max="14" placeholder="Confirm vessel UTC offset"></label>
+<label>Forecast day (vessel local date)<input id="vw-date" type="date"></label>
+<label>Video duration<select id="vw-duration" style="background:#122a3d;color:white;padding:9px;border:1px solid #365269;border-radius:8px"><option value="40">40 seconds</option><option value="60">60 seconds</option><option value="32">32 seconds</option></select></label>
+<label class="vw-check"><input id="vw-license" type="checkbox"><span>Use Open-Meteo's free endpoint only for eligible non-commercial testing. <a href="https://open-meteo.com/en/pricing" target="_blank" rel="noopener">Licence terms</a>. Production/company use requires an appropriate licence and secure API setup.</span></label>
+<div id="vw-status" role="status" class="vw-status">Demo forecast • illustrative values only.</div>
+<table class="vw-table"><thead><tr><th>Time LT</th><th>Predicted position</th><th>NM ahead</th></tr></thead><tbody id="vw-positions"></tbody></table>
+<details><summary>Manual forecast (licensed bridge source)</summary><p class="small">Enter four JSON objects, in order 06/12/18/00. Required keys: temp (°C), wind (kn), gust (kn), direction (degrees true, from), wave (m), period (s), code (WMO weather code), cloud (%), day (1 or 0). Optional swell (m). Values may be null if unavailable. Source and validity must be checked before export.</p><label>Source<input id="vw-source" placeholder="Forecast provider / issue time"></label><label>Forecast data<textarea id="vw-manual" rows="6" placeholder='[{"temp":15,"wind":12,"gust":18,"direction":315,"wave":0.9,"period":6,"code":2,"cloud":50,"day":1}, ...]'></textarea></label><button id="vw-manual-apply">Apply manual forecast</button></details>
+<p class="small">Forecast follows the imported RTZ at constant SOG. Ship time offset is held constant during this forecast. Crew information only — not for navigation or operational decisions. Data: <a href="https://open-meteo.com/" target="_blank" rel="noopener">Open-Meteo</a> (when using API). Animation is illustrative, not a prediction of ship motion.</p></aside></div>`;
+shell.append(page);
+const $=id=>document.getElementById("vw-"+id);
+const canvas=$("canvas"), c=canvas.getContext("2d");
+const demo=[
+{temp:15,wind:12,gust:18,direction:315,wave:.9,period:6,code:2,cloud:50,day:1,swell:.6},
+{temp:18,wind:16,gust:22,direction:315,wave:1.2,period:7,code:0,cloud:10,day:1,swell:.8},
+{temp:16,wind:21,gust:29,direction:270,wave:1.6,period:8,code:80,cloud:90,day:1,swell:1.1},
+{temp:14,wind:17,gust:24,direction:270,wave:1.4,period:7,code:1,cloud:15,day:0,swell:.9}
+].map((x,i)=>({...x,label:["06:00","12:00","18:00","00:00"][i]}));
+let data=demo, source="DEMO • FICTIONAL WEATHER", stamp="", forecastKey="", mode="demo", active=false, playing=true, elapsed=0, last=0, busy=false, recording=false, navSnapshot=null;
+const storedOffset=localStorage.getItem("voyage-weather-offset-v1");
+if(storedOffset!==null)$("offset").value=storedOffset;
+function dateString(ms){return new Date(ms).toISOString().slice(0,10);}
+function localMs(d,t){return Date.parse(d+"T"+t+":00Z");}
+function upcomingDate(d){const time=localMs(d.dateLT,d.timeLT);return dateString(time+(Number(d.timeLT.slice(0,2))>=6?86400000:0));}
+function snapshot(){
+const d=state.data;
+return {vessel:d.vessel,dateLT:d.dateLT,timeLT:d.timeLT,position:{...d.position},sog:Number(d.navigation.sog),pts:routePts().filter(p=>p.every(Number.isFinite))};
+}
+function signature(n){return JSON.stringify([n,$("offset").value,$("date").value]);}
+function status(s){$("status").textContent=s;}
+function sync(){
+navSnapshot=snapshot();
+$("title").textContent=navSnapshot.vessel+" — WEATHER FORECAST";
+$("inputs").textContent=navSnapshot.vessel+"\n"+navSnapshot.dateLT+" "+navSnapshot.timeLT+" LT • "+fmtLat(navSnapshot.position.lat)+" "+fmtLon(navSnapshot.position.lon)+"\nSOG "+navSnapshot.sog.toFixed(1)+" kn • "+navSnapshot.pts.length+" route points";
+if(!$("date").value||$("date").dataset.auto==="1"){$("date").value=upcomingDate(navSnapshot);$("date").dataset.auto="1";}
+if(mode!=="demo"&&forecastKey!==signature(navSnapshot)){status("Voyage inputs changed. Generate a new forecast before export.");}
+}
+function switchTab(weather){
+if(state.isRecording||recording||busy){status("Finish the current operation before switching tabs.");return;}
+if(weather){
+applyForm();sync();
+}
+active=weather;header.classList.toggle("vw-hidden",weather);voyage.classList.toggle("vw-hidden",weather);page.hidden=!weather;
+for(const [id,on] of [["voyage",!weather],["weather",weather]]){$(id).classList.toggle("active",on);$(id).setAttribute("aria-pressed",String(on));}
+if(!weather)render();else{last=performance.now();draw(elapsed);}
+}
+$("voyage").onclick=()=>switchTab(false);$("weather").onclick=()=>switchTab(true);
+function getPlan(n){
+const off=$("offset").valueAsNumber, date=$("date").value;
+if(!Number.isFinite(off)||off<-12||off>14)throw Error("Enter and confirm the vessel's UTC offset.");
+if(!date)throw Error("Select the forecast day.");
+if(!Number.isFinite(n.sog)||n.sog<0||!Number.isFinite(n.position.lat)||!Number.isFinite(n.position.lon))throw Error("Check voyage position and SOG.");
+if(n.pts.length<2&&n.sog>0)throw Error("Import the RTZ route in Voyage Update.");
+const base=localMs(n.dateLT,n.timeLT), first=localMs(date,"06:00");
+if(!Number.isFinite(base)||!Number.isFinite(first)||first<base)throw Error("06:00 must be at or after the position update time.");
+if(first-base>48*3600000)throw Error("Update the vessel position before forecasting this date.");
+const pos=[n.position.lat,n.position.lon];
+// Unwrap longitudes for the existing route projection to work across the date line.
+const pts=n.pts.map((p,i)=>[p[0],p[1]]);
+if(pts.length){pts[0][1]=pos[1]+shortLon(pos[1],pts[0][1]);for(let i=1;i<pts.length;i++)pts[i][1]=pts[i-1][1]+shortLon(pts[i-1][1],pts[i][1]);}
+const proj=pts.length>=2?projectOnRoute(pos,pts):null;
+const total=pts.length>=2?totalDistance(pts):0;
+const routeStart=proj?Math.max(0,Math.min(total,proj.distanceFromStart)):0;
+const startDist=proj?proj.distanceNm:0;
+const plan=[0,6,12,18].map((h,i)=>{
+ const lt=first+h*3600000, utc=lt-off*3600000, dist=(lt-base)/3600000*n.sog;
+ let p=pos;
+ if(n.sog>0&&proj&&dist>0){
+ if(dist<startDist&&startDist>0){const f=dist/startDist;p=[pos[0]+(proj.projected[0]-pos[0])*f,pos[1]+shortLon(pos[1],proj.projected[1])*f];}
+ else p=pointAlongRoute(pts,total?Math.min(1,(routeStart+Math.max(0,dist-startDist))/total):0);
+ }
+ return {label:["06:00","12:00","18:00","00:00"][i],date:dateString(lt),utc,lat:p[0],lon:normLon(p[1]),dist,atEnd:n.sog>0&&!!proj&&routeStart+Math.max(0,dist-startDist)>=total};
+});
+ return {plan,warning:(startDist>3?"Position is "+startDist.toFixed(1)+" NM off the route; forecast assumes return to nearest route segment. ":"")+(plan.some(p=>p.atEnd)?"Some forecast points reach route end; position held there.":"")};
+}
+function showPlan(plan){
+$("positions").replaceChildren(...plan.map(p=>{const tr=document.createElement("tr");for(const v of [p.label,fmtLat(p.lat)+" "+fmtLon(p.lon),p.dist.toFixed(0)]){const td=document.createElement("td");td.textContent=v;tr.append(td);}return tr;}));
+}
+function invalidate(){
+if(mode!=="demo")status("Settings changed. Generate a new forecast before export.");
+}
+$("offset").onchange=()=>{localStorage.setItem("voyage-weather-offset-v1",$("offset").value);invalidate();};
+$("date").onchange=()=>{$("date").dataset.auto="0";invalidate();};
+const atmospheric=["temperature_2m","weather_code","wind_speed_10m","wind_gusts_10m","wind_direction_10m","cloud_cover","is_day"];
+const marine=["wave_height","wave_period","swell_wave_height","swell_wave_direction","wave_direction"];
+async function request(host,path,p,fields,weather){
+const query=new URLSearchParams({latitude:p.lat.toFixed(5),longitude:p.lon.toFixed(5),hourly:fields.join(","),timezone:"GMT",timeformat:"unixtime",start_date:dateString(p.utc-3600000),end_date:dateString(p.utc+3600000)});
+if(weather){query.set("wind_speed_unit","kn");query.set("cell_selection","sea");}
+const controller=new AbortController(),timer=setTimeout(()=>controller.abort(),25000);
+try{
+ const res=await fetch("https://"+host+path+"?"+query,{signal:controller.signal});
+ if(!res.ok)throw Error("Weather API HTTP "+res.status);
+ const j=await res.json();if(j.error||!j.hourly||!Array.isArray(j.hourly.time))throw Error(j.reason||"No hourly forecast returned.");
+ const target=p.utc/1000;let k=-1,delta=Infinity;
+ j.hourly.time.forEach((v,i)=>{const a=Math.abs(Number(v)-target);if(a<delta){k=i;delta=a;}});
+ if(k<0||delta>1800)throw Error("Forecast valid time unavailable.");
+ return Object.fromEntries(fields.map(f=>[f,Number.isFinite(j.hourly[f]?.[k])?j.hourly[f][k]:null]));
+}finally{clearTimeout(timer);}
+}
+function setButtons(){
+for(const id of ["generate","manual-apply","play","png","video","pause","offset","date","duration","license"])$(id).disabled=busy||recording;
+for(const b of page.querySelectorAll("[data-scene]"))b.disabled=busy||recording;
+}
+function accept(d,src,key,kind){data=d;source=src;forecastKey=key;mode=kind;stamp=new Date().toISOString();elapsed=0;playing=true;last=performance.now();}
+$("generate").onclick=async()=>{
+ if(busy||recording)return;
+ if(!$("license").checked){status("Confirm eligibility for free non-commercial API testing, or enter a manual forecast from your licensed source.");return;}
+ busy=true;setButtons();
+ try{
+ const n=snapshot(),key=signature(n),{plan,warning}=getPlan(n);showPlan(plan);
+ status("Retrieving atmospheric and marine weather at four route positions…");
+ const result=await Promise.all(plan.map(async p=>{
+ const [a,m]=await Promise.all([request("api.open-meteo.com","/v1/forecast",p,atmospheric,true),request("marine-api.open-meteo.com","/v1/marine",p,marine,false).catch(()=>null)]);
+ if(a.temperature_2m===null||a.weather_code===null||a.is_day===null||a.wind_speed_10m===null)throw Error("Atmospheric forecast incomplete for "+p.label+".");
+ return {...p,temp:a.temperature_2m,code:a.weather_code,wind:a.wind_speed_10m,gust:a.wind_gusts_10m,direction:a.wind_direction_10m,cloud:a.cloud_cover,day:a.is_day,wave:m?.wave_height??null,period:m?.wave_period??null,swell:m?.swell_wave_height??null};
+ }));
+ accept(result,"Open-Meteo • forecast",key,"api");
+ status("Forecast retrieved successfully. "+(result.some(s=>s.wave===null||s.period===null)?"Some marine data unavailable; shown as N/A. ":"")+warning);
+ }catch(e){status("Forecast not updated: "+(e.message||e)+". Existing preview retained; check validity before export.");}
+ finally{busy=false;setButtons();}
+};
+$("manual-apply").onclick=()=>{
+ try{
+ const n=snapshot(),{plan,warning}=getPlan(n);const parsed=JSON.parse($("manual").value),src=$("source").value.trim();
+ if(!src||!Array.isArray(parsed)||parsed.length!==4)throw Error("Provide a source and exactly four forecast objects.");
+ const bounds={temp:[-90,65],wind:[0,200],gust:[0,250],direction:[0,360],wave:[0,40],period:[0,40],code:[0,99],cloud:[0,100],day:[0,1],swell:[0,40]};
+ const result=parsed.map((s,i)=>{const v={};for(const [k,[lo,hi]] of Object.entries(bounds)){const x=s?.[k];if(x==null){if(k==="day"||k==="code"||k==="temp")throw Error("Missing "+k+" in period "+(i+1));v[k]=null;continue;}if(typeof x!=="number"||!Number.isFinite(x)||x<lo||x>hi||(k==="day"&&![0,1].includes(x))||(k==="code"&&!Number.isInteger(x)))throw Error("Invalid "+k+" in period "+(i+1));v[k]=x;}return {...plan[i],...v};});
+ showPlan(plan);accept(result,"Manual • "+src,signature(n),"manual");status("Manual forecast loaded. Verify validity. "+warning);
+ }catch(e){status("Manual forecast not loaded: "+e.message);}
+};
+function condition(s){
+ const k=s.code;
+ if(k===0)return s.day?"Clear skies":"Clear night";
+ if(k===1||k===2)return "Partly cloudy";
+ if(k===3)return "Overcast";
+ if(k===45||k===48)return "Fog";
+ if(k>=95)return "Thunderstorms";
+ if((k>=71&&k<=77)||k===85||k===86)return "Snow";
+ if(k>=80&&k<=82)return "Rain showers";
+ if(k>=51&&k<=67)return k<=57?"Drizzle":"Rain";
+ return "Weather unavailable";
+}
+const clampV=(x,a,b)=>Math.max(a,Math.min(b,x));
+const numText=(x,d=0)=>Number.isFinite(x)?x.toFixed(d):"N/A";
+const dir=x=>Number.isFinite(x)?["N","NNE","NE","ENE","E","ESE","SE","SSE","S","SSW","SW","WSW","W","WNW","NW","NNW"][Math.round(x/22.5)%16]:"—";
+function windText(s){return dir(s.direction)+" "+numText(s.wind)+" kn";}
+function fill(path,color){c.fillStyle=color;c.fill(new Path2D(path));}
+function stroke(path,color,w=2){c.strokeStyle=color;c.lineWidth=w;c.lineCap="round";c.lineJoin="round";c.stroke(new Path2D(path));}
+function rect(x,y,w,h,color,r=0){c.fillStyle=color;if(r){c.beginPath();c.roundRect(x,y,w,h,r);c.fill();}else c.fillRect(x,y,w,h);}
+function circle(x,y,r,color){c.fillStyle=color;c.beginPath();c.arc(x,y,r,0,Math.PI*2);c.fill();}
+function text(t,x,y,size,color="#f2f8fc",weight=500,align="left",max){c.font=weight+" "+size+"px Segoe UI, Arial, sans-serif";c.fillStyle=color;c.textAlign=align;c.textBaseline="alphabetic";if(max)c.fillText(String(t),x,y,max);else c.fillText(String(t),x,y);}
+function mix(a,b,f){const p=a.match(/\w\w/g).map(x=>parseInt(x,16)),q=b.match(/\w\w/g).map(x=>parseInt(x,16));return "rgb("+p.map((x,i)=>Math.round(x+(q[i]-x)*f)).join(",")+")";}
+function blend(a,b,f){return Number.isFinite(a)&&Number.isFinite(b)?a+(b-a)*f:Number.isFinite(a)?a:0;}
+function colorGradient(y,h,a,b){const g=c.createLinearGradient(0,y,0,y+h);g.addColorStop(0,a);g.addColorStop(1,b);return g;}
+function cloud(x,y,scale,color,alpha=1){c.save();c.globalAlpha=clampV(alpha,0,1);c.translate(x,y);c.scale(scale,scale);rect(-47,0,125,22,color,11);circle(-20,0,20,color);circle(10,-13,30,color);circle(47,0,22,color);c.restore();}
+function sun(x,y,r,alpha){c.save();c.globalAlpha=clampV(alpha,0,1);circle(x,y,r,"#ffd86e");for(let i=0;i<8;i++){const a=i*Math.PI/4;stroke("M"+(x+Math.cos(a)*(r+9))+" "+(y+Math.sin(a)*(r+9))+"L"+(x+Math.cos(a)*(r+19))+" "+(y+Math.sin(a)*(r+19)),"#ffe29a",4);}c.restore();}
+function moon(x,y,r,alpha){c.save();c.globalAlpha=clampV(alpha,0,1);c.translate(x,y);c.scale(r/24,r/24);fill("M5 -26 A26 26 0 1 0 27 15 A23 23 0 0 1 5 -26Z","#ffebba");c.restore();}
+function ship(night){
+fill("M22 190L86 178L229 166L265 190H320L321 205H612V230Q611 242 590 244H65Q45 240 35 218Z","#ee4826");
+fill("M35 228H612L605 239Q600 244 581 244H65Q45 241 35 228Z","#a82f2b");
+fill("M22 190L67 185L112 167L139 150L150 113H244L256 143L266 190V205L22 201Z","#f3f5ef");
+fill("M145 113H248L242 101H159Z","#ed5b33");fill("M151 115H246L241 129H156Z",night>.5?"#b5a56b":"#163e57");
+stroke("M167 114L170 129M184 114L185 129M201 114V129M219 114L217 129M235 114L232 129","#e9f2f0",2.7);
+stroke("M150 140H250","#cfdae0");rect(174,147,42,7,"#31556a",2);
+for(const [x,y,w] of [[139,154,8],[154,164,7],[169,164,9],[188,164,22],[223,144,7],[236,144,7],[245,161,8],[111,175,6],[99,181,6]])rect(x,y,w,5,"#23465c",1);
+fill("M12 164L44 187L90 178L119 161Z","#8fa9b3");stroke("M30 166L48 183L71 165M71 181L94 163","#456579",3.5);
+fill("M5 159Q60 149 121 159L125 164L7 165Z","#425e6c");stroke("M5 159Q60 149 121 159L125 164L7 165Z","#f4f4ee",2.5);
+c.beginPath();c.ellipse(65,158,22,3.4,0,0,Math.PI*2);c.strokeStyle="#eac84d";c.lineWidth=2;c.stroke();text("H",65,160,5,"#fff",700,"center");
+fill("M198 101L216 58H224L210 101Z","#3c596b");stroke("M196 73H230M204 61H234M188 87H216","#eef4f3",4);
+stroke("M218 58V44M182 101V67M243 101V79","#edf4f3",2);circle(173,93,9,"#fff");circle(229,92,10,"#f6f7f3");
+stroke("M149 101H245","#f4f6f4",3);stroke("M153 95V101M164 95V101M185 95V101M202 95V101M220 95V101M241 95V101M151 95H245","#f6f8f6",1.5);
+for(const x of [166,214]){rect(x,178,43,29,"#a4312b",3);rect(x+3,184,37,15,"#ff971d",7);fill("M"+(x+5)+" 195H"+(x+38)+"L"+(x+33)+" 200H"+(x+10)+"Z","#d65e12");stroke("M"+(x+11)+" 204V212M"+(x+31)+" 204V212M"+(x+10)+" 205H"+(x+33)+"M"+(x+10)+" 212H"+(x+33),"#f3f4ed",1.6);}
+text("NORMAND MAXIMUS",92,211,8.5,"#fff",700,"center");
+for(const x of [46,125])rect(x,219,13,4,"#712e29",1);for(const x of [160,177,194])circle(x,221,2,"#712e29");
+for(const x of [74,96]){c.beginPath();c.arc(x,228,4,0,Math.PI*2);c.strokeStyle="#fff";c.lineWidth=1.8;c.stroke();stroke("M"+(x-4)+" 228H"+(x+4)+"M"+x+" 224V232","#fff",1.5);}
+fill("M326 205V37H349V205Z","#d8a31c");fill("M334 205V24H359V205Z","#f4c52e");fill("M350 205V46H361V205Z","#bc8d14");fill("M324 29H372V36H324ZM330 15H367V21H330Z","#ffd94b");stroke("M349 22L366 43M336 23L352 35M331 37L347 52","#b48b1b",3);fill("M362 52Q403 65 375 99L365 90Q387 68 360 66Z","#ffd23c");
+rect(310,58,22,111,"#426073");for(const y of [74,97,122,148])rect(306,y,31,6,"#426073");
+for(const y of [54,92,131,171]){rect(303,y,43,5,"#ffcf39");stroke("M308 "+y+"V"+(y-9)+"H332V"+y,"#eff4ee",1.8);}
+rect(339,81,15,42,"#fff7df",1.5);c.save();c.translate(342,86);c.rotate(Math.PI/2);text("imca",0,0,11.5,"#b62924",900);c.restore();
+fill("M497 205V187L513 173V116H534V174L548 187V205Z","#e1ae20");fill("M514 119L544 47L553 49L536 123Z","#f7c82c");rect(540,47,13,7,"#273c46");stroke("M527 85H551M522 111H543M510 154H537M508 176H542","#ffd951",4);
+circle(517,95,14,"#ffd43c");circle(517,95,4,"#bc8e15");stroke("M517 82V108M504 95H530M508 86L526 104M508 104L526 86","#bb8e17",2);
+stroke("M546 50L359 125M545 55L375 130M543 82L407 131","#415966",1.5);
+fill("M283 143L304 127H502L534 145H282Z","#cfa023");stroke("M283 143L304 127H502L534 145H282Z","#ffd13a",4);
+let zig="M290 140";for(let x=305,i=0;x<=510;x+=13,i++)zig+="L"+x+" "+(i%2?143:129);stroke(zig,"#ffdc51",3);
+stroke("M281 146L263 173M305 146L268 184","#eab529",7);
+fill("M389 146L379 205H408L398 146Z","#e9b82b");stroke("M379 159H415","#ffdc50",5);stroke("M370 157V150H416V157","#eaf3f1",1.5);
+for(const [a,b] of [[269,316],[363,492],[550,610]]){stroke("M"+a+" 202H"+b+"M"+a+" 194H"+b,"#f6f2df",1.6);for(let x=a+4;x<b;x+=14)stroke("M"+x+" 194V205","#f6f2df",1.5);}
+c.save();c.globalAlpha=night;for(const [x,y] of [[13,157],[119,157],[339,15],[363,15],[550,47],[606,192],[442,192]])circle(x,y,3,"#ffe899");c.restore();
+}
+function weatherKind(s){return {night:s.day===0?1:0,rain:(s.code>=51&&s.code<=67||s.code>=80&&s.code<=82||s.code>=95)?1:0,snow:(s.code>=71&&s.code<=77||s.code===85||s.code===86)?1:0,fog:s.code===45||s.code===48?1:0,thunder:s.code>=95?1:0,cloud:Number.isFinite(s.cloud)?s.cloud/100:s.code===0?.05:.7};}
+function palette(s){
+const w=weatherKind(s);return w.night?["#07172e","#34516c","#1b4d65","#09273f"]:w.rain||w.fog||w.snow?["#35465b","#8b98a6","#416c83","#1b405e"]:["#215e94","#93c6d9","#328ca8","#124d72"];
+}
+function wave(y,amp,phase,color){c.fillStyle=color;c.beginPath();c.moveTo(0,500);c.lineTo(0,y+Math.sin(phase)*amp);for(let x=0;x<=900;x+=5)c.lineTo(x,y+Math.sin(x/35+phase)*amp+Math.sin(x/65-phase*.6)*amp*.25);c.lineTo(900,500);c.closePath();c.fill();}
+function icon(s,x,y,r){const w=weatherKind(s);if(w.night)moon(x,y,r,1);else if(!w.rain&&!w.snow&&!w.fog)sun(x-6,y-5,r*.7,1);if(w.cloud>.2||w.rain||w.snow||w.fog)cloud(x,y+4,r/31,w.rain?"#9fb5c7":"#d5e8ef",1);if(w.rain||w.snow){for(let j=0;j<3;j++){if(w.snow)circle(x-12+j*14,y+24,2.5,"#fff");else stroke("M"+(x-12+j*14)+" "+(y+18)+"l-4 9","#7dd9ff",2.5);}}}
+function draw(ms){
+const duration=Number($("duration").value)*1000, per=duration/4,i=Math.min(3,Math.floor(ms/per)),next=Math.min(3,i+1),f=clampV((ms-i*per)/per,0,1),t=ms/1000;
+const s=data[i],b=data[next],w=weatherKind(s),wb=weatherKind(b);
+let transition=clampV((f-.78)/.22,0,1);transition=transition*transition*(3-2*transition);
+const a=palette(s),z=palette(b),weather=Object.fromEntries(Object.keys(w).map(k=>[k,blend(w[k],wb[k],transition)]));
+const height=blend(s.wave,b.wave,transition), wind=blend(s.wind,b.wind,transition), amp=clampV(4+height*4,4,25);
+c.setTransform(1920/900,0,0,1080/506.25,0,0);
+rect(0,0,900,506.25,"#071b2c");
+text("◈ VOYAGE",26,29,17,"#f2f8fc",800);text("WEATHER",115,29,17,"#65d5e0",800);
+text((navSnapshot?.vessel||"NORMAND MAXIMUS")+"  /  DAILY FORECAST",874,28,12,"#b2d8e6",600,"right",510);
+c.save();c.beginPath();c.roundRect(12,44,876,310,9);c.clip();c.translate(0,44);
+rect(0,0,900,310,colorGradient(0,310,mix(a[0],z[0],transition),mix(a[1],z[1],transition)));
+if(weather.night>0){c.save();c.globalAlpha=weather.night;for(let j=0;j<42;j++){const x=415+(j*97.3)%470,y=8+(j*57.1)%170;circle(x,y,0.8+(j%3)*.35,"#e7f2ff");}c.restore();}
+sun(747,60,30,(1-weather.night)*(1-weather.rain)*(1-weather.fog)*(1-weather.snow));
+moon(750,49,26,weather.night*(1-weather.cloud*.8));
+for(let j=0;j<5;j++){const x=430+((j*143+t*(1+wind*.22))%550);cloud(x,58+(j%3)*34,.55+(j%3)*.23,weather.rain>.5?"#8497ab":"#d5e8ef",weather.cloud*(.65+(j%2)*.3));}
+if(weather.night<.5&&weather.rain<.5){c.save();c.translate(Math.sin(t*.25)*35,Math.sin(t*.5)*4);stroke("M490 113Q500 108 509 117Q518 108 528 113M535 132Q542 128 548 134Q554 127 561 132","#eaf4f5",2);c.restore();}
+rect(0,214,900,96,colorGradient(214,96,mix(a[2],z[2],transition),mix(a[3],z[3],transition)));
+wave(227,amp,t*(1+wind*.025),"#3d92a8");
+c.save();c.translate(371,74+Math.sin(t*1.7)*clampV(height,0,5));c.scale(.79,.79);c.translate(310,225);c.rotate(Math.sin(t*1.45)*clampV(height*.014,0,.065));c.translate(-310,-225);ship(weather.night);c.restore();
+wave(271,amp*.68,-t*(1.15+wind*.018),"#237c9d");wave(296,amp*.75,t*1.2,"#155574");
+if(weather.rain>0||weather.snow>0){c.save();c.globalAlpha=Math.max(weather.rain,weather.snow)*.68;for(let j=0;j<70;j++){const x=400+((j*71.37-t*(weather.snow>.5?6:34)+10000)%500),y=((j*43.13+t*(weather.snow>.5?18:130))%300);if(weather.snow>.5)circle(x,y,1.8+(j%3)*.5,"#fff");else stroke("M"+x+" "+y+"l-5 12","#c1dfed",1.6);}c.restore();}
+if(weather.fog>0){c.save();c.globalAlpha=weather.fog*.5;for(let j=0;j<3;j++)rect(0,95+j*55+Math.sin(t*.3+j)*12,900,32,"#b9c9cd",14);c.restore();}
+if(weather.thunder>.5&&Math.sin(t*2.7)>.995){rect(0,0,900,310,"#dbe6f04d");stroke("M720 50l-15 35 17-5-23 42","#fff2b0",4);}
+c.fillStyle=colorGradient(0,310,"#071b2c20","#071b2c30");c.fillRect(0,0,900,310);
+const fade=c.createLinearGradient(0,0,480,0);fade.addColorStop(0,"#0a26477d");fade.addColorStop(1,"#0a264700");rect(0,0,480,310,fade);
+text(s.label+" LT · "+["MORNING","MIDDAY","EVENING","NIGHT"][i]+(s.date?" · "+s.date:""),30,25,12,"#cbe8f3",700);
+const heading=i===0?"Good morning, crew.":i===3?"Good night, crew.":condition(s)+".";
+text(heading,30,66,34,"#fff",750,"left",360);
+text(i===0?condition(s)+" along our route.":windText(s)+" · "+(Number.isFinite(s.wave)?"Waves "+numText(s.wave,1)+" m":"Sea state unavailable"),30,92,15,"#e1f1f8",500,"left",356);
+text(numText(s.temp)+"°",28,169,72,"#fff",750);text(condition(s),32,192,15,"#e1f1f8",500);
+const metrics=[[windText(s),"WIND"],[numText(s.wave,1)+(Number.isFinite(s.wave)?" m":""),"SIG. WAVES"],[numText(s.period)+(Number.isFinite(s.period)?" sec":""),"WAVE PERIOD"]];
+metrics.forEach(([v,l],j)=>{const x=30+j*120;text(v,x,247,22,"#fff",750);text(l,x,264,10,"#d1e5ef",600);});
+text("Gusts "+numText(s.gust)+" kn  ·  Swell "+numText(s.swell,1)+" m",30,287,12,"#d1e5ef",500,"left",360);
+c.restore();
+rect(12,359,876,3,"#294455");rect(12,359,876*clampV(ms/duration,0,1),3,"#63d5df");
+for(let j=0;j<4;j++){const x=12+j*220,ss=data[j];rect(x,370,216,104,j===i?"#1b4056":"#102b40",7);c.strokeStyle=j===i?"#72dce3":"#31495c";c.lineWidth=j===i?1.8:1;c.beginPath();c.roundRect(x,370,216,104,7);c.stroke();
+text(ss.label+" · "+["MORNING","MIDDAY","EVENING","NIGHT"][j],x+13,389,12,"#b4d8e8",650);icon(ss,x+34,417,20);text(numText(ss.temp)+"°",x+200,434,30,"#fff",750,"right");text(windText(ss),x+13,450,13,"#e1edf5");text("Waves "+numText(ss.wave,1)+" m",x+13,466,13,"#e1edf5");}
+text(mode==="demo"?source:source+" · Retrieved "+stamp.slice(0,16).replace("T"," ")+" UTC",20,491,10,"#a1c2d4",500,"left",580);
+text("CREW INFORMATION ONLY",880,491,10,"#a1c2d4",600,"right");
+if(s.date)text("Predicted "+fmtLat(s.lat)+" "+fmtLon(s.lon),880,503,9,"#a1c2d4",500,"right");
+$("bar").style.width=(ms/duration*100)+"%";page.querySelectorAll("[data-scene]").forEach((el,j)=>el.classList.toggle("active",j===i));
+}
+function tick(now){const dt=Math.min(100,Math.max(0,now-last));last=now;if(active&&!recording){if(playing)elapsed=(elapsed+dt)%(Number($("duration").value)*1000);draw(elapsed);}requestAnimationFrame(tick);}
+$("play").onclick=()=>{elapsed=0;playing=true;last=performance.now();$("pause").textContent="Pause";};
+$("pause").onclick=()=>{playing=!playing;$("pause").textContent=playing?"Pause":"Play";last=performance.now();};
+page.querySelectorAll("[data-scene]").forEach(btn=>btn.onclick=()=>{elapsed=Number(btn.dataset.scene)*Number($("duration").value)*250;playing=false;$("pause").textContent="Play";draw(elapsed);});
+$("duration").onchange=()=>{elapsed=0;};
+function ready(){
+if(mode==="demo")throw Error("Generate or enter a real forecast before exporting.");
+if(signature(snapshot())!==forecastKey)throw Error("Voyage or weather settings changed. Regenerate the forecast.");
+if(mode==="api"&&!$("license").checked)throw Error("Confirm eligible API use before exporting.");
+if(Date.now()-Date.parse(stamp)>6*3600000)throw Error("Forecast was retrieved more than six hours ago. Refresh before exporting.");
+}
+function save(blob,ext){const url=URL.createObjectURL(blob),a=document.createElement("a");a.href=url;a.download="VoyageWeather_"+safe(navSnapshot.vessel)+"_"+$("date").value+"."+ext;document.body.append(a);a.click();setTimeout(()=>{URL.revokeObjectURL(url);a.remove();},1500);}
+$("png").onclick=()=>{try{ready();draw(elapsed);canvas.toBlob(b=>{if(b)save(b,"png");else status("PNG export failed.");});}catch(e){status(e.message);}};
+$("video").onclick=async()=>{
+ let stream,rec;
+ try{
+ ready();if(!canvas.captureStream||!window.MediaRecorder)throw Error("Canvas video export is not supported in this browser.");
+ recording=true;setButtons();const duration=Number($("duration").value)*1000,mime=selectVideoMime(),chunks=[];
+ draw(0);stream=canvas.captureStream(30);rec=new MediaRecorder(stream,mime?{mimeType:mime,videoBitsPerSecond:12000000}:{videoBitsPerSecond:12000000});
+ const finished=new Promise((resolve,reject)=>{rec.ondataavailable=e=>{if(e.data.size)chunks.push(e.data);};rec.onstop=()=>resolve(new Blob(chunks,{type:rec.mimeType||mime||"video/webm"}));rec.onerror=e=>reject(e.error||Error("Recording failed."));});
+ rec.start(250);const start=performance.now();
+ await Promise.race([finished.then(()=>{throw Error("Recording stopped early.");}),new Promise(resolve=>{function frame(now){if(rec.state!=="recording"){resolve();return;}const ms=Math.min(duration-1,now-start);draw(ms);status("Recording weather video… "+Math.max(0,Math.ceil((duration-ms)/1000))+" s remaining");if(now-start<duration)requestAnimationFrame(frame);else resolve();}requestAnimationFrame(frame);})]);
+ if(rec.state==="recording")rec.stop();const blob=await finished;if(!blob.size)throw Error("Empty recording.");const ext=videoExtensionForMime(blob.type);save(blob,ext);status("Weather video exported ("+ext.toUpperCase()+"). "+(ext==="webm"?"Check TV compatibility; convert to H.264 MP4 if needed.":""));
+ }catch(e){status(e.message||"Video export failed.");}
+ finally{if(rec&&rec.state==="recording")rec.stop();if(stream)stream.getTracks().forEach(t=>t.stop());recording=false;setButtons();elapsed=0;playing=true;last=performance.now();}
+};
+requestAnimationFrame(tick);
+})();
