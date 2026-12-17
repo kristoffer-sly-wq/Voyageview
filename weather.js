@@ -506,29 +506,35 @@ function christmasSeason(date){
  return typeof date==="string"&&/^\d{4}-12-(0[1-9]|1\d|2[0-6])$/.test(date);
 }
 function christmasProgress(clock,date,enabled){
- if(!enabled||!christmasSeason(date)||clock<16.35||clock>=18)return null;
- return (clock-16.35)/1.65;
+ // Three hours of forecast time = about 8.6 seconds in a 60-second video.
+ if(!enabled||!christmasSeason(date)||clock<15||clock>=18)return null;
+ return (clock-15)/3;
 }
 function drawChristmasFlyby(clock,night,t,date){
  const p=christmasProgress(clock,date,$("christmas").checked);
  if(p===null)return;
  // Left to right, a small distant sleigh above the ship. All elements share
  // a transform so reindeer, harness and sleigh remain a single moving team.
- const x=-300+1220*p,y=39+7*Math.sin(p*Math.PI)+2*Math.sin(t*2.2);
+ const x=-238+1162*p;
+ // Two gentle rises and dips, with a matching pitch along the flight path.
+ const angle=4*Math.PI*p-.65;
+ const y=43+15*Math.sin(angle)+3*Math.sin(p*Math.PI);
+ const tilt=Math.atan2(60*Math.PI*Math.cos(angle)+3*Math.PI*Math.cos(p*Math.PI),1162)*.7;
+ const flightTime=p*8.6;
  c.save();c.beginPath();c.rect(0,-44,900,258);c.clip();
- c.translate(x,y);c.scale(.82,.82);
+ c.translate(x,y);c.rotate(tilt);c.scale(.82,.82);
  const dark=night>.45,ink=dark?"#203143":"#594332";
  const edge=dark?"#b6c1cc":"#81664c";
  // Four flying reindeer, with independently animated legs.
  for(let j=0;j<4;j++){
-   const dx=100+j*43,dy=-3-Math.sin(j*.7+t*2.3)*2.5;
+   const dx=100+j*43,dy=-3-Math.sin(j*.7+flightTime*2.1)*3;
    c.save();c.translate(dx,dy);
    // Body, neck, head, ear, tail, antlers.
    fill("M-15 -3 Q-19 -9 -12 -11 Q1 -15 12 -8 L17 -18 Q19 -23 25 -21 L30 -17 Q31 -13 26 -11 L20 -10 L15 1 Q8 8 -6 6 L-13 3 Z",ink);
    fill("M-14 -7 L-22 -13 L-19 -4 Z",ink);
    fill("M21 -20 L18 -27 L24 -23 Z",ink);
    stroke("M23 -21 L22 -30 L18 -34 M22 -29 L27 -33 M27 -21 L29 -29 L34 -33 M29 -29 L26 -34",edge,1.5);
-   const kick=Math.sin(t*9+j*.75)*4;
+   const kick=Math.sin(flightTime*6.8+j*.75)*4;
    stroke("M-8 3 L-12 "+(12+kick)+" L-22 "+(15+kick)+" M-2 5 L2 "+(13-kick)+" L-5 "+(18-kick)+" M10 3 L17 "+(9+kick)+" L25 "+(8+kick)+" M14 1 L22 "+(5-kick)+" L29 "+(3-kick),ink,2.4);
    stroke("M13 -7 L19 -3",dark?"#d1a96a":"#bf9552",1.3);
    if(j===3)circle(29,-15,2.4,"#e84b4e");
