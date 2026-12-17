@@ -55,7 +55,7 @@ const storedOffset=localStorage.getItem("voyage-weather-offset-v1");
 if(storedOffset!==null)$("offset").value=storedOffset;
 function dateString(ms){return new Date(ms).toISOString().slice(0,10);}
 function localMs(d,t){return Date.parse(d+"T"+t+":00Z");}
-function upcomingDate(d){const time=localMs(d.dateLT,d.timeLT);return dateString(time+(Number(d.timeLT.slice(0,2))>=6?86400000:0));}
+function upcomingDate(d){const time=localMs(d.dateLT,d.timeLT);return dateString(time+(d.timeLT>"06:00"?86400000:0));}
 function snapshot(){
 const d=state.data;
 return {vessel:d.vessel,dateLT:d.dateLT,timeLT:d.timeLT,position:{...d.position},sog:Number(d.navigation.sog),pts:routePts().filter(p=>p.every(Number.isFinite))};
@@ -135,7 +135,7 @@ function setButtons(){
 for(const id of ["generate","manual-apply","play","png","video","pause","offset","date","duration","license"])$(id).disabled=busy||recording;
 for(const b of page.querySelectorAll("[data-scene]"))b.disabled=busy||recording;
 }
-function accept(d,src,key,kind){data=d;source=src;forecastKey=key;mode=kind;stamp=new Date().toISOString();elapsed=0;playing=true;last=performance.now();}
+function accept(d,src,key,kind){data=d;source=src;forecastKey=key;mode=kind;stamp=new Date().toISOString();elapsed=0;playing=true;$("pause").textContent="Pause";last=performance.now();}
 $("generate").onclick=async()=>{
  if(busy||recording)return;
  if(!$("license").checked){status("Confirm eligibility for free non-commercial API testing, or enter a manual forecast from your licensed source.");return;}
@@ -150,7 +150,7 @@ $("generate").onclick=async()=>{
  }));
  accept(result,"Open-Meteo • forecast",key,"api");
  status("Forecast retrieved successfully. "+(result.some(s=>s.wave===null||s.period===null)?"Some marine data unavailable; shown as N/A. ":"")+warning);
- }catch(e){status("Forecast not updated: "+(e.message||e)+". Existing preview retained; check validity before export.");}
+ }catch(e){forecastKey="";status("Forecast not updated: "+(e.message||e)+". Existing preview retained; regenerate before export.");}
  finally{busy=false;setButtons();}
 };
 $("manual-apply").onclick=()=>{
@@ -177,7 +177,7 @@ function condition(s){
 const clampV=(x,a,b)=>Math.max(a,Math.min(b,x));
 const numText=(x,d=0)=>Number.isFinite(x)?x.toFixed(d):"N/A";
 const dir=x=>Number.isFinite(x)?["N","NNE","NE","ENE","E","ESE","SE","SSE","S","SSW","SW","WSW","W","WNW","NW","NNW"][Math.round(x/22.5)%16]:"—";
-function windText(s){return dir(s.direction)+" "+numText(s.wind)+" kn";}
+function windText(s){return Number.isFinite(s.wind)?dir(s.direction)+" "+numText(s.wind)+" kn":"N/A";}
 function fill(path,color){c.fillStyle=color;c.fill(new Path2D(path));}
 function stroke(path,color,w=2){c.strokeStyle=color;c.lineWidth=w;c.lineCap="round";c.lineJoin="round";c.stroke(new Path2D(path));}
 function rect(x,y,w,h,color,r=0){c.fillStyle=color;if(r){c.beginPath();c.roundRect(x,y,w,h,r);c.fill();}else c.fillRect(x,y,w,h);}
@@ -260,11 +260,11 @@ text(i===0?condition(s)+" along our route.":windText(s)+" · "+(Number.isFinite(
 text(numText(s.temp)+"°",28,169,72,"#fff",750);text(condition(s),32,192,15,"#e1f1f8",500);
 const metrics=[[windText(s),"WIND"],[numText(s.wave,1)+(Number.isFinite(s.wave)?" m":""),"SIG. WAVES"],[numText(s.period)+(Number.isFinite(s.period)?" sec":""),"WAVE PERIOD"]];
 metrics.forEach(([v,l],j)=>{const x=30+j*120;text(v,x,247,22,"#fff",750);text(l,x,264,10,"#d1e5ef",600);});
-text("Gusts "+numText(s.gust)+" kn  ·  Swell "+numText(s.swell,1)+" m",30,287,12,"#d1e5ef",500,"left",360);
+text("Gusts "+(Number.isFinite(s.gust)?numText(s.gust)+" kn":"N/A")+"  ·  Swell "+(Number.isFinite(s.swell)?numText(s.swell,1)+" m":"N/A"),30,287,12,"#d1e5ef",500,"left",360);
 c.restore();
 rect(12,359,876,3,"#294455");rect(12,359,876*clampV(ms/duration,0,1),3,"#63d5df");
 for(let j=0;j<4;j++){const x=12+j*220,ss=data[j];rect(x,370,216,104,j===i?"#1b4056":"#102b40",7);c.strokeStyle=j===i?"#72dce3":"#31495c";c.lineWidth=j===i?1.8:1;c.beginPath();c.roundRect(x,370,216,104,7);c.stroke();
-text(ss.label+" · "+["MORNING","MIDDAY","EVENING","NIGHT"][j],x+13,389,12,"#b4d8e8",650);icon(ss,x+34,417,20);text(numText(ss.temp)+"°",x+200,434,30,"#fff",750,"right");text(windText(ss),x+13,450,13,"#e1edf5");text("Waves "+numText(ss.wave,1)+" m",x+13,466,13,"#e1edf5");}
+text(ss.label+" · "+["MORNING","MIDDAY","EVENING","NIGHT"][j],x+13,389,12,"#b4d8e8",650);icon(ss,x+34,417,20);text(numText(ss.temp)+"°",x+200,434,30,"#fff",750,"right");text(windText(ss),x+13,450,13,"#e1edf5");text("Waves "+(Number.isFinite(ss.wave)?numText(ss.wave,1)+" m":"N/A"),x+13,466,13,"#e1edf5");}
 text(mode==="demo"?source:source+" · Retrieved "+stamp.slice(0,16).replace("T"," ")+" UTC",20,491,10,"#a1c2d4",500,"left",580);
 text("CREW INFORMATION ONLY",880,491,10,"#a1c2d4",600,"right");
 if(s.date)text("Predicted "+fmtLat(s.lat)+" "+fmtLon(s.lon),880,503,9,"#a1c2d4",500,"right");
