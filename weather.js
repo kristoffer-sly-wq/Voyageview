@@ -42,6 +42,7 @@ page.innerHTML=`<div class="topbar vw-toolbar"><h1 id="vw-title">NORMAND MAXIMUS
 <label>Vessel time zone (UTC offset in hours, e.g. +2 or -3.5)<input id="vw-offset" type="number" step="0.25" min="-12" max="14" placeholder="Confirm vessel UTC offset"></label>
 <label>Forecast day (vessel local date)<input id="vw-date" type="date"></label>
 <label>Video duration<select id="vw-duration" style="background:#122a3d;color:white;padding:9px;border:1px solid #365269;border-radius:8px"><option value="60" selected>60 seconds</option><option value="45">45 seconds</option><option value="40">40 seconds</option><option value="90">90 seconds</option></select></label>
+<label class="vw-check" id="vw-christmas-option"><input id="vw-christmas" type="checkbox" checked><span>Christmas Santa flyby (1–26 December only). Appears just before midnight in previews and exported videos.</span></label>
 <label class="vw-check"><input id="vw-license" type="checkbox"><span>Use Open-Meteo's free endpoint only for eligible non-commercial testing. <a href="https://open-meteo.com/en/pricing" target="_blank" rel="noopener">Licence terms</a>. Production/company use requires an appropriate licence and secure API setup.</span></label>
 <div id="vw-status" role="status" class="vw-status">Demo forecast • illustrative values only.</div>
 <table class="vw-table"><thead><tr><th>Time LT</th><th>Predicted position</th><th>NM ahead</th></tr></thead><tbody id="vw-positions"></tbody></table>
@@ -69,6 +70,8 @@ const demo=HOURLY_HOURS.map(h=>{
 let data=demo, source="DEMO • FICTIONAL WEATHER", stamp="", forecastKey="", mode="demo", active=false, playing=true, elapsed=0, last=0, busy=false, recording=false, navSnapshot=null;
 const storedOffset=localStorage.getItem("voyage-weather-offset-v1");
 if(storedOffset!==null)$("offset").value=storedOffset;
+$("christmas").checked=localStorage.getItem("voyage-weather-christmas-v1")!=="off";
+$("christmas").onchange=()=>{localStorage.setItem("voyage-weather-christmas-v1",$("christmas").checked?"on":"off");if(active&&!recording)draw(elapsed);};
 function dateString(ms){return new Date(ms).toISOString().slice(0,10);}
 function localMs(d,t){return Date.parse(d+"T"+t+":00Z");}
 function upcomingDate(d){const time=localMs(d.dateLT,d.timeLT);return dateString(time+(d.timeLT>"06:00"?86400000:0));}
@@ -148,7 +151,7 @@ try{
 }finally{clearTimeout(timer);}
 }
 function setButtons(){
-for(const id of ["generate","manual-apply","play","png","video","pause","offset","date","duration","license"])$(id).disabled=busy||recording;
+for(const id of ["generate","manual-apply","play","png","video","pause","offset","date","duration","license","christmas"])$(id).disabled=busy||recording;
 for(const b of page.querySelectorAll("[data-scene]"))b.disabled=busy||recording;
 }
 function accept(d,src,key,kind){data=d;source=src;forecastKey=key;mode=kind;stamp=new Date().toISOString();elapsed=0;playing=true;$("pause").textContent="Pause";last=performance.now();}
@@ -497,6 +500,58 @@ function icon(s,x,y,r){
  }
  c.restore();
 }
+// CHRISTMAS EFFECT — self-contained, no assets or API requests.
+// Uses the forecast's vessel-local calendar day; automatically off after Dec 26.
+function christmasSeason(date){
+ return typeof date==="string"&&/^\d{4}-12-(0[1-9]|1\d|2[0-6])$/.test(date);
+}
+function christmasProgress(clock,date,enabled){
+ if(!enabled||!christmasSeason(date)||clock<16.35||clock>=18)return null;
+ return (clock-16.35)/1.65;
+}
+function drawChristmasFlyby(clock,night,t,date){
+ const p=christmasProgress(clock,date,$("christmas").checked);
+ if(p===null)return;
+ // Left to right, a small distant sleigh above the ship. All elements share
+ // a transform so reindeer, harness and sleigh remain a single moving team.
+ const x=-300+1220*p,y=39+7*Math.sin(p*Math.PI)+2*Math.sin(t*2.2);
+ c.save();c.beginPath();c.rect(0,-44,900,258);c.clip();
+ c.translate(x,y);c.scale(.82,.82);
+ const dark=night>.45,ink=dark?"#203143":"#594332";
+ const edge=dark?"#b6c1cc":"#81664c";
+ // Four flying reindeer, with independently animated legs.
+ for(let j=0;j<4;j++){
+   const dx=100+j*43,dy=-3-Math.sin(j*.7+t*2.3)*2.5;
+   c.save();c.translate(dx,dy);
+   // Body, neck, head, ear, tail, antlers.
+   fill("M-15 -3 Q-19 -9 -12 -11 Q1 -15 12 -8 L17 -18 Q19 -23 25 -21 L30 -17 Q31 -13 26 -11 L20 -10 L15 1 Q8 8 -6 6 L-13 3 Z",ink);
+   fill("M-14 -7 L-22 -13 L-19 -4 Z",ink);
+   fill("M21 -20 L18 -27 L24 -23 Z",ink);
+   stroke("M23 -21 L22 -30 L18 -34 M22 -29 L27 -33 M27 -21 L29 -29 L34 -33 M29 -29 L26 -34",edge,1.5);
+   const kick=Math.sin(t*9+j*.75)*4;
+   stroke("M-8 3 L-12 "+(12+kick)+" L-22 "+(15+kick)+" M-2 5 L2 "+(13-kick)+" L-5 "+(18-kick)+" M10 3 L17 "+(9+kick)+" L25 "+(8+kick)+" M14 1 L22 "+(5-kick)+" L29 "+(3-kick),ink,2.4);
+   stroke("M13 -7 L19 -3",dark?"#d1a96a":"#bf9552",1.3);
+   if(j===3)circle(29,-15,2.4,"#e84b4e");
+   c.restore();
+ }
+ // Reins and tow line, behind the sleigh's curved red body.
+ stroke("M48 -4 Q75 8 105 -5 L234 -5",dark?"#c8a772":"#927245",1.4);
+ // Sleigh runners and curved body.
+ stroke("M-9 12 Q-4 23 14 23 H62 Q79 23 81 13 M5 10 L10 23 M54 10 L59 23", "#d9ac58",2.5);
+ fill("M-8 -4 Q-14 -13 -3 -12 L6 -2 H48 Q58 -2 65 -14 Q74 -19 78 -13 Q76 8 61 14 H10 Q-3 13 -8 -4 Z","#a83e43");
+ stroke("M-7 -4 Q4 3 14 3 H53 Q65 1 74 -11","#e7bd72",1.6);
+ // Gift sack, Santa's coat, fur trim, beard and hat.
+ fill("M1 -4 Q-9 -18 1 -25 Q13 -29 25 -13 L25 -3 Z","#b79567");
+ fill("M27 -4 Q23 -17 29 -23 Q38 -31 46 -20 L53 -5 Z","#bc4149");
+ stroke("M27 -5 H51","#f4e9d8",2.5);
+ circle(39,-26,7,"#efd6b8");
+ fill("M33 -24 Q40 -19 46 -25 Q47 -16 39 -14 Q33 -16 33 -24 Z","#f5eee4");
+ fill("M31 -30 Q31 -42 46 -38 L50 -29 L42 -31 Z","#c3464d");
+ stroke("M31 -30 L47 -29","#f5eee4",2.5);circle(49,-29,2.4,"#f5eee4");
+ stroke("M45 -17 L56 -8 L66 -8","#b63e46",3);
+ circle(65,-8,2,"#f3e7d2");
+ c.restore();
+}
 function timelineSample(rows,progress){
  const rawClock=clampV(progress,0,1)*TIMELINE_HOURS;
  const clock=Math.abs(rawClock-Math.round(rawClock))<1e-9?Math.round(rawClock):rawClock;
@@ -565,6 +620,7 @@ for(let j=0;j<12;j++){
  const cloudColor=warm>.05?mix("#d5e8ef",solar.hour<12?"#ffc3ac":"#f3a292",warm):mix("#f4f9fc","#647487",Math.max(weather.rain,weather.snow*.5,weather.night*.65));
  cloud(x,y,size,cloudColor,cover*(.45+particleSeed(j,15)*.37));
 }
+drawChristmasFlyby(clock,night,t,data[0]?.date||$("date").value||navSnapshot?.dateLT);
 if(weather.night<1&&weather.rain<1){c.save();c.globalAlpha=(1-weather.night)*(1-weather.rain)*(1-weather.snow);c.translate(Math.sin(t*.25)*35,Math.sin(t*.5)*4);stroke("M490 113Q500 108 509 117Q518 108 528 113M535 132Q542 128 548 134Q554 127 561 132","#eaf4f5",2);c.restore();}
 rect(0,214,900,101,colorGradient(214,101,colors[2],colors[3]));
 wave(230,amp*.68,phase,mix("#57a9c2","#25485f",night),sea.wavelength,sea.foam*.46,night);
