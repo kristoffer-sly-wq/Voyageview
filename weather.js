@@ -591,8 +591,19 @@ const heading=condition(s);
 text(heading,30,66,34,"#fff",750,"left",360);
 text(windText(s)+" · "+(Number.isFinite(s.wave)?"Waves "+numText(s.wave,1)+" m":"Sea state unavailable"),30,92,15,"#e1f1f8",500,"left",356);
 text(numText(s.temp)+"°",28,169,72,"#fff",750);text("Air temperature",32,192,15,"#e1f1f8",500);
-const metrics=[[windText(s),"WIND"],[numText(s.wave,1)+(Number.isFinite(s.wave)?" m":""),"SIG. WAVES"],[numText(s.period)+(Number.isFinite(s.period)?" sec":""),"WAVE PERIOD"]];
-metrics.forEach(([v,l],j)=>{const x=30+j*120;text(v,x,247,22,"#fff",750);text(l,x,264,10,"#d1e5ef",600);});
+// Reserve separate metric columns inside the left information area.
+const metrics=[
+ {value:windText(s),label:"WIND",x:30,width:118},
+ {value:numText(s.wave,1)+(Number.isFinite(s.wave)?" m":""),label:"SIG. WAVES",x:160,width:98},
+ {value:numText(s.period)+(Number.isFinite(s.period)?" sec":""),label:"WAVE PERIOD",x:270,width:96}
+];
+for(const {value,label,x,width} of metrics){
+ c.font="750 22px Segoe UI, Arial, sans-serif";
+ const measured=c.measureText(String(value)).width;
+ const size=Math.max(16,Math.min(22,Math.floor(22*width/Math.max(1,measured))));
+ text(value,x,247,size,"#fff",750,"left",width);
+ text(label,x,264,10,"#d1e5ef",600,"left",width);
+}
 text("Gusts "+(Number.isFinite(s.gust)?numText(s.gust)+" kn":"N/A")+"  ·  Swell "+(Number.isFinite(s.swell)?numText(s.swell,1)+" m":"N/A"),30,287,12,"#d1e5ef",500,"left",360);
 c.restore();
 rect(12,359,CARD_SPAN,3,"#294455");rect(12,359,CARD_SPAN*progress,3,"#63d5df");
