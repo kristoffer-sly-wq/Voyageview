@@ -222,8 +222,50 @@ for(const [a,b] of [[269,316],[363,492],[550,610]]){stroke("M"+a+" 202H"+b+"M"+a
 c.save();c.globalAlpha=night;for(const [x,y] of [[13,157],[119,157],[339,15],[363,15],[550,47],[606,192],[442,192]])circle(x,y,3,"#ffe899");c.restore();
 }
 function weatherKind(s){return {night:s.day===0?1:0,rain:(s.code>=51&&s.code<=67||s.code>=80&&s.code<=82||s.code>=95)?1:0,snow:(s.code>=71&&s.code<=77||s.code===85||s.code===86)?1:0,fog:s.code===45||s.code===48?1:0,thunder:s.code>=95?1:0,cloud:Number.isFinite(s.cloud)?s.cloud/100:s.code===0?.05:.7};}
-function palette(s){
-const w=weatherKind(s);return w.night?["#07172e","#34516c","#1b4d65","#09273f"]:w.rain||w.fog||w.snow?["#35465b","#8b98a6","#416c83","#1b405e"]:["#215e94","#93c6d9","#328ca8","#124d72"];
+// Approximate solar elevation and solar time along the predicted route.
+// No network request is needed; the moon is decorative, not a lunar ephemeris.
+function solarScene(s,b,f,i){
+  const valid=[s.utc,b.utc,s.lat,b.lat,s.lon,b.lon].every(Number.isFinite);
+  let hour, elevation;
+  if(valid){
+    const utc=s.utc+(b.utc-s.utc)*f;
+    const lat=(s.lat+(b.lat-s.lat)*f)*Math.PI/180;
+    const lon=s.lon+shortLon(s.lon,b.lon)*f;
+    const d=new Date(utc), start=Date.UTC(d.getUTCFullYear(),0,1);
+    const day=(utc-start)/86400000+1;
+    const h=d.getUTCHours()+d.getUTCMinutes()/60+d.getUTCSeconds()/3600+d.getUTCMilliseconds()/3600000;
+    const g=2*Math.PI/365*(day-1+(h-12)/24);
+    const eq=229.18*(.000075+.001868*Math.cos(g)-.032077*Math.sin(g)-.014615*Math.cos(2*g)-.040849*Math.sin(2*g));
+    const decl=.006918-.399912*Math.cos(g)+.070257*Math.sin(g)-.006758*Math.cos(2*g)+.000907*Math.sin(2*g)-.002697*Math.cos(3*g)+.00148*Math.sin(3*g);
+    hour=((h+lon/15+eq/60)%24+24)%24;
+    const ha=(hour-12)*Math.PI/12;
+    elevation=Math.asin(clampV(Math.sin(lat)*Math.sin(decl)+Math.cos(lat)*Math.cos(decl)*Math.cos(ha),-1,1))*180/Math.PI;
+  }else{
+    hour=(6+6*Math.min(3,i+f))%24;
+    elevation=48*Math.sin((hour-6)*Math.PI/12);
+  }
+  const smooth=x=>{x=clampV(x,0,1);return x*x*(3-2*x);};
+  const daylight=smooth((elevation+9)/24), twilight=(1-smooth(Math.abs(elevation)/18))*smooth((elevation+12)/9);
+  return {hour,elevation,daylight,twilight,night:1-daylight,
+    sunX:465+clampV((hour-4)/16,0,1)*380,
+    sunY:214-elevation*2.35,
+    moonX:465+(((hour+12)%24)/24)*380,
+    moonY:214+elevation*2.0};
+}
+function scenePalette(solar,w){
+  const overcast=clampV(Math.max(w.cloud*.88,w.rain*.95,w.snow*.85,w.fog*.85),0,1);
+  const a=["#07172e","#34516c","#1b4d65","#09273f"];
+  const day=["#215e94","#a6d7e5","#328ca8","#124d72"];
+  const grey=["#536679","#aab8c2","#416c83","#1b405e"];
+  const dusk=["#35496c","#eeae83","#446d85","#193e5c"];
+  // Interpolate RGB channels without assuming the intermediate color is hex.
+  const rgb=h=>h.match(/\w\w/g).map(x=>parseInt(x,16));
+  const lerp=(p,q,t)=>p.map((x,j)=>x+(q[j]-x)*t);
+  return a.map((v,j)=>{
+    let col=lerp(rgb(v),lerp(rgb(day[j]),rgb(grey[j]),overcast),solar.daylight);
+    col=lerp(col,rgb(dusk[j]),solar.twilight*(1-overcast*.9)*.58);
+    return "rgb("+col.map(Math.round).join(",")+")";
+  });
 }
 function wave(y,amp,phase,color){c.fillStyle=color;c.beginPath();c.moveTo(0,500);c.lineTo(0,y+Math.sin(phase)*amp);for(let x=0;x<=900;x+=5)c.lineTo(x,y+Math.sin(x/35+phase)*amp+Math.sin(x/65-phase*.6)*amp*.25);c.lineTo(900,500);c.closePath();c.fill();}
 function icon(s,x,y,r){
@@ -274,27 +316,44 @@ function icon(s,x,y,r){
 function draw(ms){
 const duration=Number($("duration").value)*1000, per=duration/4,i=Math.min(3,Math.floor(ms/per)),next=Math.min(3,i+1),f=clampV((ms-i*per)/per,0,1),t=ms/1000;
 const s=data[i],b=data[next],w=weatherKind(s),wb=weatherKind(b);
-let transition=clampV((f-.78)/.22,0,1);transition=transition*transition*(3-2*transition);
-const a=palette(s),z=palette(b),weather=Object.fromEntries(Object.keys(w).map(k=>[k,blend(w[k],wb[k],transition)]));
+// Blend weather continuously throughout the six-hour interval.
+const transition=f*f*(3-2*f);
+const weather=Object.fromEntries(Object.keys(w).map(k=>[k,blend(w[k],wb[k],transition)]));
+const solar=solarScene(s,b,f,i);
+weather.night=solar.night;
+const colors=scenePalette(solar,weather);
 const height=blend(s.wave,b.wave,transition), wind=blend(s.wind,b.wind,transition), amp=clampV(4+height*4,4,25);
 c.setTransform(1920/900,0,0,1080/506.25,0,0);
 rect(0,0,900,506.25,"#071b2c");
 text("◈ VOYAGE",26,29,17,"#f2f8fc",800);text("WEATHER",115,29,17,"#65d5e0",800);
 text((navSnapshot?.vessel||"NORMAND MAXIMUS")+"  /  DAILY FORECAST",874,28,12,"#b2d8e6",600,"right",510);
 c.save();c.beginPath();c.roundRect(12,44,876,310,9);c.clip();c.translate(0,44);
-rect(0,0,900,310,colorGradient(0,310,mix(a[0],z[0],transition),mix(a[1],z[1],transition)));
-if(weather.night>0){c.save();c.globalAlpha=weather.night;for(let j=0;j<42;j++){const x=415+(j*97.3)%470,y=8+(j*57.1)%170;circle(x,y,0.8+(j%3)*.35,"#e7f2ff");}c.restore();}
-sun(747,60,30,(1-weather.night)*(1-weather.rain)*(1-weather.fog)*(1-weather.snow));
-moon(750,49,26,weather.night*(1-weather.cloud*.8));
-for(let j=0;j<5;j++){const x=430+((j*143+t*(1+wind*.22))%550);cloud(x,58+(j%3)*34,.55+(j%3)*.23,weather.rain>.5?"#8497ab":"#d5e8ef",weather.cloud*(.65+(j%2)*.3));}
-if(weather.night<.5&&weather.rain<.5){c.save();c.translate(Math.sin(t*.25)*35,Math.sin(t*.5)*4);stroke("M490 113Q500 108 509 117Q518 108 528 113M535 132Q542 128 548 134Q554 127 561 132","#eaf4f5",2);c.restore();}
-rect(0,214,900,96,colorGradient(214,96,mix(a[2],z[2],transition),mix(a[3],z[3],transition)));
-wave(227,amp,t*(1+wind*.025),"#3d92a8");
+rect(0,0,900,310,colorGradient(0,310,colors[0],colors[1]));
+if(weather.night>0){c.save();c.globalAlpha=weather.night*(1-weather.cloud*.9);for(let j=0;j<42;j++){const x=415+(j*97.3)%470,y=8+(j*57.1)%170;circle(x,y,0.8+(j%3)*.35,"#e7f2ff");}c.restore();}
+// Celestial bodies travel through the sky and disappear below the sea horizon.
+c.save();c.beginPath();c.rect(0,0,900,214);c.clip();
+const visibility=(1-Math.pow(weather.cloud,1.3))*(1-weather.rain)*(1-weather.fog)*(1-weather.snow);
+sun(solar.sunX,solar.sunY,28,visibility*clampV((solar.elevation+10)/12,0,1));
+moon(solar.moonX,solar.moonY,25,visibility*clampV((-solar.elevation+8)/16,0,1));
+c.restore();
+for(let j=0;j<5;j++){const x=430+((j*143+t*(1+wind*.22))%550);cloud(x,58+(j%3)*34,.55+(j%3)*.23,mix("#d5e8ef","#647487",Math.max(weather.rain,weather.snow*.5,weather.night*.65)),weather.cloud*(.65+(j%2)*.3));}
+if(weather.night<1&&weather.rain<1){c.save();c.globalAlpha=(1-weather.night)*(1-weather.rain)*(1-weather.snow);c.translate(Math.sin(t*.25)*35,Math.sin(t*.5)*4);stroke("M490 113Q500 108 509 117Q518 108 528 113M535 132Q542 128 548 134Q554 127 561 132","#eaf4f5",2);c.restore();}
+rect(0,214,900,96,colorGradient(214,96,colors[2],colors[3]));
+wave(227,amp,t*(1+wind*.025),mix("#3d92a8","#25485f",weather.night));
 c.save();c.translate(371,74+Math.sin(t*1.7)*clampV(height,0,5));c.scale(.79,.79);c.translate(310,225);c.rotate(Math.sin(t*1.45)*clampV(height*.014,0,.065));c.translate(-310,-225);ship(weather.night);c.restore();
-wave(271,amp*.68,-t*(1.15+wind*.018),"#237c9d");wave(296,amp*.75,t*1.2,"#155574");
-if(weather.rain>0||weather.snow>0){c.save();c.globalAlpha=Math.max(weather.rain,weather.snow)*.68;for(let j=0;j<70;j++){const x=400+((j*71.37-t*(weather.snow>.5?6:34)+10000)%500),y=((j*43.13+t*(weather.snow>.5?18:130))%300);if(weather.snow>.5)circle(x,y,1.8+(j%3)*.5,"#fff");else stroke("M"+x+" "+y+"l-5 12","#c1dfed",1.6);}c.restore();}
+wave(271,amp*.68,-t*(1.15+wind*.018),mix("#237c9d","#173d58",weather.night));wave(296,amp*.75,t*1.2,mix("#155574","#102b44",weather.night));
+// Separate layers allow precipitation types to crossfade without a sudden switch.
+if(weather.rain>0){c.save();c.globalAlpha=weather.rain*.65;for(let j=0;j<95;j++){const x=400+((j*71.37-t*(30+wind*.65)+10000)%500),y=(j*43.13+t*145)%310;stroke("M"+x+" "+y+"l"+(-5-wind*.16)+" 13","#c1dfed",1.5);}c.restore();}
+if(weather.snow>0){c.save();for(let j=0;j<100;j++){const layer=j%3,x=385+((j*71.37-t*(5+wind*.25)+Math.sin(t*.8+j)*12+10000)%515),y=(j*43.13+t*(12+layer*11))%310;c.globalAlpha=weather.snow*(.40+layer*.22);circle(x,y,1.3+layer*.9,"#f8fcff");}c.restore();}
 if(weather.fog>0){c.save();c.globalAlpha=weather.fog*.5;for(let j=0;j<3;j++)rect(0,95+j*55+Math.sin(t*.3+j)*12,900,32,"#b9c9cd",14);c.restore();}
-if(weather.thunder>.5&&Math.sin(t*2.7)>.995){rect(0,0,900,310,"#dbe6f04d");stroke("M720 50l-15 35 17-5-23 42","#fff2b0",4);}
+// Occasional distant lightning, with a soft local glow rather than a full-screen flash.
+const flashPhase=(t+1.4)%6.8;
+if(weather.thunder>.05&&flashPhase<.65){
+ const glow=Math.exp(-flashPhase*7)*weather.thunder;
+ c.save();c.globalAlpha=glow*.42;
+ const light=c.createRadialGradient(770,100,5,770,100,170);light.addColorStop(0,"#d9e8ff");light.addColorStop(1,"#d9e8ff00");rect(550,0,350,240,light);
+ c.globalAlpha=glow;stroke("M770 76L749 112L763 108L738 150L751 145L728 183M749 112L731 130L734 147","#fff0bd",3.1);c.restore();
+}
 c.fillStyle=colorGradient(0,310,"#071b2c20","#071b2c30");c.fillRect(0,0,900,310);
 const fade=c.createLinearGradient(0,0,480,0);fade.addColorStop(0,"#0a26477d");fade.addColorStop(1,"#0a264700");rect(0,0,480,310,fade);
 text(s.label+" LT · "+["MORNING","MIDDAY","EVENING","NIGHT"][i]+(s.date?" · "+s.date:""),30,25,12,"#cbe8f3",700);
