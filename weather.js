@@ -1024,7 +1024,7 @@ panel.innerHTML=`<style>#vv2{background:#0b1c2d;padding:8px;border-radius:12px}#
  <label>Close-up zoom<select id="vv2-camera-zoom"><option value="-1.5">Very wide</option><option value="-0.75">Wide</option><option value="0">Balanced</option><option value="0.75">Close</option><option value="1.5">Extra close</option></select></label>
  <output id="vv2-auto-duration"></output><button type="button" id="vv2-reset-camera">Reset camera</button>
 </div>
-<p style="font-size:12px;color:#a6bbcc">Map data © <a href="https://www.openstreetmap.org/copyright" style="color:inherit">OpenStreetMap contributors</a> · <a style="color:inherit" href="https://openwaters.io/">Open Waters Seamap / Seascape</a> · Crew information only</p>
+<p style="font-size:12px;color:#a6bbcc">Map data © <a href="https://www.openstreetmap.org/copyright" style="color:inherit">OpenStreetMap contributors</a> · <a style="color:inherit" href="https://openwaters.io/">Open Waters Seamap / Seascape</a> · Natural Earth · Crew information only</p>
 <dialog style="color:white;background:#10273c;border:1px solid #54738e;border-radius:16px;max-width:520px"><form><h3>Update voyage</h3><div style="display:grid;grid-template-columns:1fr 1fr;gap:12px"></div><p></p><button>Save update</button> <button type="button">Cancel</button></form></dialog>`;
 const screen=panel.querySelector('#vv2'),c=screen.querySelector('canvas'),g=c.getContext('2d'),[edit,upload,full,record]=panel.querySelectorAll('.vbar')[1].children;
 // Original Normand Maximus plan-view marker; embedded so the canvas stays exportable.
@@ -1046,8 +1046,8 @@ const allowedSpeed=[0.5,0.75,1,1.25,1.5],allowedZoom=[-1.5,-0.75,0,0.75,1.5];
 let prefs={pace:1,zoom:0};
 try {const saved=JSON.parse(localStorage.getItem(CAMERA_PREF_KEY)||'null');if(saved){if(allowedSpeed.includes(saved.pace))prefs.pace=saved.pace;if(allowedZoom.includes(saved.zoom))prefs.zoom=saved.zoom}}catch{}
 let zoomEffective=prefs.zoom,zoomTween=null;
-let map,ready=false,loading=false,msg='',raf,previous,seconds=0,mode=4,paused=false,routeRef,views,rec,introUntil=0,introNeedsResume=false;
-const smooth=f=>f*f*(3-2*f);
+let map,ready=false,loading=false,msg='',raf,previous,seconds=0,mode=4,paused=false,routeRef,views,rec,manualFlight=null;
+const smoother=f=>{f=clamp(f,0,1);return f*f*f*(f*(f*6-15)+10)};
 function saveCameraPrefs(){try{localStorage.setItem(CAMERA_PREF_KEY,JSON.stringify(prefs))}catch{}}
 function updateCameraControls(){
  speedSelect.value=String(prefs.pace);zoomSelect.value=String(prefs.zoom);
@@ -1060,31 +1060,50 @@ function updateZoomViews(){
  views[2].zoom=clamp(Math.max(6.25,fit+1.25)+zoomEffective,lower,10.4);
  views[3].zoom=clamp(Math.max(7,fit+1.65)+zoomEffective,lower,10.4);
 }
-function cameraDuration(target){
- const current=map.getCenter(),center=maplibregl.LngLat.convert(target.center);
- const zoomDelta=Math.abs(target.zoom-map.getZoom());
- const distance=Math.hypot(shortLon(current.lng,center.lng)*Math.cos((current.lat+center.lat)*Math.PI/360),center.lat-current.lat);
- return Math.round(clamp(3000+700*zoomDelta+distance*17,3700,9700)/prefs.pace)
+const radians=Math.PI/180;
+function unitPoint(c){const lon=c.lng*radians,lat=c.lat*radians;return [Math.cos(lat)*Math.cos(lon),Math.cos(lat)*Math.sin(lon),Math.sin(lat)]}
+function angularDistance(a,b){const u=unitPoint(a),v=unitPoint(b);return Math.acos(clamp(u[0]*v[0]+u[1]*v[1]+u[2]*v[2],-1,1))/radians}
+function interpolateCenter(a,b,f){
+ if(f<=0)return [a.lng,a.lat];if(f>=1)return [b.lng,b.lat];
+ const u=unitPoint(a),v=unitPoint(b),omega=angularDistance(a,b)*radians;
+ const denom=Math.sin(omega);
+ if(Math.abs(denom)<0.00001)return [a.lng+shortLon(a.lng,b.lng)*f,a.lat+(b.lat-a.lat)*f];
+ const A=Math.sin((1-f)*omega)/denom,B=Math.sin(f*omega)/denom,x=A*u[0]+B*v[0],y=A*u[1]+B*v[1],z=A*u[2]+B*v[2];
+ return [Math.atan2(y,x)/radians,clamp(Math.atan2(z,Math.hypot(x,y))/radians,-85,85)]
 }
-function transitionToView(id){
- if(!ready||!views||id<1||id>3)return;
- introUntil=0;introNeedsResume=false;
- const target=views[id],duration=cameraDuration(target);
- map.stop();map.easeTo({...target,duration,easing:smooth,essential:true});
+// Pan, zoom and a small camera tilt share a continuous flight curve. A long
+// transfer between two tight views gently pulls back before approaching again.
+function flightPose(a,b,t){
+ t=clamp(t,0,1);
+ const p=maplibregl.LngLat.convert(a.center),q=maplibregl.LngLat.convert(b.center);
+ const delta=b.zoom-a.zoom,offset=Math.min(0.35,Math.abs(delta)*0.14);
+ const phase=t*(1-t),pan=smoother(t+(delta>0?offset:delta<0?-offset:0)*phase),zoomT=smoother(t+(delta>0?-offset:delta<0?offset:0)*phase);
+ const f=smoother(t),distance=angularDistance(p,q),travelZoom=clamp(Math.log2(650/Math.max(distance,1)),2.43,10.4);
+ const arc=Math.max(0,Math.min(a.zoom,b.zoom)-travelZoom-0.2)*Math.pow(Math.sin(Math.PI*f),2);
+ const pitchTravel=Math.min(11,distance*0.45+Math.abs(delta)*1.25)*Math.pow(Math.sin(Math.PI*f),2);
+ const zoom=Math.max(Math.min(a.zoom,b.zoom,2.43),a.zoom+delta*zoomT-arc);
+ const pitch=(a.pitch||0)+((b.pitch||0)-(a.pitch||0))*f+pitchTravel*clamp((zoom-3.8)/1.5,0,1);
+ return {center:interpolateCenter(p,q,pan),zoom,pitch}
 }
-function transitionToGlobe(){
- if(!ready||!views)return;
- const target=views[0],center=maplibregl.LngLat.convert(target.center),current=map.getCenter();
- if(Math.abs(map.getZoom()-target.zoom)<0.02&&Math.abs(shortLon(current.lng,center.lng))<0.2&&Math.abs(current.lat-center.lat)<0.2){introUntil=0;introNeedsResume=false;return}
- const duration=cameraDuration(target);
- map.stop();seconds=0;introUntil=performance.now()+duration;introNeedsResume=false;
- map.easeTo({...target,duration,easing:smooth,essential:true});
+function cameraDuration(from,target){
+ const current=maplibregl.LngLat.convert(from.center),center=maplibregl.LngLat.convert(target.center);
+ const distance=angularDistance(current,center),zoomDelta=Math.abs(target.zoom-from.zoom);
+ return clamp(3.6+0.77*zoomDelta+distance*0.025,4.2,11.8)
 }
+function actualPose(){return {center:map.getCenter(),zoom:map.getZoom(),pitch:map.getPitch()}}
+function beginFlight(target){
+ if(!ready||!target)return;
+ map.stop();
+ const from=actualPose(),to={...target,pitch:0};
+ if(angularDistance(maplibregl.LngLat.convert(from.center),maplibregl.LngLat.convert(to.center))<0.015&&Math.abs(from.zoom-to.zoom)<0.015&&Math.abs(from.pitch)<0.1){manualFlight=null;jumpCamera(to);return}
+ manualFlight={from,to,elapsed:0,duration:cameraDuration(from,to)};
+}
+function transitionToView(id){if(ready&&views&&id>=1&&id<=3)beginFlight(views[id])}
+function transitionToGlobe(){if(ready&&views){seconds=0;beginFlight(views[0])}}
 function changeZoom(){
- // Auto mode adjusts its close-up framing gradually, without resetting the timeline.
- const now=performance.now();
- if(mode===4){zoomTween={from:zoomEffective,to:prefs.zoom,start:now};if(paused){zoomEffective=prefs.zoom;zoomTween=null;updateZoomViews()}}
- else{zoomEffective=prefs.zoom;zoomTween=null;updateZoomViews();if(mode===2||mode===3)transitionToView(mode)}
+ // A preference change while Auto is playing blends into the current flight.
+ if(mode===4){zoomTween={from:zoomEffective,to:prefs.zoom,elapsed:0}}
+ else{zoomEffective=prefs.zoom;zoomTween=null;updateZoomViews();if(mode===2||mode===3){paused=false;transitionToView(mode);buttons()}}
 }
 speedSelect.onchange=()=>{prefs.pace=Number(speedSelect.value);saveCameraPrefs();updateCameraControls()};
 zoomSelect.onchange=()=>{prefs.zoom=Number(zoomSelect.value);saveCameraPrefs();changeZoom();updateCameraControls()};
@@ -1093,14 +1112,10 @@ updateCameraControls();
 const controls=['Globe','Full route','Current position','Destination','Auto','Pause'].map((name,i)=>{
  const b=document.createElement('button');b.textContent=name;screen.lastElementChild.append(b);
  b.onclick=()=>{
-  if(i===5){
-   paused=!paused;
-   if(paused){if(introUntil){introNeedsResume=true;introUntil=0}map?.stop()}
-   else if(ready){if(mode>0&&mode<4)transitionToView(mode);else if(introNeedsResume)transitionToGlobe()}
-  }else{
-   mode=i;paused=false;seconds=0;introUntil=0;introNeedsResume=false;
+  if(i===5)paused=!paused;
+  else{
+   mode=i;paused=false;seconds=0;manualFlight=null;
    zoomEffective=prefs.zoom;zoomTween=null;updateZoomViews();
-   if(map)map.stop();
    if(ready){if(i>0&&i<4)transitionToView(i);else transitionToGlobe()}
   }
   buttons()
@@ -1114,13 +1129,13 @@ const pts=routePts(),d=state.data,pos=[d.position.lon,d.position.lat],bounds=new
 let lastLon=pts[0]?.[1]??pos[0];
 for(const [lat,lon] of pts){lastLon+=shortLon(lastLon,lon);bounds.extend([lastLon,lat])}
 bounds.extend([lastLon+shortLon(lastLon,pos[0]),pos[1]]);
-const fit=map.cameraForBounds(bounds,{padding:{top:112,bottom:112,left:180,right:110},maxZoom:7})||{center:pos,zoom:3};
+const fit=map.cameraForBounds(bounds,{padding:{top:112,bottom:112,left:180,right:110},maxZoom:7,bearing:0,pitch:0})||{center:pos,zoom:3};
 views=[{center:[maplibregl.LngLat.convert(fit.center).lng,12],zoom:2.43},fit,{center:pos,zoom:6.25},{center:pts.length?[...pts.at(-1)].reverse():pos,zoom:7}];
 updateZoomViews();
 const parts=pts.length>1?splitRoute():{sailed:[],remaining:[]};
 for(const id of ['sailed','remaining'])map.getSource(id).setData({type:'FeatureCollection',features:parts[id].length<2?[]:[{type:'Feature',properties:{},geometry:{type:'LineString',coordinates:parts[id].map(([a,b])=>[b,a])}}]});
 map.getSource('ports').setData({type:'FeatureCollection',features:pts.length?[{type:'Feature',properties:{name:d.from,kind:'departure'},geometry:{type:'Point',coordinates:[pts[0][1],pts[0][0]]}},{type:'Feature',properties:{name:d.to,kind:'arrival'},geometry:{type:'Point',coordinates:[pts.at(-1)[1],pts.at(-1)[0]]}}]:[]});
-if(mode>0&&mode<4)map.jumpTo(views[mode]);
+if(mode>0&&mode<4)transitionToView(mode);
 }
 function init(){
 if(map||loading)return;loading=true;msg='Loading chart…';
@@ -1132,12 +1147,14 @@ const container=document.createElement('div');container.style.cssText='position:
 const src=(name,minzoom,maxzoom=14)=>({type:'vector',tiles:['https://tiles.openwaters.io/'+name+'/{z}/{x}/{y}.pbf'],minzoom,maxzoom});
 const empty=()=>({type:'geojson',data:{type:'FeatureCollection',features:[]}});
 const halo={'text-halo-color':'rgba(250,254,255,0.93)','text-halo-width':1.4,'text-halo-blur':0.5};
-const placeName=['coalesce',['get','name_en'],['get','name']];
+const placeName=['coalesce',['get','name_en'],''];
+// Natural Earth 1:10m marine areas, English names and representative interior label points.
+const englishMarine=[["Black Sea",31.3008,43.46,1],["Philippine Sea",133.0542,17.8682,1],["Great Barrier Reef",151.9224,-21.6806,4],["Tasman Sea",159.6647,-39.7455,1],["Bay of Bengal",86.4399,12.4622,1],["South China Sea",114.7157,14.0962,1],["Arabian Sea",63.3928,13.3304,1],["Beaufort Sea",-135.2167,71.9616,1],["Caribbean Sea",-78.64,13.7331,1],["Gulf of Mexico",-92.5016,25.194,1],["Labrador Sea",-52.6712,56.6802,1],["Hudson Bay",-87.2134,59.7286,1],["Caspian Sea",51.2567,38.6756,1],["Baffin Bay",-67.8835,73.4903,1],["Gulf of Alaska",-145.6527,58.5292,1],["Red Sea",40.4152,17.3687,1],["Sea of Okhotsk",149.1884,54.9356,1],["Weddell Sea",-42.2051,-74.5615,1],["Persian Gulf",53.0879,25.49,1],["Celebes Sea",122.7769,3.6645,2],["Sulu Sea",119.7435,7.6886,2],["Norwegian Sea",0.5793,67.2918,2],["Greenland Sea",-3.2391,77.3674,2],["Banda Sea",125.3223,-5.607,2],["Luzon Strait",120.8712,22.0861,2],["Bay of Biscay",-4.2367,45.4801,2],["Mozambique Channel",39.4084,-21.1912,2],["Gulf of Guinea",1.0615,3.801,2],["Scotia Sea",-54.8101,-61.1561,2],["Baltic Sea",18.9789,55.8897,2],["Barents Sea",38.2663,75.1595,2],["North Sea",3.2455,56.0981,2],["Bristol Channel",-5.3024,51.1629,4],["Sea of the Hebrides",-7.0628,56.1126,4],["Irish Sea",-5.3714,52.4756,2],["Java Sea",109.6319,-4.8541,2],["Andaman Sea",95.4713,9.991,2],["Yellow Sea",123.2664,34.7621,2],["East China Sea",125.9851,29.8288,2],["Chukchi Sea",-171.8074,69.2299,2],["Bay of Campeche",-94.0477,19.6161,2],["Arafura Sea",135.1972,-9.3064,2],["Timor Sea",127.5627,-11.1566,2],["Gulf of Thailand",102.2167,9.0043,2],["Laccadive Sea",75.3456,5.7051,2],["Bellingshausen Sea",-80.8151,-71.6204,2],["Amundsen Sea",-106.5907,-74.1625,2],["Davis Strait",-57.9037,63.0408,2],["Kara Sea",80.4952,77.5557,2],["Laptev Sea",122.46,75.8469,2],["Drake Passage",-63.9903,-64.539,2],["Great Australian Bight",130.4141,-35.1102,3],["Gulf of Aden",49.5421,12.8916,3],["Gulf of Oman",59.5714,24.3128,3],["Tyrrhenian Sea",11.9284,39.7861,3],["White Sea",42.5196,67.9133,3],["Sea of Azov",36.664,46.0605,5],["James Bay",-80.5753,53.933,3],["Gulf of Carpentaria",139.1301,-14.3304,3],["Gulf of California",-109.1036,24.5725,3],["Hudson Strait",-67.9478,61.3705,3],["Gulf of Finland",27.1416,59.9801,4],["English Channel",-3.8862,49.5009,3],["Gulf of Honduras",-87.9913,16.3045,3],["Gulf of Lion",4.0428,43.0236,4],["Gulf of Bothnia",19.3824,61.3282,3],["Adriatic Sea",15.0167,43.0888,3],["Florida Strait",-79.2675,25.5195,4],["Bay of Plenty",176.8575,-37.504,4],["Northwest Passage",-102.4483,74.4213,4],["Queen Charlotte Sound",-129.0727,51.7616,7],["Ionian Sea",18.505,38.0027,4],["Gulf of Saint Lawrence",-62.9118,48.164,4],["Molucca Sea",125.6566,-0.329,4],["Bismarck Sea",148.14,-3.8218,4],["Solomon Sea",153.1547,-7.0839,4],["Gulf of Tonkin",107.3626,19.4001,4],["Bay of Fundy",-66.4715,44.7375,4],["Río de la Plata",-56.5086,-35.4124,4],["Strait of Malacca",98.5844,6.0991,4],["Singapore Strait",104.2361,1.2486,4],["Makassar Strait",117.5621,-3.2177,4],["Ceram Sea",131.1665,-2.441,4],["Seto Inland Sea",134.4715,34.4959,4],["Taiwan Strait",119.4269,24.1979,4],["Tikahtnu Inlet",-153.1663,59.3245,4],["Bristol Bay",-160.0628,57.6451,4],["Melville Bay",-60.7914,75.4671,4],["Gulf of Maine",-68.3376,43.4059,4],["Chesapeake Bay",-76.0186,37.8282,4],["Strait of Gibraltar",-5.9197,35.7832,4],["San Jorge Gulf",-66.666,-46.1646,4],["Balearic Sea",1.9072,40.3938,4],["Aegean Sea",24.4077,39.3399,4],["Gulf of Mannar",78.9557,8.4359,4],["Shelikhov Gulf",157.6784,59.8367,4],["Bohai Sea",119.9146,38.6034,4],["Gulf of Kutch",69.329,22.5782,4],["Gulf of Panama",-79.1554,8.2028,4],["Amundsen Gulf",-120.6239,70.5661,4],["Viscount Melville Sound",-110.4131,73.7988,4],["Ungava Bay",-67.3491,59.4994,4],["Great Barrier Reef",142.924,-10.138,4],["Yucatán Channel",-86.9853,21.533,5],["Bering Sea",-172.7608,56.5339,2],["East Siberian Sea",157.9135,73.5995,5],["Lincoln Sea",-57.1211,82.7448,5],["Bass Strait",145.4277,-39.7983,5],["Franklin Bay",-125.4237,69.465,7],["Dixon Entrance",-132.3751,54.4036,5],["M'Clure Strait",-119.8869,74.9962,5],["Boca Grande",-60.8189,8.87,5],["Marajó Bay",-49.0888,-1.686,7],["San Matías Gulf",-64.3053,-41.5486,5],["Gulf of Corcovado",-73.4496,-43.6309,5],["Wrigley Gulf",-129.6096,-74.226,5],["Sulzberger Bay",-152.5826,-76.9753,5],["Ronne Entrance",-74.721,-72.3335,5],["Bransfield Strait",-56.1779,-62.3385,5],["McMurdo Sound",166.0641,-75.5451,5],["Baía de São Marcos",-43.9411,-2.3899,7],["Cumberland Sound",-66.1131,65.3976,5],["Frobisher Bay",-66.1757,62.7192,5],["Disko Bay",-52.1789,69.0597,5],["Hamilton Inlet",-59.7288,53.6794,7],["Storfjorden",19.8336,77.7997,5],["Vestfjorden",13.8375,67.6832,5],["Skagerrak",9.7335,58.1567,5],["Kara Strait",57.5927,70.7302,7],["Vilkitsky Strait",101.7109,77.8061,5],["Sognefjord",5.0926,61.1248,7],["Trondheimsfjord",9.3086,63.6831,7],["Kattegat",11.3221,56.9718,5],["Gulf of Khambhat",72.2801,20.6495,5],["Palk Strait",79.5213,9.6524,7],["Kronotsky Gulf",160.4066,53.9726,5],["Uda Gulf",137.5282,55.5687,5],["Uchiura Bay",142.0614,41.7816,5],["Tsugaru Strait",140.597,41.4174,7],["Strait of Tartary",141.5394,52.9393,7],["Shark Bay",113.6502,-25.422,5],["Gulf of Gabès",10.5956,34.185,5],["Mackenzie Bay",-136.7913,69.2856,5],["Norton Sound",-163.377,63.8547,5],["Kotzebue Sound",-162.8546,66.4385,5],["Gulf of Boothia",-87.1349,69.3805,5],["Kane Basin",-68.6899,79.6589,5],["Foxe Basin",-80.21,65.8723,5],["Gulf of Tehuantepec",-94.7464,15.865,5],["Gulf of Guayaquil",-80.5619,-3.095,5],["Gulf of Masirah",58.1719,20.097,5],["Yana Bay",137.4414,72.9608,5],["Dmitry Laptev Strait",142.3675,72.9849,7],["La Pérouse Strait",141.8544,45.4429,5],["East Korea Bay",127.9234,39.3744,5],["Qiongzhou Strait",110.4818,20.1883,7],["Cook Strait",174.4461,-41.4862,7],["Torres Strait",142.3038,-9.8998,5],["Geographe Bay",115.3773,-31.9256,5],["Gulf of Papua",144.5713,-8.3067,5],["Olenyok Gulf",121.8424,73.2471,5],["Gulf of Riga",23.4064,57.9071,5],["Wadden Sea",5.1083,53.1481,7],["Gulf of Sidra",19.0618,31.2265,5],["Sea of Crete",24.0902,36.3579,5],["Ligurian Sea",8.9505,43.8563,5],["Alboran Sea",-3.8525,36.0104,7],["Bight of Benin",4.1272,5.7146,5],["Bight of Biafra",8.2692,4.045,5],["Strait of Belle Isle",-55.7869,51.7767,7],["Prince William Sound",-147.1722,60.6461,7],["Strait of Magellan",-69.0553,-52.4496,6],["Bahía Blanca",-61.9984,-39.1359,5],["Gulf of Penas",-74.8932,-47.194,5],["Bahía Grande",-68.6164,-50.8057,5],["Marguerite Bay",-68.7197,-68.651,5],["Prydz Bay",72.6918,-68.8731,5],["Vincennes Bay",109.2896,-66.4704,5],["Porpoise Bay",128.5219,-66.7147,5],["Davis Sea",95.1367,-64.7211,5],["Lützow-Holm Bay",37.6706,-69.2266,5],["Antongil Bay",49.9,-15.9543,7],["Hangzhouwan",121.5829,30.503,5],["Karaginsky Gulf",162.9802,58.2729,5],["Kamchatka Gulf",162.4601,55.9041,5],["Bosporus",29.0161,41.0338,5],["Bab-el-Mandeb",43.4053,12.9665,7],["Gulf St Vincent",136.8458,-34.4329,5],["Gulf of Urabá",-76.9624,8.4148,7],["Maputo Bay",32.8115,-25.6161,5],["St. Helena Bay",18.2986,-32.5678,5],["Boknafjord",5.7152,59.1805,5],["Joseph Bonaparte Gulf",128.8182,-14.2499,5],["Gulf of Martaban",96.9122,15.978,5],["Sakhalin Gulf",141.5288,53.8325,5],["Scoresby Sound",-24.6715,70.5457,5],["Saint Lawrence River",-65.7562,49.7547,6],["Chaunskaya Bay",169.818,69.3379,6],["Khatanga Gulf",110.8327,74.2505,6],["Garabogazköl",53.4983,41.3256,6],["Gulf of Suez",33.8229,27.6936,6],["Gulf of Ob",73.0177,67.1639,6],["Yenisei Gulf",81.5484,72.085,6],["Dardanelles",26.2794,40.0571,7],["Sea of Marmara",28.3279,40.7277,6],["Gulf of Aqaba",34.6072,28.4139,7],["Lake Maracaibo",-71.5667,9.7558,6],["Denmark Strait",-25.4009,66.2722,6],["Massachusetts Bay",-70.3181,41.901,7],["Delaware Bay",-75.134,39.0454,7],["Long Island Sound",-72.7819,41.1227,7],["Albemarle Sound",-76.0054,36.0869,7],["Pamlico Sound",-76.2996,35.1589,7],["Smith Sound",-127.9803,51.7905,8],["Queen Charlotte Strait",-126.798,50.7259,8],["Baird Inlet",-163.6733,60.7321,8],["Husky Lakes",-133.0032,68.9237,8],["Lake Pontchartrain",-90.1501,30.2026,8],["Szczecin Lagoon",14.4337,53.7669,8],["Darnley Bay",-123.8112,69.5346,7],["Prince of Wales Strait",-119.6771,71.8978,7],["Minto Inlet",-117.8816,71.274,8],["Richard Collinson Inlet",-113.8464,72.77,8],["Prince Albert Sound",-116.6271,70.3941,7],["Liddon Gulf",-114.1307,74.9538,7],["Wynniatt Bay",-110.8224,72.6922,8],["Hadley Bay",-107.8278,71.901,7],["Bathurst Inlet",-107.6577,67.1089,8],["Goldsmith Channel",-106.6549,73.3325,8],["Sherman Basin",-97.6476,67.8112,8],["Wager Bay",-88.8522,65.4888,8],["Fury and Hecla Strait",-83.1892,69.8453,7],["Jones Sound",-86.3146,75.9656,6],["Eclipse Sound",-79.1061,72.5728,7],["Hall Basin",-62.6416,81.5698,7],["Uummannaq fjord",-52.7841,70.9598,7],["Peacock Sound",-101.1473,-72.6087,7],["George VI Sound",-68.2568,-72.556,7],["Seno Skyring",-72.5996,-52.6642,8],["Seno Otway",-71.6688,-53.0559,8],["Inútil Bay",-70.2299,-53.5772,8],["Patos Lagoon",-51.7354,-31.5032,7],["Amazon",-51.0081,-0.5376,4],["Bras d'Or Lake",-60.8121,45.8479,9],["Kaliningrad",20.9683,55.0409,8],["Matochkin Strait",55.9215,73.3062,8],["Lake Mogotoyevo",144.932,72.3236,8],["Guba Gusinaya",145.7415,71.8417,8],["Bali Sea",115.9392,-7.669,7],["Davao Gulf",125.7372,6.7568,7],["Halmahera Sea",128.9903,-0.549,7],["Bali Strait",114.7638,-8.5928,9],["Gulf of Tomini",120.909,-0.3407,7],["Flores Sea",119.5252,-7.3668,7],["Sibuyan Sea",122.4625,12.854,7],["Dampier Strait",131.1205,-0.6212,8],["Buli Bay",128.9985,0.7727,7],["Kao Bay",128.3139,1.7652,8],["Bohol Sea",124.0099,9.0635,7],["Surigao Strait",125.3642,10.1757,9],["Ragay Gulf",122.9095,13.3471,9],["Samar Sea",124.3141,11.9194,8],["Tayabas Bay",121.5453,13.4615,8],["Leyte Gulf",125.3593,10.8446,9],["Visayan Sea",123.6236,11.4941,8],["Savu Sea",122.4368,-9.7861,7],["Hecate Strait",-131.1184,54.4249,7],["Cordova Bay",-132.4606,54.8029,8],["Murchison Sound",-70.5891,77.4067,7],["Robeson Channel",-60.7771,82.1066,8],["Kennedy Channel",-66.2003,80.8643,7],["Canal Perigoso",-49.6795,0.1101,9],["Canal do Sul",-50.5432,-0.0844,8],["Canal do Norte",-50.2545,0.6956,9],["Øresund",12.6727,55.5187,7],["Bay of Mecklenburg",11.7461,54.3998,7],["Sargasso Sea",-58.4212,27.6072,2],["San Francisco Bay",-122.3866,38.0608,7],["Monterey Bay",-121.9227,36.8091,7],["Yangtze",121.7937,31.3513,4],["Columbia River",-123.7196,46.238,4],["Salish Sea",-123.5265,49.1695,6],["Gulf of Anadyr",-177.5349,64.2096,6],["Mediterranean Sea",16.4396,34.3807,1],["Ross Sea",-167.4343,-75.0295,1],["Coral Sea",156.7943,-18.5014,1],["Sea of Japan",133.6499,39.5338,1],["Korea Strait",128.1185,33.6873,4]];
 const globeNames=[
  ['NORTH AMERICA',-102,45,'land'],['SOUTH AMERICA',-60,-18,'land'],['EUROPE',17,53,'land'],['AFRICA',20,8,'land'],['ASIA',91,49,'land'],['AUSTRALIA',135,-25,'land'],
  ['NORTH ATLANTIC OCEAN',-40,31,'sea'],['SOUTH ATLANTIC OCEAN',-17,-27,'sea'],['NORTH PACIFIC OCEAN',-153,29,'sea'],['SOUTH PACIFIC OCEAN',-132,-29,'sea'],['INDIAN OCEAN',78,-27,'sea'],['ARCTIC OCEAN',30,79,'sea'],['SOUTHERN OCEAN',3,-61,'sea']
 ];
-const country=(id,minzoom,filter,size)=>({id,type:'symbol',source:'places','source-layer':'boundary_labels',minzoom,filter:['all',['in',['get','admin_level'],['literal',[2,'2']]],filter],layout:{'text-field':placeName,'text-font':['Noto Sans Medium'],'text-size':size,'text-transform':'uppercase','text-letter-spacing':0.11,'text-padding':12,'text-max-width':10},paint:{...halo,'text-color':'#536b73'}});
+const country=(id,minzoom,filter,size)=>({id,type:'symbol',source:'places','source-layer':'boundary_labels',minzoom,filter:['all',['in',['get','admin_level'],['literal',[2,'2']]],['!=',['get','maritime'],true],['!',['in','Territorial Waters',placeName]],['!',['in','Exclusive Economic Zone',placeName]],filter],layout:{'text-field':placeName,'text-font':['Noto Sans Medium'],'text-size':size,'text-transform':'uppercase','text-letter-spacing':0.11,'text-padding':12,'text-max-width':10},paint:{...halo,'text-color':'#536b73'}});
 const city=(id,minzoom,kinds,size)=>({id,type:'symbol',source:'places','source-layer':'place_labels',minzoom,filter:['in',['get','kind'],['literal',kinds]],layout:{'text-field':placeName,'text-font':['Noto Sans Regular'],'text-size':size,'text-padding':10,'symbol-sort-key':['-', ['to-number',['get','population'],0]],'text-max-width':9},paint:{...halo,'text-color':'#334f61'}});
 const metric=['any',['!', ['has','sys']],['==',['get','sys'],'m']];
 // Feature filters below avoid non-metric labels. Zoom-dependent thinning is done with
@@ -1152,6 +1169,7 @@ sources:{
  relief:{type:'raster-dem',tiles:['https://tiles.openwaters.io/seascape/{z}/{x}/{y}.webp'],minzoom:0,maxzoom:7,tileSize:512,encoding:'terrarium'},
  places:{type:'vector',tiles:['https://tiles.versatiles.org/tiles/osm/{z}/{x}/{y}'],minzoom:0,maxzoom:14},
  globeNames:{type:'geojson',data:{type:'FeatureCollection',features:globeNames.map(([name,lon,lat,kind])=>({type:'Feature',properties:{name,kind},geometry:{type:'Point',coordinates:[lon,lat]}}))}},
+ englishMarine:{type:'geojson',data:{type:'FeatureCollection',features:englishMarine.map(([name,lon,lat,rank])=>({type:'Feature',properties:{name,rank},geometry:{type:'Point',coordinates:[lon,lat]}}))}},
  sailed:empty(),remaining:empty(),ports:empty()
 },layers:[
 {id:'ocean',type:'background',paint:{'background-color':'#b4dff4'}},
@@ -1163,11 +1181,11 @@ contourBand('contours-coarse',4,6,500),contourBand('contours-medium',6,8,100),co
 ...['remaining','sailed'].map(id=>({id:id+'-halo',type:'line',source:id,layout:{'line-cap':'round','line-join':'round'},paint:{'line-width':9,'line-color':'#ffffff','line-opacity':0.78,...(id==='remaining'?{'line-dasharray':[2,2]}:{})}})),
 ...['remaining','sailed'].map((id,i)=>({id,type:'line',source:id,layout:{'line-cap':'round','line-join':'round'},paint:{'line-width':5.5,'line-color':i?'#ed8726':'#087baf',...(i?{}:{'line-dasharray':[2,2]})}})),
 {id:'global-land-labels',type:'symbol',source:'globeNames',maxzoom:3.35,filter:['==',['get','kind'],'land'],layout:{'text-field':['get','name'],'text-font':['Noto Sans Medium'],'text-size':18,'text-letter-spacing':0.12,'text-padding':8,'text-max-width':8},paint:{...halo,'text-color':'#53646b','text-opacity':['interpolate',['linear'],['zoom'],3,1,3.35,0]}},
-{id:'global-water-labels',type:'symbol',source:'globeNames',maxzoom:4.15,filter:['==',['get','kind'],'sea'],layout:{'text-field':['get','name'],'text-font':['Noto Sans Medium Italic'],'text-size':16,'text-letter-spacing':0.17,'text-max-width':6,'text-padding':12},paint:{...halo,'text-color':'#307694','text-halo-width':0.6,'text-opacity':['interpolate',['linear'],['zoom'],3.8,1,4.15,0]}},
+{id:'global-water-labels',type:'symbol',source:'globeNames',maxzoom:5.7,filter:['==',['get','kind'],'sea'],layout:{'text-field':['get','name'],'text-font':['Noto Sans Medium Italic'],'text-size':16,'text-letter-spacing':0.17,'text-max-width':6,'text-padding':12},paint:{...halo,'text-color':'#307694','text-halo-width':0.6,'text-opacity':['interpolate',['linear'],['zoom'],5.15,1,5.7,0]}},
 country('country-large',3.1,['>=',['get','way_area'],90000000],17),
 country('country-medium',3.8,['all',['>=',['get','way_area'],10000000],['<',['get','way_area'],90000000]],15),
 country('country-small',5,['<',['get','way_area'],10000000],13),
-{id:'sea-names',type:'symbol',source:'land','source-layer':'sea_area',minzoom:3.8,layout:{'text-field':['get','name'],'text-font':['Noto Sans Medium Italic'],'text-size':['interpolate',['linear'],['zoom'],4,17,9,20],'text-letter-spacing':0.12,'text-max-width':9,'text-padding':20,'symbol-sort-key':['-',['to-number',['get','area'],0]]},paint:{...halo,'text-color':'#367c99','text-halo-width':0.8}},
+...[[3.0,8.5,1,1,19],[3.6,9,2,2,17],[4.4,10,3,3,16],[5.0,11,4,5,16],[6.3,12,6,7,15],[7.5,14,8,15,14]].map(([minzoom,maxzoom,low,high,size],i)=>({id:i===0?'sea-names':'sea-names-'+i,type:'symbol',source:'englishMarine',minzoom,maxzoom,filter:['all',['>=',['get','rank'],low],['<=',['get','rank'],high]],layout:{'text-field':['get','name'],'text-font':['Noto Sans Medium Italic'],'text-size':size,'text-letter-spacing':0.09,'text-max-width':10,'text-padding':15,'symbol-sort-key':['get','rank']},paint:{...halo,'text-color':'#367c99','text-halo-width':0.9}})),
 city('capitals',4.4,['capital','state_capital'],16),city('cities',5.5,['city'],15),city('towns',8,['town','island'],14),
 {id:'soundings',type:'symbol',source:'depth','source-layer':'soundings',minzoom:7.5,filter:['all',['has','depth_m'],['>=',['get','depth_m'],0]],layout:{'text-field':['to-string',['/', ['round',['*',['get','depth_m'],10]],10]],'text-font':['Noto Sans Medium Italic'],'text-size':14,'text-padding':15,'symbol-sort-key':['case',['==',['get','prime'],1],-1000000,['get','depth_m']]},paint:{...halo,'text-color':'#356d8b'}},
 {id:'port-points',type:'circle',source:'ports',minzoom:2.6,paint:{'circle-radius':8,'circle-color':['match',['get','kind'],'departure','#ed8726','#087baf'],'circle-stroke-color':'white','circle-stroke-width':3}},
@@ -1177,28 +1195,36 @@ map.on('error',e=>{console.warn('VoyageView 2.0 chart:',e.error?.message||e);msg
 map.once('style.load',()=>{map.setProjection({type:'globe'});ready=true;msg='';refresh()});
 }catch(e){msg='Chart unavailable · check WebGL';loading=false}
 }
-function jumpCamera(v){const c=map.getCenter(),p=maplibregl.LngLat.convert(v.center);if(Math.abs(shortLon(c.lng,p.lng))>0.0001||Math.abs(c.lat-p.lat)>0.0001||Math.abs(map.getZoom()-v.zoom)>0.0001)map.jumpTo(v)}
+function jumpCamera(v){
+ const c=map.getCenter(),p=maplibregl.LngLat.convert(v.center),pitch=v.pitch||0;
+ if(Math.abs(shortLon(c.lng,p.lng))>0.00005||Math.abs(c.lat-p.lat)>0.00005||Math.abs(map.getZoom()-v.zoom)>0.00005||Math.abs(map.getPitch()-pitch)>0.015)map.jumpTo({...v,pitch,bearing:0});
+}
+// Ease into and out of a near-constant-speed orbit, without an abrupt restart.
+function orbitProgress(t){
+ const ramp=0.17,integral=u=>u*u*u*(1-u/2);
+ if(t<ramp)return ramp*integral(t/ramp)/(1-ramp);
+ if(t>1-ramp)return 1-ramp*integral((1-t)/ramp)/(1-ramp);
+ return (t-ramp/2)/(1-ramp)
+}
 function camera(){
  if(!views)return;
  const t=seconds%AUTO_DURATION,center=maplibregl.LngLat.convert(views[0].center);
  if(mode===0){
-  jumpCamera({center:[center.lng+(seconds%GLOBE_PERIOD)*360/GLOBE_PERIOD,center.lat],zoom:views[0].zoom});
-  return
+  const ramp=2.5,u=clamp(seconds/ramp,0,1);
+  const orbitTime=seconds<ramp?ramp*u*u*u*(1-u/2):seconds-ramp/2;
+  jumpCamera({center:[center.lng+(orbitTime%GLOBE_PERIOD)*360/GLOBE_PERIOD,center.lat],zoom:views[0].zoom,pitch:0});return
  }
  if(t<CAMERA_TIMELINE[0][0]){
-  // One complete gentle rotation, with no speed jump at the start or end.
-  const f=smooth(t/CAMERA_TIMELINE[0][0]);
-  jumpCamera({center:[center.lng+360*f,center.lat],zoom:views[0].zoom});
-  return
+  jumpCamera({center:[center.lng+360*orbitProgress(t/CAMERA_TIMELINE[0][0]),center.lat],zoom:views[0].zoom,pitch:0});return
  }
  for(let i=1;i<CAMERA_TIMELINE.length;i++){
   const [end,j]=CAMERA_TIMELINE[i],[start,k]=CAMERA_TIMELINE[i-1];
   if(t>end)continue;
-  const a=views[k],b=views[j],p=maplibregl.LngLat.convert(a.center),q=maplibregl.LngLat.convert(b.center),f=smooth(clamp((t-start)/(end-start),0,1));
-  jumpCamera({center:[p.lng+shortLon(p.lng,q.lng)*f,p.lat+(q.lat-p.lat)*f],zoom:a.zoom+(b.zoom-a.zoom)*f});
-  break
+  if(j===k){jumpCamera(views[j]);break}
+  jumpCamera(flightPose(views[k],views[j],(t-start)/(end-start)));break
  }
 }
+
 
 let depthLabels=[],depthLast=0,depthZoom=-1;
 function chooseDepthLabels(now){
@@ -1217,7 +1243,7 @@ function chooseDepthLabels(now){
    const stride=Math.max(1,Math.floor(coords.length/11));
    for(let j=0;j<coords.length;j+=stride){
     const ll=coords[j],p=map.project(ll);
-    if(p.x<185||p.x>1240||p.y<65||p.y>715||Math.hypot(p.x-vessel.x,p.y-vessel.y)<82)continue;
+    if(p.x<185||p.x>1240||p.y<65||p.y>715||Math.hypot(p.x-vessel.x,p.y-vessel.y)<115)continue;
     const cX=Math.floor((p.x-185)/192),cY=Math.floor((p.y-65)/148);
     const key=cX+','+cY;
     const rank=(value%1000===0?16:value%500===0?11:value%100===0?6:0)-Math.hypot(p.x-(185+cX*192+96),p.y-(65+cY*148+74))*0.36;
@@ -1226,7 +1252,7 @@ function chooseDepthLabels(now){
    }
   }
  }
- const avoid=['remaining','sailed','country-large','country-medium','country-small','sea-names','capitals','cities','towns','port-labels','port-points','soundings','global-water-labels'];
+ const avoid=['remaining','sailed','country-large','country-medium','country-small','sea-names','sea-names-1','sea-names-2','sea-names-3','sea-names-4','sea-names-5','capitals','cities','towns','port-labels','port-points','soundings','global-water-labels'];
  const selected=[];
  for(const a of cells.values()){
   for(const f of a){
@@ -1269,23 +1295,42 @@ if(ready){
  const mapZoom=map.getZoom();
  if(mapZoom>=2.3||mode===1){
   const ll=[d.position.lon,d.position.lat],v=map.project(ll),p=map.unproject(v),x=590+v.x,y=v.y;
-  const length=clamp(72+(mapZoom-2.43)*13,70,136),radius=length*0.29;
-  const margin=length/2+5;
-  if(x>Math.max(730,590+margin)&&x<1920-margin&&y>margin&&y<810-margin&&Math.abs(shortLon(p.lng,ll[0]))<0.7&&Math.abs(p.lat-ll[1])<0.7){
+  // The vessel is a readable screen symbol, not a physical-scale representation.
+  const length=clamp(94+(mapZoom-2.43)*17,92,170),radius=clamp(length*0.245,25,40);
+  if(x>754&&x<1900&&y>20&&y<790&&Math.abs(shortLon(p.lng,ll[0]))<0.7&&Math.abs(p.lat-ll[1])<0.7){
+   // Project a short geographic course vector, so the bow points correctly even while the camera tilts.
+   const cog=(Number(n.cog)||0)*radians,lat=ll[1]*radians,lon=ll[0]*radians,step=0.00035;
+   const destLat=Math.asin(clamp(Math.sin(lat)*Math.cos(step)+Math.cos(lat)*Math.sin(step)*Math.cos(cog),-1,1));
+   const destLon=lon+Math.atan2(Math.sin(cog)*Math.sin(step)*Math.cos(lat),Math.cos(step)-Math.sin(lat)*Math.sin(destLat));
+   const ahead=map.project([ll[0]+shortLon(ll[0],destLon/radians),destLat/radians]),dx=ahead.x-v.x,dy=ahead.y-v.y;
+   let angle=Math.atan2(dy,dx)+Math.PI/2;
+   if(!Number.isFinite(angle)||Math.hypot(dx,dy)<0.001)angle=cog;
+   // Position ring anchors the artwork at the supplied position.
    g.save();g.translate(x,y);
-   // A translucent position ring stays fixed at the actual geographic position.
-   g.beginPath();g.arc(0,0,radius,0,2*Math.PI);g.fillStyle='#e7faff50';g.fill();g.strokeStyle='#008aa5a0';g.lineWidth=2.2;g.stroke();
-   // Align the bow with COG relative to geographic north, including on the globe.
-   const north=map.project([ll[0],Math.min(89.9,ll[1]+0.01)]),northAngle=Math.atan2(north.y-v.y,north.x-v.x)+Math.PI/2;
-   g.rotate((Number(n.cog)||0)*Math.PI/180+northAngle);
+   g.beginPath();g.arc(0,0,radius,0,2*Math.PI);g.fillStyle='rgba(239,252,255,.62)';g.fill();g.strokeStyle='rgba(255,255,255,.96)';g.lineWidth=5;g.stroke();g.strokeStyle='#008ca9';g.lineWidth=2;g.stroke();
+   g.save();g.rotate(angle);
    if(maximusIcon.complete&&maximusIcon.naturalWidth){
     const beam=length*maximusIcon.naturalWidth/maximusIcon.naturalHeight;
-    g.imageSmoothingEnabled=true;g.imageSmoothingQuality='high';
-    g.shadowColor='#102b4390';g.shadowBlur=6;g.shadowOffsetX=0;g.shadowOffsetY=1;
+    g.imageSmoothingEnabled=true;g.imageSmoothingQuality='high';g.filter='brightness(1.12) saturate(1.1)';
+    // White edge glow preserves the silhouette over both light land and blue water.
+    g.shadowColor='#ffffff';g.shadowBlur=6;g.shadowOffsetX=0;g.shadowOffsetY=0;
+    g.drawImage(maximusIcon,-beam/2,-length/2,beam,length);
+    g.shadowColor='#122d4890';g.shadowBlur=4;g.shadowOffsetY=2;
     g.drawImage(maximusIcon,-beam/2,-length/2,beam,length);
    }else{
-    // Visible course arrow only while the embedded artwork is decoding.
     g.beginPath();g.moveTo(0,-24);g.lineTo(13,17);g.lineTo(0,11);g.lineTo(-13,17);g.closePath();g.strokeStyle='white';g.lineWidth=5;g.stroke();g.fillStyle='#be273a';g.fill();
+   }
+   g.restore();
+   // Place a compact, horizontal nameplate just outside the hull, independently of COG.
+   const verticalHalf=Math.abs(Math.cos(angle))*length/2+Math.abs(Math.sin(angle))*length*0.14;
+   const name=String(d.vessel||'NORMAND MAXIMUS').toUpperCase();
+   g.font='700 18px Arial';const labelWidth=Math.max(110,Math.min(265,g.measureText(name).width+24)),labelHeight=30;
+   let labelY=verticalHalf+13;
+   if(y+labelY+labelHeight>735)labelY=-verticalHalf-13-labelHeight;
+   const labelX=clamp(-labelWidth/2,770-x,1890-x-labelWidth);
+   if(y+labelY>12&&y+labelY+labelHeight<801){
+    g.shadowColor='transparent';box(labelX,labelY,labelWidth,labelHeight,'#13364be8',7);
+    g.textAlign='center';txt(name,labelX+labelWidth/2,labelY+20,18,'#ffffff',labelWidth-14);g.textAlign='left';
    }
    g.restore();
   }
@@ -1347,23 +1392,32 @@ const vals=[Number(n.sog).toFixed(1)+' kn',String(Math.round(n.cog)).padStart(3,
  if(i===5)txt(fmtLon(d.position.lon),x+20,978,34,navy,266)
 });
 txt('CREW INFORMATION ONLY  ·  NOT FOR NAVIGATION',30,1054,20,muted,850);
-g.textAlign='right';txt('© OpenStreetMap contributors  ·  Open Waters Seamap / Seascape',1890,1054,19,muted,900);g.textAlign='left';
+g.textAlign='right';txt('© OpenStreetMap · Open Waters Seamap / Seascape · Natural Earth',1890,1054,19,muted,1000);g.textAlign='left';
 g.fillStyle='#009cbb';const animationProgress=mode===4?(seconds%AUTO_DURATION)/AUTO_DURATION:mode===0?(seconds%GLOBE_PERIOD)/GLOBE_PERIOD:1;g.fillRect(0,810,1920*animationProgress,6);
 }
 function tick(now){if(panel.hidden)return;
-if(now-previous>=32){
- if(zoomTween){const f=smooth(clamp((now-zoomTween.start)/2000,0,1));zoomEffective=zoomTween.from+(zoomTween.to-zoomTween.from)*f;updateZoomViews();if(f>=1)zoomTween=null}
- if(!paused&&ready){if(introUntil&&now>=introUntil){introUntil=0;seconds=0}if(!introUntil){seconds+=Math.min(150,now-previous)/1000*prefs.pace;if(mode===0||mode===4)camera()}}
-if(routeRef!==state.data.route)refresh();paint();previous=now}raf=requestAnimationFrame(tick)}
+ if(now-previous>=32){
+  const dt=Math.min(150,now-previous)/1000*prefs.pace;
+  if(!paused&&ready){
+   if(zoomTween){zoomTween.elapsed+=dt;const f=smoother(zoomTween.elapsed/2);zoomEffective=zoomTween.from+(zoomTween.to-zoomTween.from)*f;updateZoomViews();if(zoomTween.elapsed>=2)zoomTween=null}
+   if(manualFlight){
+    manualFlight.elapsed+=dt;const t=clamp(manualFlight.elapsed/manualFlight.duration,0,1);
+    jumpCamera(flightPose(manualFlight.from,manualFlight.to,t));if(t>=1){manualFlight=null;seconds=0}
+   }else if(mode===0||mode===4){seconds+=dt;camera()}
+  }
+  if(routeRef!==state.data.route)refresh();paint();previous=now
+ }
+ raf=requestAnimationFrame(tick)
+}
 record.onclick=()=>{
 if(rec?.state==='recording'){rec.stop();return}
 if(!ready||!window.MediaRecorder||!MediaRecorder.isTypeSupported('video/webm'))return alert('Wait for the map or use a WebM-compatible browser.');
 const stream=c.captureStream(30),chunks=[];rec=new MediaRecorder(stream,{mimeType:'video/webm',videoBitsPerSecond:8000000});
 rec.ondataavailable=e=>chunks.push(e.data);rec.onstop=()=>{stream.getTracks().forEach(t=>t.stop());const a=document.createElement('a');a.href=URL.createObjectURL(new Blob(chunks,{type:'video/webm'}));a.download='VoyageView-2.webm';a.click();setTimeout(()=>URL.revokeObjectURL(a.href),60000);record.textContent='Record WebM'};
 rec.start();record.textContent='Stop & download'};
-function hide(){if(rec?.state==='recording')rec.stop();cancelAnimationFrame(raf);map?.stop();introUntil=0;panel.hidden=true;tab.classList.remove('active');tab.setAttribute('aria-pressed','false')}
+function hide(){if(rec?.state==='recording')rec.stop();cancelAnimationFrame(raf);map?.stop();manualFlight=null;panel.hidden=true;tab.classList.remove('active');tab.setAttribute('aria-pressed','false')}
 tab.onclick=()=>{if(!panel.hidden||state.isRecording||recording||busy)return;
-switchTab(false);applyForm();header.classList.add('vw-hidden');voyage.classList.add('vw-hidden');$('voyage').classList.remove('active');$('voyage').setAttribute('aria-pressed','false');panel.hidden=false;tab.classList.add('active');tab.setAttribute('aria-pressed','true');seconds=0;mode=4;paused=false;introUntil=0;introNeedsResume=false;zoomEffective=prefs.zoom;zoomTween=null;buttons();init();refresh();if(ready)transitionToGlobe();previous=performance.now();raf=requestAnimationFrame(tick)};
+switchTab(false);applyForm();header.classList.add('vw-hidden');voyage.classList.add('vw-hidden');$('voyage').classList.remove('active');$('voyage').setAttribute('aria-pressed','false');panel.hidden=false;tab.classList.add('active');tab.setAttribute('aria-pressed','true');seconds=0;mode=4;paused=false;manualFlight=null;zoomEffective=prefs.zoom;zoomTween=null;buttons();init();refresh();if(ready)transitionToGlobe();previous=performance.now();raf=requestAnimationFrame(tick)};
 for(const id of ['voyage','weather'])$(id).addEventListener('click',hide,true)
 }
 installV2();
