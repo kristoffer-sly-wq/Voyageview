@@ -609,6 +609,52 @@ function drawChristmasSparkles(p){
    c.restore();
  }
 }
+// Stylized flying reindeer: richer silhouettes with antlers, cream markings,
+// animated jointed legs, dark hooves, red harnesses and a red-nosed lead deer.
+function drawFlyingReindeer(j,flightTime,night){
+ const dark=night>.45;
+ const body=dark?"#a16b43":"#b77f4b",light=dark?"#c39566":"#d6a06a";
+ const belly="#e1c49b",edge=dark?"#61463b":"#724b32";
+ const hooves="#35313a",antler=dark?"#cfbda1":"#a18766";
+ const stride=flightTime*6.8+j*.8;
+ const back=Math.sin(stride),front=Math.sin(stride+.65);
+ // The near and far limbs have separate hip/knee/hoof joints; phased
+ // strokes give a smooth leaping gallop without breaking the silhouette.
+ function leg(x,y,kx,ky,hx,hy,color){
+  stroke("M"+x+" "+y+" Q"+(x+(kx-x)*.54)+" "+(y+(ky-y)*.34)+" "+kx+" "+ky,color,4.2);
+  stroke("M"+kx+" "+ky+" L"+hx+" "+hy,color,2.7);
+  const a=Math.atan2(hy-ky,hx-kx);
+  c.save();c.translate(hx,hy);c.rotate(a);rect(-1.5,-1.7,4.4,3.4,hooves,.7);c.restore();
+ }
+ leg(-9,2,-15-back*4,11+back*2,-25+back*4,12+back*4,edge);
+ leg(9,1,13-front*5,12-front*2,22-front*4,15-front*4,edge);
+ leg(-13,2,-8+back*5,10-back*3,-17+back*7,17-back*4,body);
+ leg(13,0,20+front*4,9+front*2,28+front*3,5-front*3,body);
+ // Short tufted tail and one clean elongated deer silhouette.
+ fill("M-15 -8 Q-22 -13 -23 -9 Q-22 -4 -17 -4Z",light);
+ const shape="M-19 -5 Q-17 -12 -8 -12 Q2 -13 11 -9 Q14 -10 17 -18 Q19 -24 25 -23 Q29 -23 30 -19 L34 -17 Q36 -14 33 -12 Q30 -10 24 -12 L19 -7 Q18 1 11 5 Q1 9 -9 7 Q-18 6 -19 -1Z";
+ fill(shape,body);stroke(shape,edge,.85);
+ fill("M-17 -6 Q-9 -13 3 -11 Q10 -10 13 -7 Q2 -9 -5 -5 Q-11 -3 -17 -4Z",light);
+ fill("M-13 3 Q-3 6 8 2 Q12 0 16 -6 L19 -13 L23 -12 Q21 -4 17 2 Q9 8 0 8 Q-10 8 -13 3Z",belly);
+ // Two branching antlers (the rear one is subtly darker) and pointed ears.
+ stroke("M20 -21 Q17 -26 16 -32 L12 -37 M16 -31 L10 -33 M14 -35 L15 -40",edge,1.7);
+ stroke("M24 -22 Q23 -28 26 -33 L29 -40 M26 -33 L21 -38 M27 -35 L34 -36 M24 -29 L18 -31",antler,2);
+ fill("M20 -21 Q14 -27 12 -23 Q15 -18 20 -19Z",body);
+ stroke("M16 -23 L19 -21",light,1.1);
+ fill("M27 -17 Q29 -19 31 -17 L34 -16 Q36 -14 32 -12 Q29 -12 27 -14Z",belly);
+ circle(26,-19,1.45,"#302a2b");circle(26.4,-19.5,.48,"#fff1dd");
+ if(j===3){
+  const glow=c.createRadialGradient(34,-15,0,34,-15,7);
+  glow.addColorStop(0,"#ff5757a8");glow.addColorStop(1,"#ff414100");
+  circle(34,-15,7,glow);circle(34,-15,2.8,"#e84b4e");circle(33.3,-16,1,"#ffb8a6");
+ }else circle(34,-15,1.9,hooves);
+ // Red collar with a tiny golden bell; saddle strap connects to reins.
+ stroke("M14 -10 Q16 -5 19 -3","#a83e43",3.3);
+ stroke("M14 -10 Q16 -5 19 -3","#e9b957",.85);
+ circle(18,-3,1.9,"#f1cb73");
+ stroke("M-4 -11 L-1 6","#8f343d",2.5);
+ stroke("M-4 -11 L-1 6","#d9a85b",.65);
+}
 function drawChristmasFlyby(clock,night,t,date){
  const p=christmasProgress(clock,date,$("christmas").checked);
  if(p===null)return;
@@ -619,25 +665,13 @@ function drawChristmasFlyby(clock,night,t,date){
  c.save();c.beginPath();c.rect(0,-44,900,258);c.clip();
  drawChristmasSparkles(p);
  c.translate(x,y);c.rotate(tilt);c.scale(.82,.82);
- const dark=night>.45,ink=dark?"#203143":"#594332";
- const edge=dark?"#b6c1cc":"#81664c";
- // Four flying reindeer, with independently animated legs.
+ const dark=night>.45;
+ // Reins drawn behind the team, so they do not obscure faces and harnesses.
+ stroke("M48 -4 Q75 8 105 -5 L253 -5",dark?"#c8a772":"#927245",1.25);
  for(let j=0;j<4;j++){
-   const dx=100+j*43,dy=-3-Math.sin(j*.7+flightTime*2.1)*3;
-   c.save();c.translate(dx,dy);
-   // Body, neck, head, ear, tail, antlers.
-   fill("M-15 -3 Q-19 -9 -12 -11 Q1 -15 12 -8 L17 -18 Q19 -23 25 -21 L30 -17 Q31 -13 26 -11 L20 -10 L15 1 Q8 8 -6 6 L-13 3 Z",ink);
-   fill("M-14 -7 L-22 -13 L-19 -4 Z",ink);
-   fill("M21 -20 L18 -27 L24 -23 Z",ink);
-   stroke("M23 -21 L22 -30 L18 -34 M22 -29 L27 -33 M27 -21 L29 -29 L34 -33 M29 -29 L26 -34",edge,1.5);
-   const kick=Math.sin(flightTime*6.8+j*.75)*4;
-   stroke("M-8 3 L-12 "+(12+kick)+" L-22 "+(15+kick)+" M-2 5 L2 "+(13-kick)+" L-5 "+(18-kick)+" M10 3 L17 "+(9+kick)+" L25 "+(8+kick)+" M14 1 L22 "+(5-kick)+" L29 "+(3-kick),ink,2.4);
-   stroke("M13 -7 L19 -3",dark?"#d1a96a":"#bf9552",1.3);
-   if(j===3)circle(29,-15,2.4,"#e84b4e");
-   c.restore();
+   const dx=105+j*49,dy=-3-Math.sin(j*.7+flightTime*2.1)*3;
+   c.save();c.translate(dx,dy);drawFlyingReindeer(j,flightTime,night);c.restore();
  }
- // Reins and tow line, behind the sleigh's curved red body.
- stroke("M48 -4 Q75 8 105 -5 L234 -5",dark?"#c8a772":"#927245",1.4);
  // Sleigh runners and curved body.
  stroke("M-9 12 Q-4 23 14 23 H62 Q79 23 81 13 M5 10 L10 23 M54 10 L59 23", "#d9ac58",2.5);
  fill("M-8 -4 Q-14 -13 -3 -12 L6 -2 H48 Q58 -2 65 -14 Q74 -19 78 -13 Q76 8 61 14 H10 Q-3 13 -8 -4 Z","#a83e43");
