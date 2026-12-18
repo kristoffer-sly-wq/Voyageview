@@ -51,6 +51,23 @@ page.innerHTML=`<div class="topbar vw-toolbar"><h1 id="vw-title">NORMAND MAXIMUS
 shell.append(page);
 const $=id=>document.getElementById("vw-"+id);
 const canvas=$("canvas"), c=canvas.getContext("2d");
+// Same-origin artwork is decoded before any export so the first video frame
+// is identical to the preview and the canvas remains origin-clean.
+const weatherAssetBase=new URL(".",document.currentScript.src);
+function weatherAsset(path){
+ const image=new Image();
+ const loaded=new Promise(resolve=>{
+  image.onload=()=>resolve(true);
+  image.onerror=()=>resolve(false);
+  image.src=new URL(path,weatherAssetBase).href;
+ });
+ return {image,loaded};
+}
+const shipArt=weatherAsset("assets/normand-maximus-weather.webp");
+const flagArt=weatherAsset("assets/solstad-flag.webp");
+const artworkReady=Promise.all([shipArt.loaded,flagArt.loaded]).then(results=>results.every(Boolean));
+function assetAvailable(asset){return asset.image.complete&&asset.image.naturalWidth>0;}
+async function requireArtwork(){if(!await artworkReady)throw Error("Weather artwork could not load. Refresh the page before exporting.");}
 const demoAnchors=[
 {temp:15,wind:12,gust:18,direction:315,wave:.9,period:6,code:2,cloud:50,day:1,swell:.6},
 {temp:16,wind:14,gust:20,direction:315,wave:1,period:6,code:1,cloud:20,day:1,swell:.7},
@@ -73,6 +90,14 @@ if(storedOffset!==null)$("offset").value=storedOffset;
 $("christmas").checked=localStorage.getItem("voyage-weather-christmas-v1")!=="off";
 $("christmas").onchange=()=>{localStorage.setItem("voyage-weather-christmas-v1",$("christmas").checked?"on":"off");if(active&&!recording)draw(elapsed);};
 function dateString(ms){return new Date(ms).toISOString().slice(0,10);}
+function displayDate(iso){
+ const m=/^(\d{4})-(\d{2})-(\d{2})$/.exec(iso||"");
+ if(!m)return "";
+ const day=Number(m[3]),month=Number(m[2]),last=day%10;
+ if(day<1||day>31||month<1||month>12)return "";
+ const suffix=day%100>=11&&day%100<=13?"th":({1:"st",2:"nd",3:"rd"}[last]||"th");
+ return day+suffix+" "+["Jan","Feb","Mar","Apr","May","Jun","Jul","Aug","Sep","Oct","Nov","Dec"][month-1]+" "+m[1];
+}
 function localMs(d,t){return Date.parse(d+"T"+t+":00Z");}
 function upcomingDate(d){const time=localMs(d.dateLT,d.timeLT);return dateString(time+(d.timeLT>"06:00"?86400000:0));}
 function snapshot(){
@@ -288,7 +313,7 @@ function particleSeed(j,salt){
  n=Math.imul(n^(n>>>16),0x7feb352d);n=Math.imul(n^(n>>>15),0x846ca68b);
  return ((n^(n>>>16))>>>0)/4294967296;
 }
-function ship(night){
+function fallbackShip(night){
 fill("M22 190L86 178L229 166L265 190H320L321 205H612V230Q611 242 590 244H65Q45 240 35 218Z","#ee4826");
 fill("M35 228H612L605 239Q600 244 581 244H65Q45 241 35 228Z","#a82f2b");
 fill("M22 190L67 185L112 167L139 150L150 113H244L256 143L266 190V205L22 201Z","#f3f5ef");
@@ -334,6 +359,55 @@ lantern(13,163,"#ffe9a8","#ffd36b",13);
 lantern(218,44,"#ffe9a8","#ffd36b",15);
 lantern(148,179,"#ff4247","#ff2838",14);
 lantern(609,214,"#ffe9a8","#ffd36b",13);
+}
+// Lantern anchor positions are measured in the approved 2172 × 724 artwork,
+// then mapped through exactly the same scale, heave and pitch as the hull.
+// They are illustrative lights, not a COLREG or navigation-light diagram.
+const SHIP_ART_CROP={x:58,y:8,w:2070,h:700};
+const SHIP_ART_WIDTH=620;
+const SHIP_ART_SCALE=SHIP_ART_WIDTH/SHIP_ART_CROP.w;
+const SHIP_ART_LEFT=5, SHIP_ART_BOTTOM=244;
+function ship(night){
+ if(!assetAvailable(shipArt)){fallbackShip(night);return;}
+ const {x:sx,y:sy,w:sw,h:sh}=SHIP_ART_CROP;
+ const scale=SHIP_ART_SCALE,dx=SHIP_ART_LEFT,dy=SHIP_ART_BOTTOM-sh*scale;
+ const toX=x=>dx+(x-sx)*scale,toY=y=>dy+(y-sy)*scale;
+ c.save();
+ c.imageSmoothingEnabled=true;c.imageSmoothingQuality="high";
+ c.filter="brightness("+(1-.32*clampV(night,0,1))+")";
+ c.drawImage(shipArt.image,sx,sy,sw,sh,dx,dy,sw*scale,sh*scale);
+ c.restore();
+ const alpha=clampV((night-.08)/.82,0,1);
+ if(alpha<=0)return;
+ // Preserve the original warm wheelhouse-window lighting without baking it
+ // into the daytime image. Each polygon follows one pane of the new bridge.
+ c.save();c.globalAlpha=alpha*.58;c.translate(dx,dy);c.scale(scale,scale);c.translate(-sx,-sy);
+ for(const pane of [
+  [[491,366],[527,366],[539,399],[504,399]],
+  [[538,366],[582,366],[591,399],[549,399]],
+  [[590,366],[634,366],[642,399],[599,399]],
+  [[644,366],[695,366],[687,399],[650,399]],
+  [[703,366],[747,366],[737,399],[696,399]],
+  [[755,366],[801,366],[788,399],[746,399]]
+ ]){
+  c.beginPath();c.moveTo(...pane[0]);for(const pt of pane.slice(1))c.lineTo(...pt);c.closePath();
+  c.fillStyle="#d8bd76";c.fill();
+ }
+ c.restore();
+ // White masthead / helideck, red port-side and white stern lanterns,
+ // plus subtle warm work lights in their corresponding original locations.
+ function lantern(px,py,core,halo,r){
+  const x=toX(px),y=toY(py);
+  c.save();c.globalAlpha=alpha;
+  const g=c.createRadialGradient(x,y,0,x,y,r);
+  g.addColorStop(0,halo+"b8");g.addColorStop(.35,halo+"60");g.addColorStop(1,halo+"00");
+  circle(x,y,r,g);circle(x,y,2.6,core);c.restore();
+ }
+ for(const [x,y] of [[438,419],[1168,17],[1294,17],[1896,135],[2078,600],[1455,600]])lantern(x,y,"#ffe899","#ffd36b",8);
+ lantern(83,422,"#ffe9a8","#ffd36b",13);
+ lantern(724,140,"#ffe9a8","#ffd36b",15);
+ lantern(478,496,"#ff4247","#ff2838",14);
+ lantern(2104,642,"#ffe9a8","#ffd36b",13);
 }
 function weatherKind(s){return {night:s.day===0?1:0,rain:(s.code>=51&&s.code<=67||s.code>=80&&s.code<=82||s.code>=95)?1:0,snow:(s.code>=71&&s.code<=77||s.code===85||s.code===86)?1:0,fog:s.code===45||s.code===48?1:0,thunder:s.code>=95?1:0,cloud:Number.isFinite(s.cloud)?s.cloud/100:s.code===0?.05:.7};}
 // Approximate solar elevation and solar time along the predicted route.
@@ -721,12 +795,17 @@ seaFade.addColorStop(0,"#0b34517d");seaFade.addColorStop(.65,"#0b345151");seaFad
 rect(0,214,430,101,seaFade);
 // Branding is drawn directly over the animated sky. A small text-only
 // shadow preserves contrast when a cloud passes behind it.
+if(assetAvailable(flagArt)){
+ // Source image has generous transparent padding; crop it without stretching.
+ c.drawImage(flagArt.image,100,112,400,376,25,-36,25,23.5);
+}
 c.save();c.shadowColor=lightText?"#071b2c99":"#f0f9fbb3";c.shadowBlur=3;c.shadowOffsetY=.5;
-text("◈ VOYAGE",26,-15,17,ink,800);
-text("WEATHER",115,-15,17,lightText?"#80dbe5":"#07546e",800);
-text((navSnapshot?.vessel||"NORMAND MAXIMUS")+"  /  DAILY FORECAST",874,-16,12,ink,650,"right",510);
+text("VOYAGE",55,-15,17,ink,800);
+const brandX=55+c.measureText("VOYAGE").width;
+text("WEATHER",brandX,-15,17,lightText?"#80dbe5":"#07546e",800);
 c.restore();
-text(s.label+" LT · "+periodName(s.hourOffset)+(s.date?" · "+s.date:""),30,25,12,muted,700);
+const sceneDate=displayDate(s.date);
+text(s.label+" LT · "+periodName(s.hourOffset)+(sceneDate?" · "+sceneDate:""),30,25,12,muted,700);
 const heading=condition(s);
 text(heading,30,66,34,ink,750,"left",360);
 text(windText(s)+" · "+(Number.isFinite(s.wave)?"Waves "+numText(s.wave,1)+" m":"Sea state unavailable"),30,92,15,muted,500,"left",356);
@@ -779,11 +858,11 @@ if(mode==="api"&&!$("license").checked)throw Error("Confirm eligible API use bef
 if(Date.now()-Date.parse(stamp)>6*3600000)throw Error("Forecast was retrieved more than six hours ago. Refresh before exporting.");
 }
 function save(blob,ext){const url=URL.createObjectURL(blob),a=document.createElement("a");a.href=url;a.download="VoyageWeather_"+safe(navSnapshot.vessel)+"_"+$("date").value+"."+ext;document.body.append(a);a.click();setTimeout(()=>{URL.revokeObjectURL(url);a.remove();},1500);}
-$("png").onclick=()=>{try{ready();draw(elapsed);canvas.toBlob(b=>{if(b)save(b,"png");else status("PNG export failed.");});}catch(e){status(e.message);}};
+$("png").onclick=async()=>{try{ready();await requireArtwork();ready();draw(elapsed);canvas.toBlob(b=>{if(b)save(b,"png");else status("PNG export failed.");});}catch(e){status(e.message);}};
 $("video").onclick=async()=>{
  let stream,rec;
  try{
- ready();if(!canvas.captureStream||!window.MediaRecorder)throw Error("Canvas video export is not supported in this browser.");
+ ready();await requireArtwork();ready();if(!canvas.captureStream||!window.MediaRecorder)throw Error("Canvas video export is not supported in this browser.");
  recording=true;setButtons();const duration=Number($("duration").value)*1000,mime=selectVideoMime(),chunks=[];
  draw(0);stream=canvas.captureStream(30);rec=new MediaRecorder(stream,mime?{mimeType:mime,videoBitsPerSecond:12000000}:{videoBitsPerSecond:12000000});
  const finished=new Promise((resolve,reject)=>{rec.ondataavailable=e=>{if(e.data.size)chunks.push(e.data);};rec.onstop=()=>resolve(new Blob(chunks,{type:rec.mimeType||mime||"video/webm"}));rec.onerror=e=>reject(e.error||Error("Recording failed."));});
