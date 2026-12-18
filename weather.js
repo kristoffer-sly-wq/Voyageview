@@ -1010,4 +1010,119 @@ $("video").onclick=async()=>{
  finally{if(rec&&rec.state==="recording")rec.stop();if(stream)stream.getTracks().forEach(t=>t.stop());recording=false;setButtons();elapsed=0;playing=true;last=performance.now();}
 };
 requestAnimationFrame(tick);
+
+// Separate Voyage Veiw 2.0 display. Reuses the existing route and metrics.
+function installV2(){
+const tab=document.createElement('button'), panel=document.createElement('section');
+tab.textContent='Voyage Veiw 2.0';tab.setAttribute('aria-pressed','false');
+tabs.style.flexWrap='wrap';tabs.append(tab);shell.append(panel);panel.hidden=true;
+panel.innerHTML=`<style>#vv2{background:#0b1c2d;padding:8px;border-radius:12px}#vv2 canvas{width:100%;display:block}#vv2:fullscreen{display:grid;place-content:center;background:#061523}#vv2:fullscreen canvas{width:min(100vw,177.77vh)}#vv2:fullscreen .vbar{display:none}.vbar{display:flex;flex-wrap:wrap;gap:6px;margin-top:8px}.vbar button{flex:auto}.vbar .sel{background:#14516a;border-color:#65dff6}</style>
+<div id="vv2"><canvas width="1920" height="1080"></canvas><div class="vbar"></div></div>
+<div class="vbar"><button>Update voyage</button><button>Import RTZ</button><button>Full screen</button><button>Record WebM</button></div>
+<p style="font-size:12px;color:#a6bbcc">Map data © <a href="https://www.openstreetmap.org/copyright" style="color:inherit">OpenStreetMap contributors</a> · <a style="color:inherit" href="https://openwaters.io/">Open Waters Seamap / Seascape</a> · Crew information only</p>
+<dialog style="color:white;background:#10273c;border:1px solid #54738e;border-radius:16px;max-width:520px"><form><h3>Update voyage</h3><div style="display:grid;grid-template-columns:1fr 1fr;gap:12px"></div><p></p><button>Save update</button> <button type="button">Cancel</button></form></dialog>`;
+const screen=panel.querySelector('#vv2'),c=screen.querySelector('canvas'),g=c.getContext('2d'),[edit,upload,full,record]=panel.querySelectorAll('.vbar')[1].children;
+const dialog=panel.querySelector('dialog'),form=dialog.querySelector('form');
+const fields=['from','to','dateLT','timeLT','lat','lon','cog','sog','avgSog','manualEta'];
+const names=['Departure','Destination','Date LT','Time LT','Latitude','Longitude','Course °','Speed (kn)','Avg since midnight (kn)','Manual ETA LT (optional)'];
+const inputs=fields.map((id,i)=>{const label=document.createElement('label'),input=el[id].cloneNode();input.removeAttribute('id');input.required=i!==9;label.append(names[i],input);form.querySelector('div').append(label);return input});
+edit.onclick=()=>{inputs.forEach((v,i)=>v.value=i===9&&!el.etaEnabled.checked?'':el[fields[i]].value);form.querySelector('p').textContent=el.metricsEnabled.checked?'Manual distance overrides are active in Voyage Update.':'';dialog.showModal()};
+form.querySelector('[type=button]').onclick=()=>dialog.close();
+form.onsubmit=e=>{e.preventDefault();if(![4,5].every(i=>Math.abs(parseCoord(inputs[i].value,fields[i]))<=(i===4?90:180))||inputs[6].valueAsNumber<0||inputs[6].valueAsNumber>360||inputs[7].valueAsNumber<0||inputs[8].valueAsNumber<0){form.querySelector('p').textContent='Check coordinates, course and speed.';return}
+fields.forEach((id,i)=>el[id].value=inputs[i].value);el.etaEnabled.checked=!!inputs[9].value;applyForm();dialog.close();refresh()};
+upload.onclick=()=>{el.rtzInput.value='';el.rtzInput.click()};
+full.onclick=()=>screen.requestFullscreen();
+let map,ready=false,loading=false,msg='',raf,previous,seconds=0,mode=4,paused=false,routeRef,views,rec;
+const controls=['Globe','Full route','Current position','Destination','Auto','Pause'].map((name,i)=>{const b=document.createElement('button');b.textContent=name;screen.lastElementChild.append(b);b.onclick=()=>{if(i===5){paused=!paused;if(paused)map?.stop();else if(ready&&mode>0&&mode<4)map.easeTo({...views[mode],duration:1200})}else{mode=i;paused=false;seconds=0;if(map)map.stop();if(ready&&i>0&&i<4)map.easeTo({...views[i],duration:2200})}buttons()};return b});
+function buttons(){controls.forEach((b,i)=>b.classList.toggle('sel',i===mode));controls[5].textContent=paused?'Resume':'Pause'}
+function refresh(){
+routeRef=state.data.route;if(!ready)return;
+const pts=routePts(),d=state.data,pos=[d.position.lon,d.position.lat],bounds=new maplibregl.LngLatBounds();
+let lastLon=pts[0]?.[1]??pos[0];
+for(const [lat,lon] of pts){lastLon+=shortLon(lastLon,lon);bounds.extend([lastLon,lat])}
+bounds.extend([lastLon+shortLon(lastLon,pos[0]),pos[1]]);
+const fit=map.cameraForBounds(bounds,{padding:149,maxZoom:7})||{center:pos,zoom:3};
+views=[{center:[maplibregl.LngLat.convert(fit.center).lng,12],zoom:2},fit,{center:pos,zoom:Math.max(7,fit.zoom+2)},{center:pts.length?[...pts.at(-1)].reverse():pos,zoom:8}];
+const parts=pts.length>1?splitRoute():{sailed:[],remaining:[]};
+for(const id of ['sailed','remaining'])map.getSource(id).setData({type:'FeatureCollection',features:parts[id].length<2?[]:[{type:'Feature',properties:{},geometry:{type:'LineString',coordinates:parts[id].map(([a,b])=>[b,a])}}]});
+if(mode>0&&mode<4)map.jumpTo(views[mode]);
+}
+function init(){
+if(map||loading)return;loading=true;msg='Loading chart…';
+if(!window.maplibregl){const js=document.createElement('script');js.src='https://unpkg.com/maplibre-gl@5.6.1/dist/maplibre-gl.js';js.onload=build;js.onerror=()=>{loading=false;msg='Map unavailable · reconnect and reopen tab'};document.head.append(js)}else build()
+}
+function build(){
+try{
+const container=document.createElement('div');container.style.cssText='position:fixed;left:-5000px;top:0;width:1330px;height:810px;pointer-events:none';document.body.append(container);
+const src=(name,minzoom)=>({type:'vector',tiles:['https://tiles.openwaters.io/'+name+'/{z}/{x}/{y}.pbf'],minzoom,maxzoom:14});
+const empty={type:'geojson',data:{type:'FeatureCollection',features:[]}};
+map=new maplibregl.Map({container,interactive:false,attributionControl:false,pixelRatio:1,canvasContextAttributes:{preserveDrawingBuffer:true},style:{version:8,sources:{land:src('seamap',0),depth:src('seascape',4),sailed:empty,remaining:{...empty}},layers:[
+{id:'ocean',type:'background',paint:{'background-color':'#a7def6'}},
+{id:'depth',type:'fill',source:'depth','source-layer':'depare',minzoom:4,paint:{'fill-color':['interpolate',['linear'],['coalesce',['get','drval1'],0],0,'#def7fc',200,'#ace4f9',4000,'#80c5ed'],'fill-opacity':0.65}},
+{id:'contours',type:'line',source:'depth','source-layer':'contours',minzoom:4,paint:{'line-color':'#3585b0','line-opacity':0.28,'line-width':0.8}},
+{id:'land',type:'fill',source:'land','source-layer':'land',paint:{'fill-color':'#fff6df','fill-outline-color':'#76b2c7'}},
+...['remaining','sailed'].map((id,i)=>({id,type:'line',source:id,layout:{'line-cap':'round','line-join':'round'},paint:{'line-width':6,'line-color':i?'#fb851b':'#007bac',...(i?{}:{'line-dasharray':[2,2]})}}))
+]}});
+map.on('error',()=>msg='Chart data incomplete · check connection');
+map.once('style.load',()=>{map.setProjection({type:'globe'});ready=true;msg='';refresh()});
+}catch(e){msg='Chart unavailable · check WebGL';loading=false}
+}
+function camera(){
+const t=seconds%70,overview=views[1],center=maplibregl.LngLat.convert(overview.center);
+if(mode===0||t<15){map.jumpTo({center:[center.lng+(mode===0?seconds*24:360*(1-Math.pow(1-t/15,1.45))),12],zoom:2});return}
+const key=[[15,0],[23,1],[35,1],[43,2],[51,2],[56,1],[61,3],[64,3],[70,0]];
+for(let i=1;i<key.length;i++){let [end,j]=key[i],[start,k]=key[i-1];if(t>end)continue;
+let a=views[k],b=views[j],p=maplibregl.LngLat.convert(a.center),q=maplibregl.LngLat.convert(b.center),f=(1-Math.cos(Math.PI*(t-start)/(end-start)))/2;
+map.jumpTo({center:[p.lng+shortLon(p.lng,q.lng)*f,p.lat+(q.lat-p.lat)*f],zoom:a.zoom+(b.zoom-a.zoom)*f});break}
+}
+
+function paint(){
+const d=state.data,m=state.metrics,n=d.navigation,navy='#081f37',muted='#425f75';
+function txt(s,x,y,size,color=navy,w=590){g.fillStyle=color;g.font='bold '+size+'px Arial';g.fillText(s,x,y,w)}
+function box(x,y,w,h,color){g.fillStyle=color;g.beginPath();g.roundRect(x,y,w,h,18);g.fill()}
+g.fillStyle='#eff9ff';g.fillRect(0,0,1920,1080);
+if(ready){
+g.drawImage(map.getCanvas(),590,0);
+const pts=routePts();
+function mark(p,label){
+if(!p)return;const ll=[p[1],p[0]],v=map.project(ll),x=590+v.x,y=v.y;
+if(x<705||x>1914||y<5||y>800||Math.abs(shortLon(map.unproject(v).lng,ll[0]))>1)return;
+g.save();g.translate(x,y);
+if(label){g.font='bold 23px Arial';const w=Math.min(300,g.measureText(label).width+32),left=Math.max(753-x,Math.min(-w/2,1910-x-w));g.save();if(label===d.from&&y>125)g.translate(0,-52);box(left,-61,w,43,navy);txt(label,left+16,-31,23,'white',w-32);g.restore();box(-10,-10,20,20,'#0884a4')}
+else{g.rotate(n.cog*Math.PI/180);g.beginPath();g.moveTo(0,-24);g.lineTo(13,17);g.lineTo(0,11);g.lineTo(-13,17);g.closePath();g.strokeStyle='white';g.lineWidth=7;g.stroke();g.fillStyle='#c52834';g.fill()}
+g.restore()}
+if(map.getZoom()>2.02||mode===1){mark(pts[0],d.from);mark(pts.at(-1),d.to);mark([d.position.lat,d.position.lon])}
+}
+let grad=g.createLinearGradient(590,0,780,0);grad.addColorStop(0,'#eff9ff');grad.addColorStop(1,'#eff9ff00');g.fillStyle=grad;g.fillRect(590,0,190,810);
+if(logoImage.naturalWidth)g.drawImage(logoImage,45,19,78,78);
+txt('VOYAGE',130,75,47);txt('VIEW',336,75,47,'#008ba5');
+txt(d.timeLT+' LT  ·  '+d.dateLT,55,163,32);txt(d.to.split(',')[0],50,268,Math.min(86,960/d.to.split(',')[0].length),navy,557);
+txt('Estimated arrival',55,332,38,muted);
+const [date,time]=m.eta.split(' ');
+txt(date==='—'?date:new Date(date+'T12:00').toLocaleDateString('en-GB',{day:'numeric',month:'short'}),46,491,136);
+txt(time?time+' LT':'',52,586,90);
+[n.sog.toFixed(1)+' kn',Math.round(n.cog)+'°',Math.round(m.progress)+'%'].forEach((v,i)=>{txt(v,54+i*203,706,49,navy,188);txt(['SPEED','COURSE','COMPLETED'][i],55+i*203,748,23,muted)});
+if(msg)txt(msg,810,760,26);
+g.fillStyle='#e6f2fa';g.fillRect(0,810,1920,270);
+const vals=[d.from.split(",")[0],fmt(m.sailed)+' NM',fmt(m.toGo)+' NM',fmt(m.total)+' NM',n.avgSog.toFixed(1)+' kn',fmtLat(d.position.lat)];
+['DEPARTURE','DISTANCE SAILED','DISTANCE TO GO','TOTAL DISTANCE','AVG SINCE MIDNIGHT','CURRENT POSITION'].forEach((s,i)=>{let x=15+316*i;box(x,830,304,184,'white');txt(s,x+20,877,23,muted,265);txt(vals[i],x+20,i===5?934:965,i===5?34:46,navy,266);if(i===5)txt(fmtLon(d.position.lon),x+20,978,34)});
+txt(d.vessel+'   ·   CREW INFORMATION ONLY',30,1056,21,muted,830);txt('© OpenStreetMap contributors   ·   Open Waters Seamap / Seascape',1180,1056,20,muted,710);
+g.fillStyle='#009cbb';g.fillRect(0,810,1920*(seconds%70)/70,6)
+}
+function tick(now){if(panel.hidden)return;
+if(now-previous>=32){if(!paused&&ready){seconds+=Math.min(100,now-previous)/1000;if(mode===0||mode===4)camera()}
+if(routeRef!==state.data.route)refresh();paint();previous=now}raf=requestAnimationFrame(tick)}
+record.onclick=()=>{
+if(rec?.state==='recording'){rec.stop();return}
+if(!ready||!window.MediaRecorder||!MediaRecorder.isTypeSupported('video/webm'))return alert('Wait for the map or use a WebM-compatible browser.');
+const stream=c.captureStream(30),chunks=[];rec=new MediaRecorder(stream,{mimeType:'video/webm',videoBitsPerSecond:8000000});
+rec.ondataavailable=e=>chunks.push(e.data);rec.onstop=()=>{stream.getTracks().forEach(t=>t.stop());const a=document.createElement('a');a.href=URL.createObjectURL(new Blob(chunks,{type:'video/webm'}));a.download='VoyageView-2.webm';a.click();setTimeout(()=>URL.revokeObjectURL(a.href),60000);record.textContent='Record WebM'};
+rec.start();record.textContent='Stop & download'};
+function hide(){if(rec?.state==='recording')rec.stop();cancelAnimationFrame(raf);panel.hidden=true;tab.classList.remove('active');tab.setAttribute('aria-pressed','false')}
+tab.onclick=()=>{if(!panel.hidden||state.isRecording||recording||busy)return;
+switchTab(false);applyForm();header.classList.add('vw-hidden');voyage.classList.add('vw-hidden');$('voyage').classList.remove('active');$('voyage').setAttribute('aria-pressed','false');panel.hidden=false;tab.classList.add('active');tab.setAttribute('aria-pressed','true');seconds=0;mode=4;paused=false;buttons();init();refresh();previous=performance.now();raf=requestAnimationFrame(tick)};
+for(const id of ['voyage','weather'])$(id).addEventListener('click',hide,true)
+}
+installV2();
+
 })();
