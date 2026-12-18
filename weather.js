@@ -28,12 +28,13 @@ document.head.append(css);
 const tabs=document.createElement("nav");tabs.className="vw-tabs";tabs.setAttribute("aria-label","Application views");
 tabs.innerHTML='<button id="vw-voyage" class="active" aria-pressed="true">Voyage Update</button><button id="vw-weather" aria-pressed="false">Weather Forecast</button>';
 shell.insertBefore(tabs,header);
-const CARD_HOURS=[0,3,6,9,12,18];
-const CARD_NAMES=["MORNING","MORNING","MIDDAY","AFTERNOON","EVENING","NIGHT"];
-const HOURLY_HOURS=Array.from({length:19},(_,h)=>h);
-// 18 hours of forecast time plus a three-hour-equivalent final hold.
-const TIMELINE_HOURS=21;
-const hourLabel=h=>String((6+h)%24).padStart(2,"0")+":00";
+const FORECAST_START_HOUR=4, FORECAST_END_OFFSET=24-FORECAST_START_HOUR;
+const CARD_HOURS=[0,4,8,12,16,20];
+const CARD_NAMES=["EARLY MORNING","MORNING","MIDDAY","AFTERNOON","EVENING","NIGHT"];
+const HOURLY_HOURS=Array.from({length:FORECAST_END_OFFSET+1},(_,h)=>h);
+// Twenty hours of forecast time plus a three-hour-equivalent final hold.
+const TIMELINE_HOURS=FORECAST_END_OFFSET+3;
+const hourLabel=h=>String((FORECAST_START_HOUR+h)%24).padStart(2,"0")+":00";
 const page=document.createElement("section");page.id="vw-page";page.hidden=true;
 page.innerHTML=`<div class="topbar vw-toolbar"><h1 id="vw-title">NORMAND MAXIMUS — WEATHER FORECAST</h1><div class="vw-controls"><button id="vw-generate" class="primary">Generate Forecast</button><button id="vw-play">Preview Full Day</button><button id="vw-png">Export PNG</button><button id="vw-video" class="primary">Export Video</button></div></div>
 <div class="vw-grid"><section class="canvas-card"><canvas id="vw-canvas" width="1920" height="1080" aria-label="Animated marine weather forecast"></canvas><div class="vw-progress"><div id="vw-bar"></div></div><div class="vw-scenes">${CARD_HOURS.map(h=>`<button data-scene="${h}">${hourLabel(h)}</button>`).join("")}<button id="vw-pause">Pause</button></div></section>
@@ -46,7 +47,7 @@ page.innerHTML=`<div class="topbar vw-toolbar"><h1 id="vw-title">NORMAND MAXIMUS
 <label class="vw-check"><input id="vw-license" type="checkbox"><span>Use Open-Meteo's free endpoint only for eligible non-commercial testing. <a href="https://open-meteo.com/en/pricing" target="_blank" rel="noopener">Licence terms</a>. Production/company use requires an appropriate licence and secure API setup.</span></label>
 <div id="vw-status" role="status" class="vw-status">Demo forecast • illustrative values only.</div>
 <table class="vw-table"><thead><tr><th>Time LT</th><th>Predicted position</th><th>NM ahead</th></tr></thead><tbody id="vw-positions"></tbody></table>
-<details><summary>Manual forecast (licensed bridge source)</summary><p class="small">Enter six JSON objects in order 06/09/12/15/18/00, or 19 hourly objects from 06:00 through 00:00. Six-point manual forecasts use interpolated animation between supplied values. Required keys: temp (°C), wind (kn), gust (kn), direction (degrees true, from), wave (m), period (s), code (WMO weather code), cloud (%), day (1 or 0). Optional swell (m) and pressure (mean sea-level air pressure, hPa). Values may be null if unavailable. Source and validity must be checked before export.</p><label>Source<input id="vw-source" placeholder="Forecast provider / issue time"></label><label>Forecast data<textarea id="vw-manual" rows="6" placeholder='[{"temp":15,"wind":12,"gust":18,"direction":315,"wave":0.9,"period":6,"code":2,"cloud":50,"day":1,"pressure":1017}, ...]'></textarea></label><button id="vw-manual-apply">Apply manual forecast</button></details>
+<details><summary>Manual forecast (licensed bridge source)</summary><p class="small">Enter six JSON objects in order ${CARD_HOURS.map(h=>hourLabel(h).slice(0,2)).join("/")}, or ${HOURLY_HOURS.length} hourly objects from ${hourLabel(0)} through ${hourLabel(FORECAST_END_OFFSET)} (the following midnight). Six-point manual forecasts use interpolated animation between supplied values. Required keys: temp (°C), wind (kn), gust (kn), direction (degrees true, from), wave (m), period (s), code (WMO weather code), cloud (%), day (1 or 0). Optional swell (m) and pressure (mean sea-level air pressure, hPa). Values may be null if unavailable. Source and validity must be checked before export.</p><label>Source<input id="vw-source" placeholder="Forecast provider / issue time"></label><label>Forecast data<textarea id="vw-manual" rows="6" placeholder='[{"temp":15,"wind":12,"gust":18,"direction":315,"wave":0.9,"period":6,"code":2,"cloud":50,"day":1,"pressure":1017}, ...]'></textarea></label><button id="vw-manual-apply">Apply manual forecast</button></details>
 <p class="small">Hourly forecasts follow the imported RTZ at constant SOG. Six selected times are shown in the bottom cards. Ship time offset is held constant during this forecast. Crew information only — not for navigation or operational decisions. Data: <a href="https://open-meteo.com/" target="_blank" rel="noopener">Open-Meteo</a> (when using API). Animation is illustrative, not a prediction of ship motion.</p></aside></div>`;
 shell.append(page);
 const $=id=>document.getElementById("vw-"+id);
@@ -69,7 +70,7 @@ const artworkReady=Promise.all([shipArt.loaded,flagArt.loaded]).then(results=>re
 function assetAvailable(asset){return asset.image.complete&&asset.image.naturalWidth>0;}
 async function requireArtwork(){if(!await artworkReady)throw Error("Weather artwork could not load. Refresh the page before exporting.");}
 const demoAnchors=[
-{temp:15,wind:12,gust:18,direction:315,wave:.9,period:6,code:2,cloud:50,day:1,swell:.6,pressure:1018},
+{temp:15,wind:12,gust:18,direction:315,wave:.9,period:6,code:2,cloud:50,day:0,swell:.6,pressure:1018},
 {temp:16,wind:14,gust:20,direction:315,wave:1,period:6,code:1,cloud:20,day:1,swell:.7,pressure:1017},
 {temp:18,wind:16,gust:22,direction:315,wave:1.2,period:7,code:0,cloud:5,day:1,swell:.8,pressure:1016},
 {temp:17,wind:19,gust:25,direction:290,wave:1.4,period:7,code:2,cloud:45,day:1,swell:1,pressure:1014},
@@ -80,7 +81,7 @@ const demo=HOURLY_HOURS.map(h=>{
  const j=Math.max(0, CARD_HOURS.findLastIndex(v=>v<=h));
  const a=demoAnchors[j],b=demoAnchors[Math.min(j+1,demoAnchors.length-1)];
  const f=b.hourOffset>a.hourOffset?(h-a.hourOffset)/(b.hourOffset-a.hourOffset):0;
- const row={...a,hourOffset:h,label:hourLabel(h),code:f<.5?a.code:b.code,day:h<12?1:0};
+ const row={...a,hourOffset:h,label:hourLabel(h),code:f<.5?a.code:b.code,day:h+FORECAST_START_HOUR>=6&&h+FORECAST_START_HOUR<18?1:0};
  for(const k of ["temp","wind","gust","direction","wave","period","cloud","swell","pressure"])row[k]=a[k]+(b[k]-a[k])*f;
  return row;
 });
@@ -99,7 +100,7 @@ function displayDate(iso){
  return day+suffix+" "+["Jan","Feb","Mar","Apr","May","Jun","Jul","Aug","Sep","Oct","Nov","Dec"][month-1]+" "+m[1];
 }
 function localMs(d,t){return Date.parse(d+"T"+t+":00Z");}
-function upcomingDate(d){const time=localMs(d.dateLT,d.timeLT);return dateString(time+(d.timeLT>"06:00"?86400000:0));}
+function upcomingDate(d){const time=localMs(d.dateLT,d.timeLT);return dateString(time+(d.timeLT>hourLabel(0)?86400000:0));}
 function snapshot(){
 const d=state.data;
 return {vessel:d.vessel,dateLT:d.dateLT,timeLT:d.timeLT,position:{...d.position},sog:Number(d.navigation.sog),pts:routePts().filter(p=>p.every(Number.isFinite))};
@@ -129,8 +130,8 @@ if(!Number.isFinite(off)||off<-12||off>14)throw Error("Enter and confirm the ves
 if(!date)throw Error("Select the forecast day.");
 if(!Number.isFinite(n.sog)||n.sog<0||!Number.isFinite(n.position.lat)||!Number.isFinite(n.position.lon))throw Error("Check voyage position and SOG.");
 if(n.pts.length<2&&n.sog>0)throw Error("Import the RTZ route in Voyage Update.");
-const base=localMs(n.dateLT,n.timeLT), first=localMs(date,"06:00");
-if(!Number.isFinite(base)||!Number.isFinite(first)||first<base)throw Error("06:00 must be at or after the position update time.");
+const base=localMs(n.dateLT,n.timeLT), first=localMs(date,hourLabel(0));
+if(!Number.isFinite(base)||!Number.isFinite(first)||first<base)throw Error(hourLabel(0)+" must be at or after the position update time.");
 if(first-base>48*3600000)throw Error("Update the vessel position before forecasting this date.");
 const pos=[n.position.lat,n.position.lon];
 // Unwrap longitudes for the existing route projection to work across the date line.
@@ -186,7 +187,7 @@ $("generate").onclick=async()=>{
  busy=true;setButtons();
  try{
  const n=snapshot(),key=signature(n),{plan,warning}=getPlan(n);showPlan(plan);
- status("Retrieving hourly atmospheric and marine forecasts at 19 route positions…");
+ status("Retrieving hourly atmospheric and marine forecasts at "+plan.length+" route positions…");
  const loadHour=async p=>{
  const [a,m]=await Promise.all([request("api.open-meteo.com","/v1/forecast",p,atmospheric,true),request("marine-api.open-meteo.com","/v1/marine",p,marine,false).catch(()=>null)]);
  if(a.temperature_2m===null||a.weather_code===null||a.is_day===null||a.wind_speed_10m===null)throw Error("Atmospheric forecast incomplete for "+p.label+".");
@@ -199,18 +200,18 @@ $("generate").onclick=async()=>{
    status("Retrieving hourly forecasts… "+result.length+"/"+plan.length);
  }
  accept(result,"Open-Meteo • hourly route forecast",key,"api");
- status("19 hourly forecasts retrieved. Six selected times displayed. "+(result.some(s=>s.wave===null||s.period===null)?"Some marine data unavailable; shown as N/A. ":"")+warning);
+ status(result.length+" hourly forecasts retrieved. Six selected times displayed. "+(result.some(s=>s.wave===null||s.period===null)?"Some marine data unavailable; shown as N/A. ":"")+warning);
  }catch(e){forecastKey="";status("Forecast not updated: "+(e.message||e)+". Existing preview retained; regenerate before export.");}
  finally{busy=false;setButtons();}
 };
 $("manual-apply").onclick=()=>{
  try{
  const n=snapshot(),parsed=JSON.parse($("manual").value),src=$("source").value.trim();
- if(!src||!Array.isArray(parsed)||![6,19].includes(parsed.length))throw Error("Provide a source and either six selected or 19 hourly forecast objects.");
- const {plan,warning}=getPlan(n,parsed.length===19?HOURLY_HOURS:CARD_HOURS);
+ if(!src||!Array.isArray(parsed)||![CARD_HOURS.length,HOURLY_HOURS.length].includes(parsed.length))throw Error("Provide a source and either six selected or "+HOURLY_HOURS.length+" hourly forecast objects.");
+ const {plan,warning}=getPlan(n,parsed.length===HOURLY_HOURS.length?HOURLY_HOURS:CARD_HOURS);
  const bounds={temp:[-90,65],wind:[0,200],gust:[0,250],direction:[0,360],wave:[0,40],period:[0,40],code:[0,99],cloud:[0,100],day:[0,1],swell:[0,40],pressure:[800,1100]};
  const result=parsed.map((s,i)=>{const v={};for(const [k,[lo,hi]] of Object.entries(bounds)){const x=s?.[k];if(x==null){if(k==="day"||k==="code"||k==="temp")throw Error("Missing "+k+" in period "+(i+1));v[k]=null;continue;}if(typeof x!=="number"||!Number.isFinite(x)||x<lo||x>hi||(k==="day"&&![0,1].includes(x))||(k==="code"&&!Number.isInteger(x)))throw Error("Invalid "+k+" in period "+(i+1));v[k]=x;}return {...plan[i],...v};});
- showPlan(plan);accept(result,(result.length===19?"Manual hourly • ":"Manual six-point • ")+src,signature(n),"manual");status("Manual forecast loaded. Verify validity. "+warning);
+ showPlan(plan);accept(result,(result.length===HOURLY_HOURS.length?"Manual hourly • ":"Manual six-point • ")+src,signature(n),"manual");status("Manual forecast loaded. Verify validity. "+warning);
  }catch(e){status("Manual forecast not loaded: "+e.message);}
 };
 function condition(s){
@@ -434,7 +435,7 @@ function solarScene(s,b,f,hold=0){
     const ha=(hour-12)*Math.PI/12;
     elevation=Math.asin(clampV(Math.sin(lat)*Math.sin(decl)+Math.cos(lat)*Math.cos(decl)*Math.cos(ha),-1,1))*180/Math.PI;
   }else{
-    hour=(6+s.hourOffset+(b.hourOffset-s.hourOffset)*f)%24;
+    hour=(FORECAST_START_HOUR+s.hourOffset+(b.hourOffset-s.hourOffset)*f)%24;
     elevation=48*Math.sin((hour-6)*Math.PI/12);
   }
   const smooth=x=>{x=clampV(x,0,1);return x*x*(3-2*x);};
@@ -582,9 +583,10 @@ function christmasSeason(date){
  return typeof date==="string"&&/^\d{4}-12-(0[1-9]|1\d|2[0-6])$/.test(date);
 }
 function christmasProgress(clock,date,enabled){
- // Three hours of forecast time = about 8.6 seconds in a 60-second video.
- if(!enabled||!christmasSeason(date)||clock<15||clock>=18)return null;
- return (clock-15)/3;
+ // Retain the original flight duration (about 8.6 seconds per 60-second video).
+ const span=TIMELINE_HOURS/7,start=FORECAST_END_OFFSET-span;
+ if(!enabled||!christmasSeason(date)||clock<start||clock>=FORECAST_END_OFFSET)return null;
+ return (clock-start)/span;
 }
 // A deterministic trail works identically in preview, seeking and video export.
 function christmasPath(p){
@@ -698,16 +700,16 @@ function drawChristmasFlyby(clock,night,t,date){
 function timelineSample(rows,progress){
  const rawClock=clampV(progress,0,1)*TIMELINE_HOURS;
  const clock=Math.abs(rawClock-Math.round(rawClock))<1e-9?Math.round(rawClock):rawClock;
- const h=Math.min(18,clock);
+ const h=Math.min(FORECAST_END_OFFSET,clock);
  let index=rows.length-1;
  for(let j=0;j<rows.length-1;j++){if(h<rows[j+1].hourOffset){index=j;break;}}
  const s=rows[index],b=rows[Math.min(index+1,rows.length-1)];
  const f=b.hourOffset>s.hourOffset?clampV((h-s.hourOffset)/(b.hourOffset-s.hourOffset),0,1):0;
  let cardIndex=0;
  for(let j=0;j<CARD_HOURS.length;j++)if(h>=CARD_HOURS[j])cardIndex=j;
- return {s,b,f,cardIndex,clock,hold:clampV((clock-18)/(TIMELINE_HOURS-18),0,1)};
+ return {s,b,f,cardIndex,clock,hold:clampV((clock-FORECAST_END_OFFSET)/(TIMELINE_HOURS-FORECAST_END_OFFSET),0,1)};
 }
-// The six equal-width cards represent unequal forecast intervals.
+// Equal four-hour card intervals, followed by a midnight hold.
 const CARD_SPAN=876,CARD_GAP=4;
 const CARD_WIDTH=(CARD_SPAN-CARD_GAP*(CARD_HOURS.length-1))/CARD_HOURS.length;
 function cardProgress(clock,cardIndex){
@@ -718,7 +720,8 @@ function cardProgress(clock,cardIndex){
  return clampV((left+width*clampV((clock-start)/(end-start),0,1))/CARD_SPAN,0,1);
 }
 function periodName(h){
- return h<6?"MORNING":h<9?"MIDDAY":h<12?"AFTERNOON":h<18?"EVENING":"NIGHT";
+ const hour=FORECAST_START_HOUR+h;
+ return hour<6?"EARLY MORNING":hour<12?"MORNING":hour<16?"MIDDAY":hour<20?"AFTERNOON":hour<24?"EVENING":"NIGHT";
 }
 function draw(ms){
 const duration=Number($("duration").value)*1000,t=ms/1000;
