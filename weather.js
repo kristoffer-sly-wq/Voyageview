@@ -46,7 +46,7 @@ page.innerHTML=`<div class="topbar vw-toolbar"><h1 id="vw-title">NORMAND MAXIMUS
 <label class="vw-check"><input id="vw-license" type="checkbox"><span>Use Open-Meteo's free endpoint only for eligible non-commercial testing. <a href="https://open-meteo.com/en/pricing" target="_blank" rel="noopener">Licence terms</a>. Production/company use requires an appropriate licence and secure API setup.</span></label>
 <div id="vw-status" role="status" class="vw-status">Demo forecast • illustrative values only.</div>
 <table class="vw-table"><thead><tr><th>Time LT</th><th>Predicted position</th><th>NM ahead</th></tr></thead><tbody id="vw-positions"></tbody></table>
-<details><summary>Manual forecast (licensed bridge source)</summary><p class="small">Enter six JSON objects in order 06/09/12/15/18/00, or 19 hourly objects from 06:00 through 00:00. Six-point manual forecasts use interpolated animation between supplied values. Required keys: temp (°C), wind (kn), gust (kn), direction (degrees true, from), wave (m), period (s), code (WMO weather code), cloud (%), day (1 or 0). Optional swell (m). Values may be null if unavailable. Source and validity must be checked before export.</p><label>Source<input id="vw-source" placeholder="Forecast provider / issue time"></label><label>Forecast data<textarea id="vw-manual" rows="6" placeholder='[{"temp":15,"wind":12,"gust":18,"direction":315,"wave":0.9,"period":6,"code":2,"cloud":50,"day":1}, ...]'></textarea></label><button id="vw-manual-apply">Apply manual forecast</button></details>
+<details><summary>Manual forecast (licensed bridge source)</summary><p class="small">Enter six JSON objects in order 06/09/12/15/18/00, or 19 hourly objects from 06:00 through 00:00. Six-point manual forecasts use interpolated animation between supplied values. Required keys: temp (°C), wind (kn), gust (kn), direction (degrees true, from), wave (m), period (s), code (WMO weather code), cloud (%), day (1 or 0). Optional swell (m) and pressure (mean sea-level air pressure, hPa). Values may be null if unavailable. Source and validity must be checked before export.</p><label>Source<input id="vw-source" placeholder="Forecast provider / issue time"></label><label>Forecast data<textarea id="vw-manual" rows="6" placeholder='[{"temp":15,"wind":12,"gust":18,"direction":315,"wave":0.9,"period":6,"code":2,"cloud":50,"day":1,"pressure":1017}, ...]'></textarea></label><button id="vw-manual-apply">Apply manual forecast</button></details>
 <p class="small">Hourly forecasts follow the imported RTZ at constant SOG. Six selected times are shown in the bottom cards. Ship time offset is held constant during this forecast. Crew information only — not for navigation or operational decisions. Data: <a href="https://open-meteo.com/" target="_blank" rel="noopener">Open-Meteo</a> (when using API). Animation is illustrative, not a prediction of ship motion.</p></aside></div>`;
 shell.append(page);
 const $=id=>document.getElementById("vw-"+id);
@@ -69,19 +69,19 @@ const artworkReady=Promise.all([shipArt.loaded,flagArt.loaded]).then(results=>re
 function assetAvailable(asset){return asset.image.complete&&asset.image.naturalWidth>0;}
 async function requireArtwork(){if(!await artworkReady)throw Error("Weather artwork could not load. Refresh the page before exporting.");}
 const demoAnchors=[
-{temp:15,wind:12,gust:18,direction:315,wave:.9,period:6,code:2,cloud:50,day:1,swell:.6},
-{temp:16,wind:14,gust:20,direction:315,wave:1,period:6,code:1,cloud:20,day:1,swell:.7},
-{temp:18,wind:16,gust:22,direction:315,wave:1.2,period:7,code:0,cloud:5,day:1,swell:.8},
-{temp:17,wind:19,gust:25,direction:290,wave:1.4,period:7,code:2,cloud:45,day:1,swell:1},
-{temp:16,wind:21,gust:29,direction:270,wave:1.6,period:8,code:80,cloud:90,day:0,swell:1.1},
-{temp:14,wind:17,gust:24,direction:270,wave:1.4,period:7,code:1,cloud:15,day:0,swell:.9}
+{temp:15,wind:12,gust:18,direction:315,wave:.9,period:6,code:2,cloud:50,day:1,swell:.6,pressure:1018},
+{temp:16,wind:14,gust:20,direction:315,wave:1,period:6,code:1,cloud:20,day:1,swell:.7,pressure:1017},
+{temp:18,wind:16,gust:22,direction:315,wave:1.2,period:7,code:0,cloud:5,day:1,swell:.8,pressure:1016},
+{temp:17,wind:19,gust:25,direction:290,wave:1.4,period:7,code:2,cloud:45,day:1,swell:1,pressure:1014},
+{temp:16,wind:21,gust:29,direction:270,wave:1.6,period:8,code:80,cloud:90,day:0,swell:1.1,pressure:1013},
+{temp:14,wind:17,gust:24,direction:270,wave:1.4,period:7,code:1,cloud:15,day:0,swell:.9,pressure:1014}
 ].map((x,i)=>({...x,hourOffset:CARD_HOURS[i],label:hourLabel(CARD_HOURS[i])}));
 const demo=HOURLY_HOURS.map(h=>{
  const j=Math.max(0, CARD_HOURS.findLastIndex(v=>v<=h));
  const a=demoAnchors[j],b=demoAnchors[Math.min(j+1,demoAnchors.length-1)];
  const f=b.hourOffset>a.hourOffset?(h-a.hourOffset)/(b.hourOffset-a.hourOffset):0;
  const row={...a,hourOffset:h,label:hourLabel(h),code:f<.5?a.code:b.code,day:h<12?1:0};
- for(const k of ["temp","wind","gust","direction","wave","period","cloud","swell"])row[k]=a[k]+(b[k]-a[k])*f;
+ for(const k of ["temp","wind","gust","direction","wave","period","cloud","swell","pressure"])row[k]=a[k]+(b[k]-a[k])*f;
  return row;
 });
 let data=demo, source="DEMO • FICTIONAL WEATHER", stamp="", forecastKey="", mode="demo", active=false, playing=true, elapsed=0, last=0, busy=false, recording=false, navSnapshot=null;
@@ -159,7 +159,7 @@ if(mode!=="demo")status("Settings changed. Generate a new forecast before export
 }
 $("offset").onchange=()=>{localStorage.setItem("voyage-weather-offset-v1",$("offset").value);invalidate();};
 $("date").onchange=()=>{$("date").dataset.auto="0";invalidate();};
-const atmospheric=["temperature_2m","weather_code","wind_speed_10m","wind_gusts_10m","wind_direction_10m","cloud_cover","is_day"];
+const atmospheric=["temperature_2m","weather_code","wind_speed_10m","wind_gusts_10m","wind_direction_10m","cloud_cover","is_day","pressure_msl"];
 const marine=["wave_height","wave_period","swell_wave_height","swell_wave_direction","wave_direction"];
 async function request(host,path,p,fields,weather){
 const query=new URLSearchParams({latitude:p.lat.toFixed(5),longitude:p.lon.toFixed(5),hourly:fields.join(","),timezone:"GMT",timeformat:"unixtime",start_date:dateString(p.utc-3600000),end_date:dateString(p.utc+3600000)});
@@ -190,7 +190,7 @@ $("generate").onclick=async()=>{
  const loadHour=async p=>{
  const [a,m]=await Promise.all([request("api.open-meteo.com","/v1/forecast",p,atmospheric,true),request("marine-api.open-meteo.com","/v1/marine",p,marine,false).catch(()=>null)]);
  if(a.temperature_2m===null||a.weather_code===null||a.is_day===null||a.wind_speed_10m===null)throw Error("Atmospheric forecast incomplete for "+p.label+".");
- return {...p,temp:a.temperature_2m,code:a.weather_code,wind:a.wind_speed_10m,gust:a.wind_gusts_10m,direction:a.wind_direction_10m,cloud:a.cloud_cover,day:a.is_day,wave:m?.wave_height??null,period:m?.wave_period??null,swell:m?.swell_wave_height??null};
+ return {...p,temp:a.temperature_2m,pressure:a.pressure_msl??null,code:a.weather_code,wind:a.wind_speed_10m,gust:a.wind_gusts_10m,direction:a.wind_direction_10m,cloud:a.cloud_cover,day:a.is_day,wave:m?.wave_height??null,period:m?.wave_period??null,swell:m?.swell_wave_height??null};
  };
  // Limit concurrent calls; preserve the same proven single-point API format.
  const result=[];
@@ -208,7 +208,7 @@ $("manual-apply").onclick=()=>{
  const n=snapshot(),parsed=JSON.parse($("manual").value),src=$("source").value.trim();
  if(!src||!Array.isArray(parsed)||![6,19].includes(parsed.length))throw Error("Provide a source and either six selected or 19 hourly forecast objects.");
  const {plan,warning}=getPlan(n,parsed.length===19?HOURLY_HOURS:CARD_HOURS);
- const bounds={temp:[-90,65],wind:[0,200],gust:[0,250],direction:[0,360],wave:[0,40],period:[0,40],code:[0,99],cloud:[0,100],day:[0,1],swell:[0,40]};
+ const bounds={temp:[-90,65],wind:[0,200],gust:[0,250],direction:[0,360],wave:[0,40],period:[0,40],code:[0,99],cloud:[0,100],day:[0,1],swell:[0,40],pressure:[800,1100]};
  const result=parsed.map((s,i)=>{const v={};for(const [k,[lo,hi]] of Object.entries(bounds)){const x=s?.[k];if(x==null){if(k==="day"||k==="code"||k==="temp")throw Error("Missing "+k+" in period "+(i+1));v[k]=null;continue;}if(typeof x!=="number"||!Number.isFinite(x)||x<lo||x>hi||(k==="day"&&![0,1].includes(x))||(k==="code"&&!Number.isInteger(x)))throw Error("Invalid "+k+" in period "+(i+1));v[k]=x;}return {...plan[i],...v};});
  showPlan(plan);accept(result,(result.length===19?"Manual hourly • ":"Manual six-point • ")+src,signature(n),"manual");status("Manual forecast loaded. Verify validity. "+warning);
  }catch(e){status("Manual forecast not loaded: "+e.message);}
@@ -804,7 +804,7 @@ const sceneDate=displayDate(s.date);
 text(s.label+" LT · "+periodName(s.hourOffset)+(sceneDate?" · "+sceneDate:""),30,25,12,muted,700);
 const heading=condition(s);
 text(heading,30,66,34,ink,750,"left",360);
-text(windText(s)+" · "+(Number.isFinite(s.wave)?"Waves "+numText(s.wave,1)+" m":"Sea state unavailable"),30,92,15,muted,500,"left",356);
+text("Air pressure: "+(Number.isFinite(s.pressure)?numText(s.pressure)+" hPa":"N/A"),30,92,15,muted,500,"left",356);
 text(numText(s.temp)+"°",28,169,72,ink,750);text("Air temperature",32,192,15,muted,500);
 // Reserve separate metric columns inside the left information area.
 const metrics=[
