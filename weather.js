@@ -357,7 +357,6 @@ function lantern(x,y,core,halo,r=13){
 lantern(13,163,"#ffe9a8","#ffd36b",13);
 lantern(218,44,"#ffe9a8","#ffd36b",15);
 lantern(148,179,"#ff4247","#ff2838",14);
-lantern(609,214,"#ffe9a8","#ffd36b",13);
 }
 // Lantern anchor positions are measured in the approved 2172 × 724 artwork,
 // then mapped through exactly the same scale, heave and pitch as the hull.
@@ -393,8 +392,7 @@ function ship(night){
   c.fillStyle="#d8bd76";c.fill();
  }
  c.restore();
- // Only the retained white masthead / helideck, red port-side and
- // white stern lanterns; marked decorative work lights are removed.
+ // Only the retained white masthead / helideck and red port-side lights.
  function lantern(px,py,core,halo,r){
   const x=toX(px),y=toY(py);
   c.save();c.globalAlpha=alpha;
@@ -405,7 +403,6 @@ function ship(night){
  lantern(83,422,"#ffe9a8","#ffd36b",13);
  lantern(724,140,"#ffe9a8","#ffd36b",15);
  lantern(478,496,"#ff4247","#ff2838",14);
- lantern(2104,642,"#ffe9a8","#ffd36b",13);
 }
 function weatherKind(s){return {night:s.day===0?1:0,rain:(s.code>=51&&s.code<=67||s.code>=80&&s.code<=82||s.code>=95)?1:0,snow:(s.code>=71&&s.code<=77||s.code===85||s.code===86)?1:0,fog:s.code===45||s.code===48?1:0,thunder:s.code>=95?1:0,cloud:Number.isFinite(s.cloud)?s.cloud/100:s.code===0?.05:.7};}
 // Approximate solar elevation and solar time along the predicted route.
