@@ -1022,7 +1022,7 @@ panel.innerHTML=`<style>#vv2{background:#0b1c2d;padding:8px;border-radius:12px}#
 <div class="progress" id="vv2-record-progress"><div class="progress-top"><span id="vv2-record-text" role="status">Preparing video…</span><span id="vv2-record-time"></span></div><div class="bar"><span id="vv2-record-bar"></span></div></div>
 <div class="vv2-camera" aria-label="Camera settings">
  <label>Flyover speed<select id="vv2-camera-speed"><option value="0.5">Very slow · 0.5×</option><option value="0.75">Slow · 0.75×</option><option value="1">Normal · 1×</option><option value="1.25">Faster · 1.25×</option><option value="1.5">Fast · 1.5×</option></select></label>
- <label>Close-up zoom<select id="vv2-camera-zoom"><option value="-1.5">Very wide</option><option value="-0.75">Wide</option><option value="0">Balanced</option><option value="0.75">Close</option><option value="1.5">Extra close</option></select></label>
+ <label>Close-up zoom<select id="vv2-camera-zoom"><option value="-1.5">Very wide</option><option value="-0.75">Wide</option><option value="0">Balanced</option><option value="0.75">Close</option><option value="1.5">Extra close</option><option value="3.5">Super close</option></select></label>
  <output id="vv2-auto-duration"></output><button type="button" id="vv2-reset-camera">Reset camera</button>
 </div>
 <p style="font-size:12px;color:#a6bbcc">Map data © <a href="https://www.openstreetmap.org/copyright" style="color:inherit">OpenStreetMap contributors</a> · <a style="color:inherit" href="https://openwaters.io/">Open Waters Seamap / Seascape</a> · Natural Earth · Crew information only</p>
@@ -1044,7 +1044,7 @@ full.onclick=()=>screen.requestFullscreen();
 const CAMERA_PREF_KEY='voyageview-v2-camera-v1',AUTO_DURATION=105,GLOBE_PERIOD=25;
 const CAMERA_TIMELINE=[[20,0],[32,1],[46,1],[57,2],[69,2],[77,1],[87,3],[95,3],[105,0]];
 const speedSelect=panel.querySelector('#vv2-camera-speed'),zoomSelect=panel.querySelector('#vv2-camera-zoom'),loopOutput=panel.querySelector('#vv2-auto-duration');
-const allowedSpeed=[0.5,0.75,1,1.25,1.5],allowedZoom=[-1.5,-0.75,0,0.75,1.5];
+const allowedSpeed=[0.5,0.75,1,1.25,1.5],allowedZoom=[-1.5,-0.75,0,0.75,1.5,3.5];
 let prefs={pace:1,zoom:0};
 try {const saved=JSON.parse(localStorage.getItem(CAMERA_PREF_KEY)||'null');if(saved){if(allowedSpeed.includes(saved.pace))prefs.pace=saved.pace;if(allowedZoom.includes(saved.zoom))prefs.zoom=saved.zoom}}catch{}
 let zoomEffective=prefs.zoom,zoomTween=null;
@@ -1059,9 +1059,12 @@ function updateCameraControls(){
 }
 function updateZoomViews(){
  if(!views)return;
- const fit=views[1].zoom,lower=Math.min(10.4,fit+0.2);
- views[2].zoom=clamp(Math.max(6.25,fit+1.25)+zoomEffective,lower,10.4);
- views[3].zoom=clamp(Math.max(7,fit+1.65)+zoomEffective,lower,10.4);
+ // Super close adds two zoom levels beyond Extra close. Expand the upper
+ // limit continuously during the existing zoom tween, retaining all other presets.
+ const maxZoom=10.4+Math.max(0,zoomEffective-1.5);
+ const fit=views[1].zoom,lower=Math.min(maxZoom,fit+0.2);
+ views[2].zoom=clamp(Math.max(6.25,fit+1.25)+zoomEffective,lower,maxZoom);
+ views[3].zoom=clamp(Math.max(7,fit+1.65)+zoomEffective,lower,maxZoom);
 }
 const radians=Math.PI/180;
 function unitPoint(c){const lon=c.lng*radians,lat=c.lat*radians;return [Math.cos(lat)*Math.cos(lon),Math.cos(lat)*Math.sin(lon),Math.sin(lat)]}
