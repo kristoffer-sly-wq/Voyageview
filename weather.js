@@ -325,7 +325,7 @@ fill("M12 164L44 187L90 178L119 161Z","#8fa9b3");stroke("M30 166L48 183L71 165M7
 fill("M5 159Q60 149 121 159L125 164L7 165Z","#425e6c");stroke("M5 159Q60 149 121 159L125 164L7 165Z","#f4f4ee",2.5);
 c.beginPath();c.ellipse(65,158,22,3.4,0,0,Math.PI*2);c.strokeStyle="#eac84d";c.lineWidth=2;c.stroke();text("H",65,160,5,"#fff",700,"center");
 fill("M198 101L216 58H224L210 101Z","#3c596b");stroke("M196 73H230M204 61H234M188 87H216","#eef4f3",4);
-stroke("M218 58V44M182 101V67M243 101V79","#edf4f3",2);circle(173,93,9,"#fff");circle(229,92,10,"#f6f7f3");
+stroke("M218 58V44M182 101V67M243 101V79","#edf4f3",2);circle(229,92,10,"#f6f7f3");
 stroke("M149 101H245","#f4f6f4",3);stroke("M153 95V101M164 95V101M185 95V101M202 95V101M220 95V101M241 95V101M151 95H245","#f6f8f6",1.5);
 for(const x of [166,214]){rect(x,178,43,29,"#a4312b",3);rect(x+3,184,37,15,"#ff971d",7);fill("M"+(x+5)+" 195H"+(x+38)+"L"+(x+33)+" 200H"+(x+10)+"Z","#d65e12");stroke("M"+(x+11)+" 204V212M"+(x+31)+" 204V212M"+(x+10)+" 205H"+(x+33)+"M"+(x+10)+" 212H"+(x+33),"#f3f4ed",1.6);}
 text("NORMAND MAXIMUS",92,211,8.5,"#fff",700,"center");
@@ -373,6 +373,13 @@ function ship(night){
  c.save();
  c.imageSmoothingEnabled=true;c.imageSmoothingQuality="high";
  c.filter="brightness("+(1-.32*clampV(night,0,1))+")";
+ // Hide only the two requested small domes on the bridge roof and tower.
+ // Clip the artwork layer rather than erase the scene, so the sky/weather
+ // remains visible and the original vessel geometry and light anchors stay intact.
+ c.beginPath();c.rect(dx,dy,sw*scale,sh*scale);
+ c.rect(toX(521),toY(285),49*scale,39*scale);
+ c.rect(toX(1121),toY(85),50*scale,39*scale);
+ c.clip("evenodd");
  c.drawImage(shipArt.image,sx,sy,sw,sh,dx,dy,sw*scale,sh*scale);
  c.restore();
  const alpha=clampV((night-.08)/.82,0,1);
