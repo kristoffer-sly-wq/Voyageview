@@ -354,7 +354,6 @@ function lantern(x,y,core,halo,r=13){
  c.fillStyle=g;c.beginPath();c.arc(x,y,r,0,Math.PI*2);c.fill();
  circle(x,y,2.6,core);c.restore();
 }
-for(const [x,y] of [[119,157],[339,15],[363,15],[550,47],[606,192],[442,192]])lantern(x,y,"#ffe899","#ffd36b",8);
 lantern(13,163,"#ffe9a8","#ffd36b",13);
 lantern(218,44,"#ffe9a8","#ffd36b",15);
 lantern(148,179,"#ff4247","#ff2838",14);
@@ -394,8 +393,8 @@ function ship(night){
   c.fillStyle="#d8bd76";c.fill();
  }
  c.restore();
- // White masthead / helideck, red port-side and white stern lanterns,
- // plus subtle warm work lights in their corresponding original locations.
+ // Only the retained white masthead / helideck, red port-side and
+ // white stern lanterns; marked decorative work lights are removed.
  function lantern(px,py,core,halo,r){
   const x=toX(px),y=toY(py);
   c.save();c.globalAlpha=alpha;
@@ -403,7 +402,6 @@ function ship(night){
   g.addColorStop(0,halo+"b8");g.addColorStop(.35,halo+"60");g.addColorStop(1,halo+"00");
   circle(x,y,r,g);circle(x,y,2.6,core);c.restore();
  }
- for(const [x,y] of [[438,419],[1168,17],[1294,17],[1896,135],[2078,600],[1455,600]])lantern(x,y,"#ffe899","#ffd36b",8);
  lantern(83,422,"#ffe9a8","#ffd36b",13);
  lantern(724,140,"#ffe9a8","#ffd36b",15);
  lantern(478,496,"#ff4247","#ff2838",14);
@@ -796,8 +794,9 @@ rect(0,214,430,101,seaFade);
 // Branding is drawn directly over the animated sky. A small text-only
 // shadow preserves contrast when a cloud passes behind it.
 if(assetAvailable(flagArt)){
- // Source image has generous transparent padding; crop it without stretching.
- c.drawImage(flagArt.image,100,112,400,376,25,-36,25,23.5);
+ // Crop the transparent padding and the exposed flagpole beneath the flag.
+ // At 25 px wide, the flag body is vertically centered on the wordmark.
+ c.drawImage(flagArt.image,100,112,400,293,25,-31,25,293*25/400);
 }
 c.save();c.shadowColor=lightText?"#071b2c99":"#f0f9fbb3";c.shadowBlur=3;c.shadowOffsetY=.5;
 text("VOYAGE",55,-15,17,ink,800);
