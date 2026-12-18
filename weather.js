@@ -1016,9 +1016,14 @@ function installV2(){
 const tab=document.createElement('button'), panel=document.createElement('section');
 tab.textContent='Voyage Veiw 2.0';tab.setAttribute('aria-pressed','false');
 tabs.style.flexWrap='wrap';tabs.append(tab);shell.append(panel);panel.hidden=true;
-panel.innerHTML=`<style>#vv2{background:#0b1c2d;padding:8px;border-radius:12px}#vv2 canvas{width:100%;display:block}#vv2:fullscreen{display:grid;place-content:center;background:#061523}#vv2:fullscreen canvas{width:min(100vw,177.77vh)}#vv2:fullscreen .vbar{display:none}.vbar{display:flex;flex-wrap:wrap;gap:6px;margin-top:8px}.vbar button{flex:auto}.vbar .sel{background:#14516a;border-color:#65dff6}</style>
+panel.innerHTML=`<style>#vv2{background:#0b1c2d;padding:8px;border-radius:12px}#vv2 canvas{width:100%;display:block}#vv2:fullscreen{display:grid;place-content:center;background:#061523}#vv2:fullscreen canvas{width:min(100vw,177.77vh)}#vv2:fullscreen .vbar{display:none}.vbar{display:flex;flex-wrap:wrap;gap:6px;margin-top:8px}.vbar button{flex:auto}.vbar .sel{background:#14516a;border-color:#65dff6}.vv2-camera{display:flex;align-items:end;gap:14px;flex-wrap:wrap;margin:12px 0 2px;padding:12px 14px;border:1px solid var(--border);border-radius:12px;background:#0b1c2d}.vv2-camera label{flex:1;min-width:145px;max-width:250px;font-size:12px;font-weight:650}.vv2-camera select{color:#eaf4ff;background:#122a40;border:1px solid #3b5870;border-radius:8px;padding:9px 10px;font:inherit;font-size:14px;min-height:38px}.vv2-camera output{color:#9fb7d0;font-size:13px;padding:0 3px 11px;flex:1;min-width:160px}.vv2-camera button{margin-left:auto}</style>
 <div id="vv2"><canvas width="1920" height="1080"></canvas><div class="vbar"></div></div>
 <div class="vbar"><button>Update voyage</button><button>Import RTZ</button><button>Full screen</button><button>Record WebM</button></div>
+<div class="vv2-camera" aria-label="Camera settings">
+ <label>Flyover speed<select id="vv2-camera-speed"><option value="0.5">Very slow · 0.5×</option><option value="0.75">Slow · 0.75×</option><option value="1">Normal · 1×</option><option value="1.25">Faster · 1.25×</option><option value="1.5">Fast · 1.5×</option></select></label>
+ <label>Close-up zoom<select id="vv2-camera-zoom"><option value="-1.5">Very wide</option><option value="-0.75">Wide</option><option value="0">Balanced</option><option value="0.75">Close</option><option value="1.5">Extra close</option></select></label>
+ <output id="vv2-auto-duration"></output><button type="button" id="vv2-reset-camera">Reset camera</button>
+</div>
 <p style="font-size:12px;color:#a6bbcc">Map data © <a href="https://www.openstreetmap.org/copyright" style="color:inherit">OpenStreetMap contributors</a> · <a style="color:inherit" href="https://openwaters.io/">Open Waters Seamap / Seascape</a> · Crew information only</p>
 <dialog style="color:white;background:#10273c;border:1px solid #54738e;border-radius:16px;max-width:520px"><form><h3>Update voyage</h3><div style="display:grid;grid-template-columns:1fr 1fr;gap:12px"></div><p></p><button>Save update</button> <button type="button">Cancel</button></form></dialog>`;
 const screen=panel.querySelector('#vv2'),c=screen.querySelector('canvas'),g=c.getContext('2d'),[edit,upload,full,record]=panel.querySelectorAll('.vbar')[1].children;
@@ -1034,8 +1039,74 @@ form.onsubmit=e=>{e.preventDefault();if(![4,5].every(i=>Math.abs(parseCoord(inpu
 fields.forEach((id,i)=>el[id].value=inputs[i].value);el.etaEnabled.checked=!!inputs[8].value;applyForm();dialog.close();refresh()};
 upload.onclick=()=>{el.rtzInput.value='';el.rtzInput.click()};
 full.onclick=()=>screen.requestFullscreen();
-let map,ready=false,loading=false,msg='',raf,previous,seconds=0,mode=4,paused=false,routeRef,views,rec;
-const controls=['Globe','Full route','Current position','Destination','Auto','Pause'].map((name,i)=>{const b=document.createElement('button');b.textContent=name;screen.lastElementChild.append(b);b.onclick=()=>{if(i===5){paused=!paused;if(paused)map?.stop();else if(ready&&mode>0&&mode<4)map.easeTo({...views[mode],duration:1200})}else{mode=i;paused=false;seconds=0;if(map)map.stop();if(ready&&i>0&&i<4)map.easeTo({...views[i],duration:2200})}buttons()};return b});
+const CAMERA_PREF_KEY='voyageview-v2-camera-v1',AUTO_DURATION=105,GLOBE_PERIOD=25;
+const CAMERA_TIMELINE=[[20,0],[32,1],[46,1],[57,2],[69,2],[77,1],[87,3],[95,3],[105,0]];
+const speedSelect=panel.querySelector('#vv2-camera-speed'),zoomSelect=panel.querySelector('#vv2-camera-zoom'),loopOutput=panel.querySelector('#vv2-auto-duration');
+const allowedSpeed=[0.5,0.75,1,1.25,1.5],allowedZoom=[-1.5,-0.75,0,0.75,1.5];
+let prefs={pace:1,zoom:0};
+try {const saved=JSON.parse(localStorage.getItem(CAMERA_PREF_KEY)||'null');if(saved){if(allowedSpeed.includes(saved.pace))prefs.pace=saved.pace;if(allowedZoom.includes(saved.zoom))prefs.zoom=saved.zoom}}catch{}
+let zoomEffective=prefs.zoom,zoomTween=null;
+let map,ready=false,loading=false,msg='',raf,previous,seconds=0,mode=4,paused=false,routeRef,views,rec,introUntil=0,introNeedsResume=false;
+const smooth=f=>f*f*(3-2*f);
+function saveCameraPrefs(){try{localStorage.setItem(CAMERA_PREF_KEY,JSON.stringify(prefs))}catch{}}
+function updateCameraControls(){
+ speedSelect.value=String(prefs.pace);zoomSelect.value=String(prefs.zoom);
+ const duration=Math.round(AUTO_DURATION/prefs.pace),mins=Math.floor(duration/60),secs=duration%60;
+ loopOutput.textContent='Auto loop · '+mins+'m '+String(secs).padStart(2,'0')+'s';
+}
+function updateZoomViews(){
+ if(!views)return;
+ const fit=views[1].zoom,lower=Math.min(10.4,fit+0.2);
+ views[2].zoom=clamp(Math.max(6.25,fit+1.25)+zoomEffective,lower,10.4);
+ views[3].zoom=clamp(Math.max(7,fit+1.65)+zoomEffective,lower,10.4);
+}
+function cameraDuration(target){
+ const current=map.getCenter(),center=maplibregl.LngLat.convert(target.center);
+ const zoomDelta=Math.abs(target.zoom-map.getZoom());
+ const distance=Math.hypot(shortLon(current.lng,center.lng)*Math.cos((current.lat+center.lat)*Math.PI/360),center.lat-current.lat);
+ return Math.round(clamp(3000+700*zoomDelta+distance*17,3700,9700)/prefs.pace)
+}
+function transitionToView(id){
+ if(!ready||!views||id<1||id>3)return;
+ introUntil=0;introNeedsResume=false;
+ const target=views[id],duration=cameraDuration(target);
+ map.stop();map.easeTo({...target,duration,easing:smooth,essential:true});
+}
+function transitionToGlobe(){
+ if(!ready||!views)return;
+ const target=views[0],center=maplibregl.LngLat.convert(target.center),current=map.getCenter();
+ if(Math.abs(map.getZoom()-target.zoom)<0.02&&Math.abs(shortLon(current.lng,center.lng))<0.2&&Math.abs(current.lat-center.lat)<0.2){introUntil=0;introNeedsResume=false;return}
+ const duration=cameraDuration(target);
+ map.stop();seconds=0;introUntil=performance.now()+duration;introNeedsResume=false;
+ map.easeTo({...target,duration,easing:smooth,essential:true});
+}
+function changeZoom(){
+ // Auto mode adjusts its close-up framing gradually, without resetting the timeline.
+ const now=performance.now();
+ if(mode===4){zoomTween={from:zoomEffective,to:prefs.zoom,start:now};if(paused){zoomEffective=prefs.zoom;zoomTween=null;updateZoomViews()}}
+ else{zoomEffective=prefs.zoom;zoomTween=null;updateZoomViews();if(mode===2||mode===3)transitionToView(mode)}
+}
+speedSelect.onchange=()=>{prefs.pace=Number(speedSelect.value);saveCameraPrefs();updateCameraControls()};
+zoomSelect.onchange=()=>{prefs.zoom=Number(zoomSelect.value);saveCameraPrefs();changeZoom();updateCameraControls()};
+panel.querySelector('#vv2-reset-camera').onclick=()=>{prefs={pace:1,zoom:0};saveCameraPrefs();changeZoom();updateCameraControls()};
+updateCameraControls();
+const controls=['Globe','Full route','Current position','Destination','Auto','Pause'].map((name,i)=>{
+ const b=document.createElement('button');b.textContent=name;screen.lastElementChild.append(b);
+ b.onclick=()=>{
+  if(i===5){
+   paused=!paused;
+   if(paused){if(introUntil){introNeedsResume=true;introUntil=0}map?.stop()}
+   else if(ready){if(mode>0&&mode<4)transitionToView(mode);else if(introNeedsResume)transitionToGlobe()}
+  }else{
+   mode=i;paused=false;seconds=0;introUntil=0;introNeedsResume=false;
+   zoomEffective=prefs.zoom;zoomTween=null;updateZoomViews();
+   if(map)map.stop();
+   if(ready){if(i>0&&i<4)transitionToView(i);else transitionToGlobe()}
+  }
+  buttons()
+ };
+ return b
+});
 function buttons(){controls.forEach((b,i)=>b.classList.toggle('sel',i===mode));controls[5].textContent=paused?'Resume':'Pause'}
 function refresh(){
 routeRef=state.data.route;if(!ready)return;
@@ -1044,7 +1115,8 @@ let lastLon=pts[0]?.[1]??pos[0];
 for(const [lat,lon] of pts){lastLon+=shortLon(lastLon,lon);bounds.extend([lastLon,lat])}
 bounds.extend([lastLon+shortLon(lastLon,pos[0]),pos[1]]);
 const fit=map.cameraForBounds(bounds,{padding:{top:112,bottom:112,left:180,right:110},maxZoom:7})||{center:pos,zoom:3};
-views=[{center:[maplibregl.LngLat.convert(fit.center).lng,12],zoom:2.43},fit,{center:pos,zoom:Math.max(7,fit.zoom+2)},{center:pts.length?[...pts.at(-1)].reverse():pos,zoom:8}];
+views=[{center:[maplibregl.LngLat.convert(fit.center).lng,12],zoom:2.43},fit,{center:pos,zoom:6.25},{center:pts.length?[...pts.at(-1)].reverse():pos,zoom:7}];
+updateZoomViews();
 const parts=pts.length>1?splitRoute():{sailed:[],remaining:[]};
 for(const id of ['sailed','remaining'])map.getSource(id).setData({type:'FeatureCollection',features:parts[id].length<2?[]:[{type:'Feature',properties:{},geometry:{type:'LineString',coordinates:parts[id].map(([a,b])=>[b,a])}}]});
 map.getSource('ports').setData({type:'FeatureCollection',features:pts.length?[{type:'Feature',properties:{name:d.from,kind:'departure'},geometry:{type:'Point',coordinates:[pts[0][1],pts[0][0]]}},{type:'Feature',properties:{name:d.to,kind:'arrival'},geometry:{type:'Point',coordinates:[pts.at(-1)[1],pts.at(-1)[0]]}}]:[]});
@@ -1107,12 +1179,25 @@ map.once('style.load',()=>{map.setProjection({type:'globe'});ready=true;msg='';r
 }
 function jumpCamera(v){const c=map.getCenter(),p=maplibregl.LngLat.convert(v.center);if(Math.abs(shortLon(c.lng,p.lng))>0.0001||Math.abs(c.lat-p.lat)>0.0001||Math.abs(map.getZoom()-v.zoom)>0.0001)map.jumpTo(v)}
 function camera(){
-const t=seconds%70,overview=views[1],center=maplibregl.LngLat.convert(overview.center);
-if(mode===0||t<15){jumpCamera({center:[center.lng+(mode===0?seconds*24:360*(1-Math.pow(1-t/15,1.45))),12],zoom:2.43});return}
-const key=[[15,0],[23,1],[35,1],[43,2],[51,2],[56,1],[61,3],[64,3],[70,0]];
-for(let i=1;i<key.length;i++){let [end,j]=key[i],[start,k]=key[i-1];if(t>end)continue;
-let a=views[k],b=views[j],p=maplibregl.LngLat.convert(a.center),q=maplibregl.LngLat.convert(b.center),f=(1-Math.cos(Math.PI*(t-start)/(end-start)))/2;
-jumpCamera({center:[p.lng+shortLon(p.lng,q.lng)*f,p.lat+(q.lat-p.lat)*f],zoom:a.zoom+(b.zoom-a.zoom)*f});break}
+ if(!views)return;
+ const t=seconds%AUTO_DURATION,center=maplibregl.LngLat.convert(views[0].center);
+ if(mode===0){
+  jumpCamera({center:[center.lng+(seconds%GLOBE_PERIOD)*360/GLOBE_PERIOD,center.lat],zoom:views[0].zoom});
+  return
+ }
+ if(t<CAMERA_TIMELINE[0][0]){
+  // One complete gentle rotation, with no speed jump at the start or end.
+  const f=smooth(t/CAMERA_TIMELINE[0][0]);
+  jumpCamera({center:[center.lng+360*f,center.lat],zoom:views[0].zoom});
+  return
+ }
+ for(let i=1;i<CAMERA_TIMELINE.length;i++){
+  const [end,j]=CAMERA_TIMELINE[i],[start,k]=CAMERA_TIMELINE[i-1];
+  if(t>end)continue;
+  const a=views[k],b=views[j],p=maplibregl.LngLat.convert(a.center),q=maplibregl.LngLat.convert(b.center),f=smooth(clamp((t-start)/(end-start),0,1));
+  jumpCamera({center:[p.lng+shortLon(p.lng,q.lng)*f,p.lat+(q.lat-p.lat)*f],zoom:a.zoom+(b.zoom-a.zoom)*f});
+  break
+ }
 }
 
 let depthLabels=[],depthLast=0,depthZoom=-1;
@@ -1263,10 +1348,12 @@ const vals=[Number(n.sog).toFixed(1)+' kn',String(Math.round(n.cog)).padStart(3,
 });
 txt('CREW INFORMATION ONLY  ·  NOT FOR NAVIGATION',30,1054,20,muted,850);
 g.textAlign='right';txt('© OpenStreetMap contributors  ·  Open Waters Seamap / Seascape',1890,1054,19,muted,900);g.textAlign='left';
-g.fillStyle='#009cbb';g.fillRect(0,810,1920*(seconds%70)/70,6);
+g.fillStyle='#009cbb';const animationProgress=mode===4?(seconds%AUTO_DURATION)/AUTO_DURATION:mode===0?(seconds%GLOBE_PERIOD)/GLOBE_PERIOD:1;g.fillRect(0,810,1920*animationProgress,6);
 }
 function tick(now){if(panel.hidden)return;
-if(now-previous>=32){if(!paused&&ready){seconds+=Math.min(100,now-previous)/1000;if(mode===0||mode===4)camera()}
+if(now-previous>=32){
+ if(zoomTween){const f=smooth(clamp((now-zoomTween.start)/2000,0,1));zoomEffective=zoomTween.from+(zoomTween.to-zoomTween.from)*f;updateZoomViews();if(f>=1)zoomTween=null}
+ if(!paused&&ready){if(introUntil&&now>=introUntil){introUntil=0;seconds=0}if(!introUntil){seconds+=Math.min(150,now-previous)/1000*prefs.pace;if(mode===0||mode===4)camera()}}
 if(routeRef!==state.data.route)refresh();paint();previous=now}raf=requestAnimationFrame(tick)}
 record.onclick=()=>{
 if(rec?.state==='recording'){rec.stop();return}
@@ -1274,9 +1361,9 @@ if(!ready||!window.MediaRecorder||!MediaRecorder.isTypeSupported('video/webm'))r
 const stream=c.captureStream(30),chunks=[];rec=new MediaRecorder(stream,{mimeType:'video/webm',videoBitsPerSecond:8000000});
 rec.ondataavailable=e=>chunks.push(e.data);rec.onstop=()=>{stream.getTracks().forEach(t=>t.stop());const a=document.createElement('a');a.href=URL.createObjectURL(new Blob(chunks,{type:'video/webm'}));a.download='VoyageView-2.webm';a.click();setTimeout(()=>URL.revokeObjectURL(a.href),60000);record.textContent='Record WebM'};
 rec.start();record.textContent='Stop & download'};
-function hide(){if(rec?.state==='recording')rec.stop();cancelAnimationFrame(raf);panel.hidden=true;tab.classList.remove('active');tab.setAttribute('aria-pressed','false')}
+function hide(){if(rec?.state==='recording')rec.stop();cancelAnimationFrame(raf);map?.stop();introUntil=0;panel.hidden=true;tab.classList.remove('active');tab.setAttribute('aria-pressed','false')}
 tab.onclick=()=>{if(!panel.hidden||state.isRecording||recording||busy)return;
-switchTab(false);applyForm();header.classList.add('vw-hidden');voyage.classList.add('vw-hidden');$('voyage').classList.remove('active');$('voyage').setAttribute('aria-pressed','false');panel.hidden=false;tab.classList.add('active');tab.setAttribute('aria-pressed','true');seconds=0;mode=4;paused=false;buttons();init();refresh();previous=performance.now();raf=requestAnimationFrame(tick)};
+switchTab(false);applyForm();header.classList.add('vw-hidden');voyage.classList.add('vw-hidden');$('voyage').classList.remove('active');$('voyage').setAttribute('aria-pressed','false');panel.hidden=false;tab.classList.add('active');tab.setAttribute('aria-pressed','true');seconds=0;mode=4;paused=false;introUntil=0;introNeedsResume=false;zoomEffective=prefs.zoom;zoomTween=null;buttons();init();refresh();if(ready)transitionToGlobe();previous=performance.now();raf=requestAnimationFrame(tick)};
 for(const id of ['voyage','weather'])$(id).addEventListener('click',hide,true)
 }
 installV2();
