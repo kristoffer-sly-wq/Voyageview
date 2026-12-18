@@ -1023,13 +1023,13 @@ panel.innerHTML=`<style>#vv2{background:#0b1c2d;padding:8px;border-radius:12px}#
 <dialog style="color:white;background:#10273c;border:1px solid #54738e;border-radius:16px;max-width:520px"><form><h3>Update voyage</h3><div style="display:grid;grid-template-columns:1fr 1fr;gap:12px"></div><p></p><button>Save update</button> <button type="button">Cancel</button></form></dialog>`;
 const screen=panel.querySelector('#vv2'),c=screen.querySelector('canvas'),g=c.getContext('2d'),[edit,upload,full,record]=panel.querySelectorAll('.vbar')[1].children;
 const dialog=panel.querySelector('dialog'),form=dialog.querySelector('form');
-const fields=['from','to','dateLT','timeLT','lat','lon','cog','sog','avgSog','manualEta'];
-const names=['Departure','Destination','Date LT','Time LT','Latitude','Longitude','Course °','Speed (kn)','Avg since midnight (kn)','Manual ETA LT (optional)'];
-const inputs=fields.map((id,i)=>{const label=document.createElement('label'),input=el[id].cloneNode();input.removeAttribute('id');input.required=i!==9;label.append(names[i],input);form.querySelector('div').append(label);return input});
-edit.onclick=()=>{inputs.forEach((v,i)=>v.value=i===9&&!el.etaEnabled.checked?'':el[fields[i]].value);form.querySelector('p').textContent=el.metricsEnabled.checked?'Manual distance overrides are active in Voyage Update.':'';dialog.showModal()};
+const fields=['from','to','dateLT','timeLT','lat','lon','cog','sog','manualEta'];
+const names=['Departure','Destination','Date LT','Time LT','Latitude','Longitude','Course °','Speed (kn)','Manual ETA LT (optional)'];
+const inputs=fields.map((id,i)=>{const label=document.createElement('label'),input=el[id].cloneNode();input.removeAttribute('id');input.required=i!==8;label.append(names[i],input);form.querySelector('div').append(label);return input});
+edit.onclick=()=>{inputs.forEach((v,i)=>v.value=i===8&&!el.etaEnabled.checked?'':el[fields[i]].value);form.querySelector('p').textContent=el.metricsEnabled.checked?'Manual distance overrides are active in Voyage Update.':'';dialog.showModal()};
 form.querySelector('[type=button]').onclick=()=>dialog.close();
-form.onsubmit=e=>{e.preventDefault();if(![4,5].every(i=>Math.abs(parseCoord(inputs[i].value,fields[i]))<=(i===4?90:180))||inputs[6].valueAsNumber<0||inputs[6].valueAsNumber>360||inputs[7].valueAsNumber<0||inputs[8].valueAsNumber<0){form.querySelector('p').textContent='Check coordinates, course and speed.';return}
-fields.forEach((id,i)=>el[id].value=inputs[i].value);el.etaEnabled.checked=!!inputs[9].value;applyForm();dialog.close();refresh()};
+form.onsubmit=e=>{e.preventDefault();if(![4,5].every(i=>Math.abs(parseCoord(inputs[i].value,fields[i]))<=(i===4?90:180))||inputs[6].valueAsNumber<0||inputs[6].valueAsNumber>360||inputs[7].valueAsNumber<0){form.querySelector('p').textContent='Check coordinates, course and speed.';return}
+fields.forEach((id,i)=>el[id].value=inputs[i].value);el.etaEnabled.checked=!!inputs[8].value;applyForm();dialog.close();refresh()};
 upload.onclick=()=>{el.rtzInput.value='';el.rtzInput.click()};
 full.onclick=()=>screen.requestFullscreen();
 let map,ready=false,loading=false,msg='',raf,previous,seconds=0,mode=4,paused=false,routeRef,views,rec;
@@ -1041,10 +1041,11 @@ const pts=routePts(),d=state.data,pos=[d.position.lon,d.position.lat],bounds=new
 let lastLon=pts[0]?.[1]??pos[0];
 for(const [lat,lon] of pts){lastLon+=shortLon(lastLon,lon);bounds.extend([lastLon,lat])}
 bounds.extend([lastLon+shortLon(lastLon,pos[0]),pos[1]]);
-const fit=map.cameraForBounds(bounds,{padding:149,maxZoom:7})||{center:pos,zoom:3};
-views=[{center:[maplibregl.LngLat.convert(fit.center).lng,12],zoom:2},fit,{center:pos,zoom:Math.max(7,fit.zoom+2)},{center:pts.length?[...pts.at(-1)].reverse():pos,zoom:8}];
+const fit=map.cameraForBounds(bounds,{padding:{top:112,bottom:112,left:180,right:110},maxZoom:7})||{center:pos,zoom:3};
+views=[{center:[maplibregl.LngLat.convert(fit.center).lng,12],zoom:2.43},fit,{center:pos,zoom:Math.max(7,fit.zoom+2)},{center:pts.length?[...pts.at(-1)].reverse():pos,zoom:8}];
 const parts=pts.length>1?splitRoute():{sailed:[],remaining:[]};
 for(const id of ['sailed','remaining'])map.getSource(id).setData({type:'FeatureCollection',features:parts[id].length<2?[]:[{type:'Feature',properties:{},geometry:{type:'LineString',coordinates:parts[id].map(([a,b])=>[b,a])}}]});
+map.getSource('ports').setData({type:'FeatureCollection',features:pts.length?[{type:'Feature',properties:{name:d.from,kind:'departure'},geometry:{type:'Point',coordinates:[pts[0][1],pts[0][0]]}},{type:'Feature',properties:{name:d.to,kind:'arrival'},geometry:{type:'Point',coordinates:[pts.at(-1)[1],pts.at(-1)[0]]}}]:[]});
 if(mode>0&&mode<4)map.jumpTo(views[mode]);
 }
 function init(){
@@ -1054,60 +1055,201 @@ if(!window.maplibregl){const js=document.createElement('script');js.src='https:/
 function build(){
 try{
 const container=document.createElement('div');container.style.cssText='position:fixed;left:-5000px;top:0;width:1330px;height:810px;pointer-events:none';document.body.append(container);
-const src=(name,minzoom)=>({type:'vector',tiles:['https://tiles.openwaters.io/'+name+'/{z}/{x}/{y}.pbf'],minzoom,maxzoom:14});
-const empty={type:'geojson',data:{type:'FeatureCollection',features:[]}};
-map=new maplibregl.Map({container,interactive:false,attributionControl:false,pixelRatio:1,canvasContextAttributes:{preserveDrawingBuffer:true},style:{version:8,sources:{land:src('seamap',0),depth:src('seascape',4),sailed:empty,remaining:{...empty}},layers:[
-{id:'ocean',type:'background',paint:{'background-color':'#a7def6'}},
-{id:'depth',type:'fill',source:'depth','source-layer':'depare',minzoom:4,paint:{'fill-color':['interpolate',['linear'],['coalesce',['get','drval1'],0],0,'#def7fc',200,'#ace4f9',4000,'#80c5ed'],'fill-opacity':0.65}},
-{id:'contours',type:'line',source:'depth','source-layer':'contours',minzoom:4,paint:{'line-color':'#3585b0','line-opacity':0.28,'line-width':0.8}},
-{id:'land',type:'fill',source:'land','source-layer':'land',paint:{'fill-color':'#fff6df','fill-outline-color':'#76b2c7'}},
-...['remaining','sailed'].map((id,i)=>({id,type:'line',source:id,layout:{'line-cap':'round','line-join':'round'},paint:{'line-width':6,'line-color':i?'#fb851b':'#007bac',...(i?{}:{'line-dasharray':[2,2]})}}))
+const src=(name,minzoom,maxzoom=14)=>({type:'vector',tiles:['https://tiles.openwaters.io/'+name+'/{z}/{x}/{y}.pbf'],minzoom,maxzoom});
+const empty=()=>({type:'geojson',data:{type:'FeatureCollection',features:[]}});
+const halo={'text-halo-color':'rgba(250,254,255,0.93)','text-halo-width':1.4,'text-halo-blur':0.5};
+const placeName=['coalesce',['get','name_en'],['get','name']];
+const globeNames=[
+ ['NORTH AMERICA',-102,45,'land'],['SOUTH AMERICA',-60,-18,'land'],['EUROPE',17,53,'land'],['AFRICA',20,8,'land'],['ASIA',91,49,'land'],['AUSTRALIA',135,-25,'land'],
+ ['NORTH ATLANTIC OCEAN',-40,31,'sea'],['SOUTH ATLANTIC OCEAN',-17,-27,'sea'],['NORTH PACIFIC OCEAN',-153,29,'sea'],['SOUTH PACIFIC OCEAN',-132,-29,'sea'],['INDIAN OCEAN',78,-27,'sea'],['ARCTIC OCEAN',30,79,'sea'],['SOUTHERN OCEAN',3,-61,'sea']
+];
+const country=(id,minzoom,filter,size)=>({id,type:'symbol',source:'places','source-layer':'boundary_labels',minzoom,filter:['all',['in',['get','admin_level'],['literal',[2,'2']]],filter],layout:{'text-field':placeName,'text-font':['Noto Sans Medium'],'text-size':size,'text-transform':'uppercase','text-letter-spacing':0.11,'text-padding':12,'text-max-width':10},paint:{...halo,'text-color':'#536b73'}});
+const city=(id,minzoom,kinds,size)=>({id,type:'symbol',source:'places','source-layer':'place_labels',minzoom,filter:['in',['get','kind'],['literal',kinds]],layout:{'text-field':placeName,'text-font':['Noto Sans Regular'],'text-size':size,'text-padding':10,'symbol-sort-key':['-', ['to-number',['get','population'],0]],'text-max-width':9},paint:{...halo,'text-color':'#334f61'}});
+const metric=['any',['!', ['has','sys']],['==',['get','sys'],'m']];
+// Feature filters below avoid non-metric labels. Zoom-dependent thinning is done with
+// separate layers, since feature filters cannot use zoom interpolation.
+const contourBand=(id,minzoom,maxzoom,minDepth)=>({id,type:'line',source:'depth','source-layer':'contours',minzoom,maxzoom,filter:['all',metric,['<=',['get','depth_m'],0],['>=',['get','depth_abs_m'],minDepth]],paint:{'line-color':'#528bb0','line-opacity':0.32,'line-width':0.8}});
+map=new maplibregl.Map({container,interactive:false,attributionControl:false,pixelRatio:1,canvasContextAttributes:{preserveDrawingBuffer:true},style:{version:8,
+glyphs:'https://tiles.openwaters.io/fonts/{fontstack}/{range}.pbf',
+sky:{'sky-color':'#eff9ff','horizon-color':'#c4e6f4','fog-color':'#eaf6ff','atmosphere-blend':['interpolate',['linear'],['zoom'],0,0.62,4,0.22,6,0]},
+sources:{
+ land:src('seamap',0),
+ depth:src('seascape',4,15),
+ relief:{type:'raster-dem',tiles:['https://tiles.openwaters.io/seascape/{z}/{x}/{y}.webp'],minzoom:0,maxzoom:7,tileSize:512,encoding:'terrarium'},
+ places:{type:'vector',tiles:['https://tiles.versatiles.org/tiles/osm/{z}/{x}/{y}'],minzoom:0,maxzoom:14},
+ globeNames:{type:'geojson',data:{type:'FeatureCollection',features:globeNames.map(([name,lon,lat,kind])=>({type:'Feature',properties:{name,kind},geometry:{type:'Point',coordinates:[lon,lat]}}))}},
+ sailed:empty(),remaining:empty(),ports:empty()
+},layers:[
+{id:'ocean',type:'background',paint:{'background-color':'#b4dff4'}},
+{id:'relief',type:'color-relief',source:'relief',paint:{'color-relief-color':['interpolate',['linear'],['elevation'],-11000,'#4e8fb8',-6000,'#73afd1',-4000,'#94c6e0',-2000,'#b3d9ee',-500,'#c7eaf6',-100,'#e1f4f9',0,'#ebf7fa',1,'#e5e6cf',800,'#cdd9b9',2500,'#ded4ba',5000,'#f1e7d8',9000,'#f4f1e8'],'color-relief-opacity':0.93}},
+{id:'depth',type:'fill',source:'depth','source-layer':'depare',minzoom:4,filter:metric,layout:{'fill-sort-key':['to-number',['get','rank'],0]},paint:{'fill-color':['interpolate',['linear'],['to-number',['get','drval1'],0],0,'#e7f8fb',50,'#d7eff8',200,'#c3e3f2',1000,'#b5d9ec',4000,'#95c5e1',8000,'#7eb4d7'],'fill-opacity':0.52}},
+contourBand('contours-coarse',4,6,500),contourBand('contours-medium',6,8,100),contourBand('contours-fine',8,10,10),contourBand('contours-harbour',10,24,0),
+{id:'land',type:'fill',source:'land','source-layer':'land',paint:{'fill-color':'#f6edd8','fill-opacity':0.72,'fill-outline-color':'#83a8ab'}},
+{id:'borders',type:'line',source:'places','source-layer':'boundaries',minzoom:2,filter:['all',['in',['get','admin_level'],['literal',[2,'2']]],['!=',['get','maritime'],true],['!=',['get','coastline'],true]],paint:{'line-color':'#9bafa6','line-width':['interpolate',['linear'],['zoom'],2,0.45,7,1.05],'line-opacity':0.65}},
+...['remaining','sailed'].map(id=>({id:id+'-halo',type:'line',source:id,layout:{'line-cap':'round','line-join':'round'},paint:{'line-width':9,'line-color':'#ffffff','line-opacity':0.78,...(id==='remaining'?{'line-dasharray':[2,2]}:{})}})),
+...['remaining','sailed'].map((id,i)=>({id,type:'line',source:id,layout:{'line-cap':'round','line-join':'round'},paint:{'line-width':5.5,'line-color':i?'#ed8726':'#087baf',...(i?{}:{'line-dasharray':[2,2]})}})),
+{id:'global-land-labels',type:'symbol',source:'globeNames',maxzoom:3.35,filter:['==',['get','kind'],'land'],layout:{'text-field':['get','name'],'text-font':['Noto Sans Medium'],'text-size':18,'text-letter-spacing':0.12,'text-padding':8,'text-max-width':8},paint:{...halo,'text-color':'#53646b','text-opacity':['interpolate',['linear'],['zoom'],3,1,3.35,0]}},
+{id:'global-water-labels',type:'symbol',source:'globeNames',maxzoom:4.15,filter:['==',['get','kind'],'sea'],layout:{'text-field':['get','name'],'text-font':['Noto Sans Medium Italic'],'text-size':16,'text-letter-spacing':0.17,'text-max-width':6,'text-padding':12},paint:{...halo,'text-color':'#307694','text-halo-width':0.6,'text-opacity':['interpolate',['linear'],['zoom'],3.8,1,4.15,0]}},
+country('country-large',3.1,['>=',['get','way_area'],90000000],17),
+country('country-medium',3.8,['all',['>=',['get','way_area'],10000000],['<',['get','way_area'],90000000]],15),
+country('country-small',5,['<',['get','way_area'],10000000],13),
+{id:'sea-names',type:'symbol',source:'land','source-layer':'sea_area',minzoom:3.8,layout:{'text-field':['get','name'],'text-font':['Noto Sans Medium Italic'],'text-size':['interpolate',['linear'],['zoom'],4,17,9,20],'text-letter-spacing':0.12,'text-max-width':9,'text-padding':20,'symbol-sort-key':['-',['to-number',['get','area'],0]]},paint:{...halo,'text-color':'#367c99','text-halo-width':0.8}},
+city('capitals',4.4,['capital','state_capital'],16),city('cities',5.5,['city'],15),city('towns',8,['town','island'],14),
+{id:'soundings',type:'symbol',source:'depth','source-layer':'soundings',minzoom:7.5,filter:['all',['has','depth_m'],['>=',['get','depth_m'],0]],layout:{'text-field':['to-string',['/', ['round',['*',['get','depth_m'],10]],10]],'text-font':['Noto Sans Medium Italic'],'text-size':14,'text-padding':15,'symbol-sort-key':['case',['==',['get','prime'],1],-1000000,['get','depth_m']]},paint:{...halo,'text-color':'#356d8b'}},
+{id:'port-points',type:'circle',source:'ports',minzoom:2.6,paint:{'circle-radius':8,'circle-color':['match',['get','kind'],'departure','#ed8726','#087baf'],'circle-stroke-color':'white','circle-stroke-width':3}},
+{id:'port-labels',type:'symbol',source:'ports',minzoom:2.6,layout:{'text-field':['get','name'],'text-size':19,'text-font':['Noto Sans Medium'],'text-offset':[0,-0.75],'text-anchor':'bottom','text-allow-overlap':true,'text-padding':12,'text-max-width':12},paint:{'text-color':'#102f46','text-halo-color':'#ffffff','text-halo-width':2,'text-halo-blur':0.4}}
 ]}});
-map.on('error',()=>msg='Chart data incomplete · check connection');
+map.on('error',e=>{console.warn('VoyageView 2.0 chart:',e.error?.message||e);msg='Chart data incomplete · check connection'});
 map.once('style.load',()=>{map.setProjection({type:'globe'});ready=true;msg='';refresh()});
 }catch(e){msg='Chart unavailable · check WebGL';loading=false}
 }
+function jumpCamera(v){const c=map.getCenter(),p=maplibregl.LngLat.convert(v.center);if(Math.abs(shortLon(c.lng,p.lng))>0.0001||Math.abs(c.lat-p.lat)>0.0001||Math.abs(map.getZoom()-v.zoom)>0.0001)map.jumpTo(v)}
 function camera(){
 const t=seconds%70,overview=views[1],center=maplibregl.LngLat.convert(overview.center);
-if(mode===0||t<15){map.jumpTo({center:[center.lng+(mode===0?seconds*24:360*(1-Math.pow(1-t/15,1.45))),12],zoom:2});return}
+if(mode===0||t<15){jumpCamera({center:[center.lng+(mode===0?seconds*24:360*(1-Math.pow(1-t/15,1.45))),12],zoom:2.43});return}
 const key=[[15,0],[23,1],[35,1],[43,2],[51,2],[56,1],[61,3],[64,3],[70,0]];
 for(let i=1;i<key.length;i++){let [end,j]=key[i],[start,k]=key[i-1];if(t>end)continue;
 let a=views[k],b=views[j],p=maplibregl.LngLat.convert(a.center),q=maplibregl.LngLat.convert(b.center),f=(1-Math.cos(Math.PI*(t-start)/(end-start)))/2;
-map.jumpTo({center:[p.lng+shortLon(p.lng,q.lng)*f,p.lat+(q.lat-p.lat)*f],zoom:a.zoom+(b.zoom-a.zoom)*f});break}
+jumpCamera({center:[p.lng+shortLon(p.lng,q.lng)*f,p.lat+(q.lat-p.lat)*f],zoom:a.zoom+(b.zoom-a.zoom)*f});break}
+}
+
+let depthLabels=[],depthLast=0,depthZoom=-1;
+function chooseDepthLabels(now){
+ if(!ready||map.getZoom()<4){depthLabels=[];depthZoom=-1;return}
+ const zoom=map.getZoom();
+ if(now-depthLast<850&&Math.abs(zoom-depthZoom)<0.6)return;
+ depthLast=now;depthZoom=zoom;
+ const layers=['contours-coarse','contours-medium','contours-fine','contours-harbour'];
+ const features=map.queryRenderedFeatures({layers}),cells=new Map();
+ const vessel=map.project([state.data.position.lon,state.data.position.lat]);
+ for(const f of features){
+  const value=Number(f.properties?.depth_abs_m);
+  if(!Number.isFinite(value)||value<0||Number(f.properties?.depth_m)>0)continue;
+  const lines=f.geometry.type==='LineString'?[f.geometry.coordinates]:f.geometry.type==='MultiLineString'?f.geometry.coordinates:[];
+  for(const coords of lines){
+   const stride=Math.max(1,Math.floor(coords.length/11));
+   for(let j=0;j<coords.length;j+=stride){
+    const ll=coords[j],p=map.project(ll);
+    if(p.x<185||p.x>1240||p.y<65||p.y>715||Math.hypot(p.x-vessel.x,p.y-vessel.y)<82)continue;
+    const cX=Math.floor((p.x-185)/192),cY=Math.floor((p.y-65)/148);
+    const key=cX+','+cY;
+    const rank=(value%1000===0?16:value%500===0?11:value%100===0?6:0)-Math.hypot(p.x-(185+cX*192+96),p.y-(65+cY*148+74))*0.36;
+    const arr=cells.get(key)||[];
+    arr.push({ll,value,p,rank});arr.sort((a,b)=>b.rank-a.rank);if(arr.length>5)arr.pop();cells.set(key,arr);
+   }
+  }
+ }
+ const avoid=['remaining','sailed','country-large','country-medium','country-small','sea-names','capitals','cities','towns','port-labels','port-points','soundings','global-water-labels'];
+ const selected=[];
+ for(const a of cells.values()){
+  for(const f of a){
+   const {x,y}=f.p;
+   if(selected.some(q=>Math.abs(x-q.p.x)<130&&Math.abs(y-q.p.y)<72))continue;
+   if(map.queryRenderedFeatures([[x-36,y-14],[x+36,y+14]],{layers:avoid}).length||map.queryRenderedFeatures([x,y],{layers:['land']}).length)continue;
+   selected.push(f);break;
+  }
+ }
+ depthLabels=selected.slice(0,20);
+}
+function drawDepthLabels(){
+ if(!ready||map.getZoom()<4)return;
+ chooseDepthLabels(performance.now());
+ g.save();g.font='600 17px Arial';g.textAlign='center';g.textBaseline='middle';g.lineJoin='round';
+ for(const f of depthLabels){
+  const p=map.project(f.ll),q=map.unproject(p);
+  if(p.x<185||p.x>1250||p.y<50||p.y>720||Math.abs(shortLon(q.lng,f.ll[0]))>0.6||Math.abs(q.lat-f.ll[1])>0.6)continue;
+  const label=f.value+' m';
+  g.lineWidth=3.5;g.strokeStyle='rgba(236,249,255,0.93)';g.strokeText(label,590+p.x,p.y);
+  g.fillStyle='#387899';g.fillText(label,590+p.x,p.y);
+ }
+ g.restore();
 }
 
 function paint(){
-const d=state.data,m=state.metrics,n=d.navigation,navy='#081f37',muted='#425f75';
-function txt(s,x,y,size,color=navy,w=590){g.fillStyle=color;g.font='bold '+size+'px Arial';g.fillText(s,x,y,w)}
-function box(x,y,w,h,color){g.fillStyle=color;g.beginPath();g.roundRect(x,y,w,h,18);g.fill()}
-g.fillStyle='#eff9ff';g.fillRect(0,0,1920,1080);
-if(ready){
-g.drawImage(map.getCanvas(),590,0);
-const pts=routePts();
-function mark(p,label){
-if(!p)return;const ll=[p[1],p[0]],v=map.project(ll),x=590+v.x,y=v.y;
-if(x<705||x>1914||y<5||y>800||Math.abs(shortLon(map.unproject(v).lng,ll[0]))>1)return;
-g.save();g.translate(x,y);
-if(label){g.font='bold 23px Arial';const w=Math.min(300,g.measureText(label).width+32),left=Math.max(753-x,Math.min(-w/2,1910-x-w));g.save();if(label===d.from&&y>125)g.translate(0,-52);box(left,-61,w,43,navy);txt(label,left+16,-31,23,'white',w-32);g.restore();box(-10,-10,20,20,'#0884a4')}
-else{g.rotate(n.cog*Math.PI/180);g.beginPath();g.moveTo(0,-24);g.lineTo(13,17);g.lineTo(0,11);g.lineTo(-13,17);g.closePath();g.strokeStyle='white';g.lineWidth=7;g.stroke();g.fillStyle='#c52834';g.fill()}
-g.restore()}
-if(map.getZoom()>2.02||mode===1){mark(pts[0],d.from);mark(pts.at(-1),d.to);mark([d.position.lat,d.position.lon])}
+const d=state.data,m=state.metrics,n=d.navigation,navy='#102b43',muted='#547084',cyan='#0089a8',orange='#ed8726';
+function txt(s,x,y,size,color=navy,w=530,weight=700){
+ s=String(s??'');g.fillStyle=color;g.font=weight+' '+size+'px Arial';
+ if(g.measureText(s).width>w){size=Math.max(11,Math.floor(size*w/g.measureText(s).width));g.font=weight+' '+size+'px Arial'}
+ g.fillText(s,x,y,w);
 }
-let grad=g.createLinearGradient(590,0,780,0);grad.addColorStop(0,'#eff9ff');grad.addColorStop(1,'#eff9ff00');g.fillStyle=grad;g.fillRect(590,0,190,810);
-if(logoImage.naturalWidth)g.drawImage(logoImage,45,19,78,78);
-txt('VOYAGE',130,75,47);txt('VIEW',336,75,47,'#008ba5');
-txt(d.timeLT+' LT  ·  '+d.dateLT,55,163,32);txt(d.to.split(',')[0],50,268,Math.min(86,960/d.to.split(',')[0].length),navy,557);
-txt('Estimated arrival',55,332,38,muted);
-const [date,time]=m.eta.split(' ');
-txt(date==='—'?date:new Date(date+'T12:00').toLocaleDateString('en-GB',{day:'numeric',month:'short'}),46,491,136);
-txt(time?time+' LT':'',52,586,90);
-[n.sog.toFixed(1)+' kn',Math.round(n.cog)+'°',Math.round(m.progress)+'%'].forEach((v,i)=>{txt(v,54+i*203,706,49,navy,188);txt(['SPEED','COURSE','COMPLETED'][i],55+i*203,748,23,muted)});
-if(msg)txt(msg,810,760,26);
-g.fillStyle='#e6f2fa';g.fillRect(0,810,1920,270);
-const vals=[d.from.split(",")[0],fmt(m.sailed)+' NM',fmt(m.toGo)+' NM',fmt(m.total)+' NM',n.avgSog.toFixed(1)+' kn',fmtLat(d.position.lat)];
-['DEPARTURE','DISTANCE SAILED','DISTANCE TO GO','TOTAL DISTANCE','AVG SINCE MIDNIGHT','CURRENT POSITION'].forEach((s,i)=>{let x=15+316*i;box(x,830,304,184,'white');txt(s,x+20,877,23,muted,265);txt(vals[i],x+20,i===5?934:965,i===5?34:46,navy,266);if(i===5)txt(fmtLon(d.position.lon),x+20,978,34)});
-txt(d.vessel+'   ·   CREW INFORMATION ONLY',30,1056,21,muted,830);txt('© OpenStreetMap contributors   ·   Open Waters Seamap / Seascape',1180,1056,20,muted,710);
-g.fillStyle='#009cbb';g.fillRect(0,810,1920*(seconds%70)/70,6)
+function box(x,y,w,h,color,r=18){g.fillStyle=color;g.beginPath();g.roundRect(x,y,w,h,r);g.fill()}
+function rule(x,y,w){g.fillStyle='#ccdde6';g.fillRect(x,y,w,1.5)}
+function routeName(s){const parts=String(s||'—').split(',');return [parts[0].trim(),parts.slice(1).join(',').trim()]}
+const bg=g.createLinearGradient(0,0,0,810);bg.addColorStop(0,'#e7f5fc');bg.addColorStop(1,'#f4fbff');g.fillStyle=bg;g.fillRect(0,0,1920,1080);
+if(ready){
+ g.drawImage(map.getCanvas(),590,0);
+ drawDepthLabels();
+ const mapZoom=map.getZoom();
+ if(mapZoom>2.6||mode===1){
+  const ll=[d.position.lon,d.position.lat],v=map.project(ll),p=map.unproject(v),x=590+v.x,y=v.y;
+  if(x>730&&x<1907&&y>28&&y<785&&Math.abs(shortLon(p.lng,ll[0]))<0.7&&Math.abs(p.lat-ll[1])<0.7){
+   g.save();g.translate(x,y);
+   g.beginPath();g.arc(0,0,30,0,2*Math.PI);g.fillStyle='#ffffffb5';g.fill();g.strokeStyle='#008aa5a0';g.lineWidth=2;g.stroke();
+   // Follow the displayed meridian so COG is respected on the curved globe.
+   const north=map.project([ll[0],Math.min(89.9,ll[1]+0.01)]),northAngle=Math.atan2(north.y-v.y,north.x-v.x)+Math.PI/2;
+   g.rotate(n.cog*Math.PI/180+northAngle);
+   g.beginPath();g.moveTo(0,-24);g.lineTo(13,17);g.lineTo(0,11);g.lineTo(-13,17);g.closePath();g.strokeStyle='white';g.lineWidth=5;g.stroke();g.fillStyle='#be273a';g.fill();g.restore();
+  }
+ }
+}
+const fade=g.createLinearGradient(590,0,768,0);fade.addColorStop(0,'#ebf7fd');fade.addColorStop(1,'#ebf7fd00');g.fillStyle=fade;g.fillRect(590,0,178,810);
+if(logoImage.naturalWidth)g.drawImage(logoImage,45,22,78,78);
+txt('VOYAGE',132,76,45);
+g.font='700 45px Arial';const logoTextWidth=g.measureText('VOYAGE').width;
+txt('VIEW',132+logoTextWidth,76,45,cyan);
+txt(d.vessel,54,132,22,muted,510);
+const report=new Date(d.dateLT+'T'+(d.timeLT||'00:00')+':00');
+const updateDate=Number.isFinite(report.getTime())?report.toLocaleDateString('en-GB',{day:'numeric',month:'short',year:'numeric'}):d.dateLT;
+txt('Updated '+d.timeLT+' LT  ·  '+updateDate,54,170,23,muted,525,500);
+rule(54,192,509);
+// Two connected ports take the place of the previous oversized ETA.
+g.strokeStyle='#9cb7c8';g.lineWidth=3;g.setLineDash([6,7]);g.beginPath();g.moveTo(70,241);g.lineTo(70,357);g.stroke();g.setLineDash([]);
+for(const [y,color] of [[242,orange],[357,cyan]]){g.beginPath();g.arc(70,y,10,0,Math.PI*2);g.fillStyle=color;g.fill();g.strokeStyle='white';g.lineWidth=3;g.stroke()}
+const [from,fromDetail]=routeName(d.from),[to,toDetail]=routeName(d.to);
+txt('DEPARTURE',104,232,21,muted,450);
+txt(from,104,277,39,navy,454);
+if(fromDetail)txt(fromDetail,104,304,22,muted,454,500);
+txt('DESTINATION',104,348,21,muted,450);
+txt(to,104,411,60,navy,460);
+if(toDetail)txt(toDetail,104,441,23,muted,454,500);
+rule(54,470,509);
+// V2 estimates arrival using the one speed visible on this screen;
+// preserve the original tab's planning average and the shared manual ETA.
+const manual=Boolean(d.manual.etaEnabled&&d.manual.eta);
+const eta=manual?d.manual.eta:(m.total>0?calcEta(d.dateLT,d.timeLT,m.toGo,Number(n.sog)).display:'—');
+const [date,time]=eta.split(' ');
+const etaDate=new Date(date+'T12:00');
+const etaLabel=Number.isFinite(etaDate.getTime())?etaDate.toLocaleDateString('en-GB',{day:'numeric',month:'short'}):'—';
+txt('ESTIMATED ARRIVAL',54,512,23,muted);
+txt(etaLabel,50,594,75,navy,280);
+if(time)txt(time+' LT',338,585,43,navy,225);
+const etaAt=new Date(date+'T'+(time||'00:00')+':00');
+const hours=(etaAt-report)/3600000;
+if(Number.isFinite(hours)&&hours>=0)txt(Math.floor(hours/24)+'d '+Math.floor(hours%24)+'h to arrival',54,633,26,muted,510,500);
+else txt(time?'ETA has passed':'ETA unavailable',54,633,26,muted,510,500);
+txt(manual?'Manual ETA':'At current speed',54,663,20,muted,510,500);
+txt('VOYAGE PROGRESS',54,718,21,muted);
+g.textAlign='right';txt(Math.round(m.progress)+'%',563,724,34,cyan,120);g.textAlign='left';
+box(54,746,509,14,'#d0e3ed',7);if(m.progress>0)box(54,746,509*clamp(m.progress/100,0,1),14,cyan,7);
+if(msg){box(831,748,1056,43,'#ffffffed',8);txt(msg,852,776,22,muted,1010)}
+else if(ready){
+ const x=1390,y=745;box(x,y,497,49,'#f9fdfff0',10);
+ g.strokeStyle=orange;g.lineWidth=4;g.beginPath();g.moveTo(x+17,y+24);g.lineTo(x+45,y+24);g.stroke();
+ txt('Sailed',x+55,y+30,17,muted,90);
+ g.strokeStyle='#087baf';g.setLineDash([6,5]);g.beginPath();g.moveTo(x+130,y+24);g.lineTo(x+158,y+24);g.stroke();g.setLineDash([]);
+ txt('Remaining',x+170,y+30,17,muted,106);
+ txt('Depths in metres',x+304,y+30,17,muted,178,500);
+}
+g.fillStyle='#e4f0f7';g.fillRect(0,810,1920,270);
+const vals=[Number(n.sog).toFixed(1)+' kn',String(Math.round(n.cog)).padStart(3,'0')+'°',fmt(m.sailed)+' NM',fmt(m.toGo)+' NM',fmt(m.total)+' NM',fmtLat(d.position.lat)];
+['SPEED','COURSE','DISTANCE SAILED','DISTANCE TO GO','TOTAL DISTANCE','CURRENT POSITION'].forEach((label,i)=>{
+ let x=15+316*i;box(x,830,304,184,'#ffffff');txt(label,x+20,877,23,muted,265);
+ txt(vals[i],x+20,i===5?934:965,i===5?34:49,navy,266);
+ if(i===5)txt(fmtLon(d.position.lon),x+20,978,34,navy,266)
+});
+txt('CREW INFORMATION ONLY  ·  NOT FOR NAVIGATION',30,1054,20,muted,850);
+g.textAlign='right';txt('© OpenStreetMap contributors  ·  Open Waters Seamap / Seascape',1890,1054,19,muted,900);g.textAlign='left';
+g.fillStyle='#009cbb';g.fillRect(0,810,1920*(seconds%70)/70,6);
 }
 function tick(now){if(panel.hidden)return;
 if(now-previous>=32){if(!paused&&ready){seconds+=Math.min(100,now-previous)/1000;if(mode===0||mode===4)camera()}
