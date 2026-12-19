@@ -20,6 +20,7 @@ css.textContent=`
 #vw-page .vw-dp-fields[hidden]{display:none}
 #vw-page .vw-dp-fields input{min-width:0;width:100%;box-sizing:border-box}
 #vw-page .vw-dp-fields button{grid-column:1/-1;justify-self:start;padding:6px 10px}
+#vw-page #vw-offset{width:100%;min-width:0;background:#122a3d;color:#fff;padding:9px;border:1px solid #365269;border-radius:8px;font:inherit;font-size:14px}
 #vw-page .vw-date-field{display:grid;gap:6px}
 #vw-page .vw-date-row{position:relative;display:flex;gap:6px;align-items:stretch;flex-wrap:wrap}
 #vw-page .vw-date-row #vw-date{flex:1;min-width:100px;width:auto}
@@ -47,6 +48,26 @@ const HOURLY_HOURS=Array.from({length:FORECAST_END_OFFSET+1},(_,h)=>h);
 // Twenty hours of forecast time plus a three-hour-equivalent final hold.
 const TIMELINE_HOURS=FORECAST_END_OFFSET+3;
 const hourLabel=h=>String((FORECAST_START_HOUR+h)%24).padStart(2,"0")+":00";
+// Signed UTC offset, not the opposite-signed nautical zone description.
+// Whole-hour choices are listed first; fractional choices remain available.
+function parseOffset(value){
+ if(String(value??"").trim()==="")return NaN;
+ const n=Number(value);
+ return Number.isFinite(n)&&n>=-12&&n<=14&&Number.isInteger(n*4)?n:NaN;
+}
+function offsetLabel(n){
+ if(!n)return "UTC±00:00";
+ const minutes=Math.round(Math.abs(n)*60);
+ return "UTC"+(n>0?"+":"−")+String(Math.floor(minutes/60)).padStart(2,"0")+":"+String(minutes%60).padStart(2,"0")+(n>0?" (East / ahead)":" (West / behind)");
+}
+function offsetOption(n){return '<option value="'+n+'">'+offsetLabel(n)+'</option>';}
+const offsetEast=Array.from({length:14},(_,i)=>i+1),offsetWest=Array.from({length:12},(_,i)=>-i-1);
+const offsetFractional=[...Array.from({length:56},(_,i)=>(i+1)/4),...Array.from({length:48},(_,i)=>-(i+1)/4)].filter(n=>!Number.isInteger(n));
+function offsetExample(n){
+ if(!Number.isFinite(n))return "Choose the offset shown by the ship’s clock.";
+ const mins=720+n*60,clock=((mins%1440)+1440)%1440;
+ return "Example: 12:00 UTC = "+String(Math.floor(clock/60)).padStart(2,"0")+":"+String(clock%60).padStart(2,"0")+" LT"+(mins>=1440?" (next day)":mins<0?" (previous day)":"");
+}
 const page=document.createElement("section");page.id="vw-page";page.hidden=true;
 page.innerHTML=`<div class="topbar vw-toolbar"><h1 id="vw-title">NORMAND MAXIMUS — WEATHER FORECAST</h1><div class="vw-controls"><button id="vw-generate" class="primary">Generate Forecast</button><button id="vw-play">Preview Full Day</button><button id="vw-png">Export PNG</button><button id="vw-video" class="primary">Export Video</button></div></div>
 <div class="vw-grid"><section class="canvas-card"><canvas id="vw-canvas" width="1920" height="1080" aria-label="Animated marine weather forecast"></canvas><div class="vw-progress"><div id="vw-bar"></div></div><div class="vw-scenes">${CARD_HOURS.map(h=>`<button data-scene="${h}">${hourLabel(h)}</button>`).join("")}<button id="vw-pause">Pause</button></div></section>
@@ -59,7 +80,7 @@ page.innerHTML=`<div class="topbar vw-toolbar"><h1 id="vw-title">NORMAND MAXIMUS
 <button id="vw-dp-copy" type="button">Use Voyage Position</button>
 <p id="vw-dp-note" class="small" style="grid-column:1/-1;margin:0">Illustrative DP scene: cable lay, crane cycle, day shapes, red-white-red lights and work lights; not actual vessel status.</p>
 </div>
-<label>Vessel time zone (UTC offset in hours, e.g. +2 or -3.5)<input id="vw-offset" type="number" step="0.25" min="-12" max="14" placeholder="Confirm vessel UTC offset"></label>
+<label>Vessel time zone (UTC offset)<select id="vw-offset" aria-describedby="vw-offset-example"><option value="">Select UTC offset</option>${offsetOption(0)}<optgroup label="East (+) — ahead of UTC">${offsetEast.map(offsetOption).join("")}</optgroup><optgroup label="West (−) — behind UTC">${offsetWest.map(offsetOption).join("")}</optgroup><optgroup label="Fractional UTC offsets">${offsetFractional.map(offsetOption).join("")}</optgroup></select><span id="vw-offset-example" class="small"></span></label>
 <div class="vw-date-field"><label for="vw-date">Forecast day (vessel local date)</label><div class="vw-date-row"><input id="vw-date" type="text" placeholder="DD.MM.YY" autocomplete="off" aria-label="Forecast day DD.MM.YY"><button id="vw-date-open" type="button" aria-label="Choose forecast day">Calendar</button><input id="vw-date-picker" type="date" tabindex="-1" aria-label="Forecast calendar"></div></div>
 <label>Video duration<select id="vw-duration" style="background:#122a3d;color:white;padding:9px;border:1px solid #365269;border-radius:8px"><option value="60" selected>60 seconds</option><option value="45">45 seconds</option><option value="40">40 seconds</option><option value="90">90 seconds</option></select></label>
 <label class="vw-check" id="vw-christmas-option"><input id="vw-christmas" type="checkbox" checked><span>Christmas Santa flyby (1–26 December only). Appears just before midnight in previews and exported videos.</span></label>
@@ -106,8 +127,11 @@ const demo=HOURLY_HOURS.map(h=>{
  return row;
 });
 let data=demo, source="DEMO • FICTIONAL WEATHER", stamp="", forecastKey="", mode="demo", active=false, playing=true, elapsed=0, last=0, busy=false, recording=false, navSnapshot=null;
-const storedOffset=localStorage.getItem("voyage-weather-offset-v1");
-if(storedOffset!==null)$("offset").value=storedOffset;
+const storedOffset=parseOffset(localStorage.getItem("voyage-weather-offset-v1"));
+if(Number.isFinite(storedOffset))$("offset").value=String(storedOffset);
+function readOffset(){return parseOffset($("offset").value);}
+function updateOffsetExample(){$("offset-example").textContent=offsetExample(readOffset());}
+updateOffsetExample();
 $("christmas").checked=localStorage.getItem("voyage-weather-christmas-v1")!=="off";
 $("christmas").onchange=()=>{localStorage.setItem("voyage-weather-christmas-v1",$("christmas").checked?"on":"off");if(active&&!recording)draw(elapsed);};
 function dateString(ms){return new Date(ms).toISOString().slice(0,10);}
@@ -189,7 +213,7 @@ function fixedPosition(){
 }
 function signature(n){
  const input=fixedEnabled()?{vessel:n.vessel,position:[parseFixedCoord($("dp-lat").value,"lat"),parseFixedCoord($("dp-lon").value,"lon")]}:n;
- return JSON.stringify([weatherOperatingMode(),input,$("offset").value,forecastDate()]);
+ return JSON.stringify([weatherOperatingMode(),input,readOffset(),forecastDate()]);
 }
 function status(s){$("status").textContent=s;}
 function copyVoyagePosition(n){
@@ -199,7 +223,7 @@ function copyVoyagePosition(n){
 }
 function updateAutoDate(n){
  if(!$("date").value||$("date").dataset.auto==="1"){
-  const off=$("offset").valueAsNumber;
+  const off=readOffset();
   const today=dateString(Date.now()+(Number.isFinite(off)?off:0)*3600000);
   // Default to the current vessel-local day, without rolling over at 04:00.
   // Never default to a day before the voyage update in transit.
@@ -232,8 +256,8 @@ if(!weather)render();else{last=performance.now();draw(elapsed);}
 }
 $("voyage").onclick=()=>switchTab(false);$("weather").onclick=()=>switchTab(true);
 function getPlan(n,hours=HOURLY_HOURS){
-const off=$("offset").valueAsNumber, date=forecastDate();
-if(!Number.isFinite(off)||off<-12||off>14)throw Error("Enter and confirm the vessel's UTC offset.");
+const off=readOffset(), date=forecastDate();
+if(!Number.isFinite(off)||off<-12||off>14)throw Error("Select the vessel's UTC offset.");
 if(!date)throw Error("Enter a valid forecast day in DD.MM.YY format.");
 const first=localMs(date,hourLabel(0));
 if(!Number.isFinite(first))throw Error("Select a valid forecast day.");
@@ -305,7 +329,7 @@ for(const [id,axis] of [["dp-lat","lat"],["dp-lon","lon"]]){
  $(id).oninput=invalidatePosition;
  $(id).onblur=()=>{const v=parseFixedCoord($(id).value,axis);if(Number.isFinite(v))$(id).value=formatFixedCoord(v,axis);};
 }
-$("offset").onchange=()=>{localStorage.setItem("voyage-weather-offset-v1",$("offset").value);updateAutoDate(navSnapshot||snapshot());invalidate();};
+$("offset").onchange=()=>{localStorage.setItem("voyage-weather-offset-v1",$("offset").value);updateOffsetExample();updateAutoDate(navSnapshot||snapshot());invalidate();};
 $("date").oninput=()=>{$("date").dataset.auto="0";invalidate();};
 $("date").onblur=()=>{const iso=forecastDate();if(iso)setForecastDate(iso);};
 $("date-open").onclick=()=>{
