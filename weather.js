@@ -496,8 +496,8 @@ function cranePose(progress,docked=false){
  const smooth=(a,b)=>{const t=clampV((progress-a)/(b-a),0,1);return t*t*(3-2*t);};
  const lift=smooth(.08,.27)*(1-smooth(.79,.94));
  if(lift<=0)return null;
- const lower=smooth(.35,.52)*(1-smooth(.60,.74))*(docked?.5:1);
- return {lift,angle:55*Math.PI/180*lift,yaw:0,lower,docked,wheelAngle:-lower*Math.PI*4,
+ const lower=smooth(.35,.52)*(1-smooth(.60,.74));
+ return {lift,angle:55*Math.PI/180*lift,yaw:0,lower,docked,wheelAngle:-lower*Math.PI*4*(docked?.82:1),
   hookOpacity:smooth(.29,.34)*(1-smooth(.74,.79))};
 }
 function dpSceneEnabled(){return dpEnabled()&&(mode==="demo"||data[0]?.stationary===true);}
@@ -561,11 +561,11 @@ function movingCrane(night,pose,toX,toY,scale){
  for(let j=0;j<8;j++){const a=j*Math.PI/4+wheelAngle;line(wheel,[wheel[0]+rx*Math.cos(a),wheel[1]+ry*Math.sin(a)],"#ffc322",6);}
  const anchor=B(1084,386),tip=B(939,552);
  for(const [x,y,w] of [[1871,146,6.8],[1871,166,6.8],[1767,267,7.2]])line(P(x,y),anchor,"#39434c",w);
- // Hoist cable is vertical in the ship-relative view. The hook passes
- // below the waterline and is clipped, never drawn through the foreground sea.
+ // Hoist cable is vertical in the ship-relative view. In Docked the hook
+ // stops at deck level; in DP it passes below the waterline and is clipped.
  if(hookOpacity>0){
   c.globalAlpha=hookOpacity;
-  const water=705,targetY=pose.docked?water:water+74, hookY=tip[1]+30+(targetY-tip[1]-30)*lower;
+  const water=705,deckY=619,targetY=pose.docked?deckY-24:water+74, hookY=tip[1]+30+(targetY-tip[1]-30)*lower;
   c.save();c.beginPath();c.rect(-500,-1200,3500,water+1200);c.clip();
   line(tip,[tip[0],hookY],"#39434c",3.5);
   const x=tip[0],y=hookY;
