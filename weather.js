@@ -49,9 +49,8 @@ page.innerHTML=`<div class="topbar vw-toolbar"><h1 id="vw-title">NORMAND MAXIMUS
 <label>Latitude<input id="vw-dp-lat" type="text" autocomplete="off" placeholder="N36°22.1 or 36.36833"></label>
 <label>Longitude<input id="vw-dp-lon" type="text" autocomplete="off" placeholder="E017°30.2 or 17.50333"></label>
 <button id="vw-dp-copy" type="button">Use Voyage Position</button>
-<label>Crane boom angle (°)<input id="vw-crane-angle" type="number" min="25" max="75" step="5" value="75"></label>
-<label>Crane slew angle (°)<input id="vw-crane-slew" type="number" min="0" max="45" step="5" value="45"></label>
-<p class="small" style="grid-column:1/-1;margin:0">Illustrative crane cycle runs automatically in ON DP forecasts.</p>
+<label>Crane boom angle (°)<input id="vw-crane-angle" type="number" min="25" max="55" step="5" value="55"></label>
+<p class="small" style="grid-column:1/-1;margin:0">Illustrative DP scene: cable lay, crane cycle and red-white-red lights; not actual vessel status.</p>
 </div>
 <label>Vessel time zone (UTC offset in hours, e.g. +2 or -3.5)<input id="vw-offset" type="number" step="0.25" min="-12" max="14" placeholder="Confirm vessel UTC offset"></label>
 <label>Forecast day (vessel local date)<input id="vw-date" type="date"></label>
@@ -282,7 +281,7 @@ try{
 }
 async function request(host,path,p,fields,weather){return (await requestSeries(host,path,[p],fields,weather))[0];}
 function setButtons(){
-for(const id of ["generate","manual-apply","play","png","video","pause","offset","date","duration","license","christmas","dp","dp-lat","dp-lon","dp-copy","crane-angle","crane-slew"])$(id).disabled=busy||recording;
+for(const id of ["generate","manual-apply","play","png","video","pause","offset","date","duration","license","christmas","dp","dp-lat","dp-lon","dp-copy","crane-angle"])$(id).disabled=busy||recording;
 for(const b of page.querySelectorAll("[data-scene]"))b.disabled=busy||recording;
 }
 function accept(d,src,key,kind){data=d;source=src;forecastKey=key;mode=kind;stamp=new Date().toISOString();elapsed=0;playing=true;$("pause").textContent="Pause";last=performance.now();}
@@ -482,24 +481,24 @@ const SHIP_ART_WIDTH=620;
 const SHIP_ART_SCALE=SHIP_ART_WIDTH/SHIP_ART_CROP.w;
 const SHIP_ART_LEFT=5, SHIP_ART_BOTTOM=244;
 // Deterministic cycle: preview, pause, seek and export use the same timeline.
-function cranePose(progress,angle=75,slew=45){
+function cranePose(progress,angle=55){
  const smooth=(a,b)=>{const t=clampV((progress-a)/(b-a),0,1);return t*t*(3-2*t);};
  const lift=smooth(.08,.27)*(1-smooth(.79,.94));
  if(lift<=0)return null;
- const turn=smooth(.13,.31)*(1-smooth(.74,.90));
  const lower=smooth(.35,.52)*(1-smooth(.60,.74));
- return {lift,angle:angle*Math.PI/180*lift,yaw:slew*Math.PI/180*turn,lower,
+ return {lift,angle:angle*Math.PI/180*lift,yaw:0,lower,wheelAngle:-lower*Math.PI*4,
   hookOpacity:smooth(.29,.34)*(1-smooth(.74,.79))};
 }
+function dpSceneEnabled(){return dpEnabled()&&(mode==="demo"||data[0]?.stationary===true);}
 function activeCrane(progress){
- if(!dpEnabled()||!(mode==="demo"||data[0]?.stationary))return null;
+ if(!dpSceneEnabled())return null;
  const setting=(id,def,min,max)=>{const raw=$(id).value;return clampV(raw!==""&&Number.isFinite(Number(raw))?Number(raw):def,min,max);};
- return cranePose(progress,setting("crane-angle",75,25,75),setting("crane-slew",45,0,45));
+ return cranePose(progress,setting("crane-angle",55,25,55));
 }
 // Reuse the original lattice-boom artwork. Its pivot and the new cable
 // anchors are projected in ship coordinates; the IMECA tower never rotates.
 function movingCrane(night,pose,toX,toY,scale){
- const {angle,yaw,lower,hookOpacity}=pose;
+ const {angle,yaw,lower,hookOpacity,wheelAngle}=pose;
  c.save();c.translate(toX(0),toY(0));c.scale(scale,scale);
  const shade=1-.32*clampV(night,0,1);c.filter="brightness("+shade+")";
  const px=1830,py=438, cs=Math.cos(yaw),sn=Math.sin(yaw);
@@ -526,10 +525,6 @@ function movingCrane(night,pose,toX,toY,scale){
   poly([[x1,y],[x2,y],[x2,y+12],[x1,y+12]].map(([x,y])=>P(x,y)),"#d49608");
   poly([[x1,y-6],[x2,y-6],[x2,y+2],[x1,y+2]].map(([x,y])=>P(x,y)),"#ffd04a");
  }
- const wheel=P(1788,309),rx=Math.max(15,44*Math.abs(k)),ry=44;
- c.fillStyle="#b9840c";c.beginPath();c.ellipse(wheel[0],wheel[1],rx,ry,0,0,Math.PI*2);c.fill();
- c.strokeStyle="#ffc322";c.lineWidth=8;c.stroke();
- for(let j=0;j<8;j++){const a=j*Math.PI/4;line(wheel,[wheel[0]+rx*Math.cos(a),wheel[1]+ry*Math.sin(a)],"#ffc322",6);}
  // Draw the same truss image with an affine luff/slew transform, excluding
  // the fixed tower and supporting structure outside the yellow boom polygon.
  c.save();c.translate(px,py);
@@ -550,6 +545,13 @@ function movingCrane(night,pose,toX,toY,scale){
   line([a[0]-depth,a[1]+3],[b[0]-depth,b[1]+3],"#b67b09",17);
   line(a,b,"#ffc21c",12);
  }
+ const wheel=P(1788,309),rx=Math.max(15,44*Math.abs(k)),ry=44;
+ c.fillStyle="#b9840c";c.beginPath();c.ellipse(wheel[0],wheel[1],rx,ry,0,0,Math.PI*2);c.fill();
+ c.strokeStyle="#ffc322";c.lineWidth=8;c.stroke();
+ for(let j=0;j<8;j++){const a=j*Math.PI/4+wheelAngle;line(wheel,[wheel[0]+rx*Math.cos(a),wheel[1]+ry*Math.sin(a)],"#ffc322",6);}
+ const mark=wheelAngle-.6;
+ line([wheel[0]+rx*.68*Math.cos(mark),wheel[1]+ry*.68*Math.sin(mark)],
+  [wheel[0]+rx*.93*Math.cos(mark),wheel[1]+ry*.93*Math.sin(mark)],"#273238",7);
  const anchor=B(1084,386),tip=B(939,552);
  for(const [x,y,w] of [[1871,146,6.8],[1871,166,6.8],[1767,267,7.2]])line(P(x,y),anchor,"#39434c",w);
  // Hoist cable is vertical in the ship-relative view. The hook passes
@@ -567,11 +569,90 @@ function movingCrane(night,pose,toX,toY,scale){
  }
  c.restore();
 }
-function ship(night,crane=null){
+// DP-only cable-lay equipment. Coordinates match the 2172 × 724 artwork.
+// Reel motion is tied to playback progress, so preview, seeking and export agree.
+function dpCableMotion(progress){
+ const rotation=clampV(progress,0,1)*Math.PI*6;
+ return {rotation,travel:rotation*96};
+}
+function dpDeckGear(night,progress,toX,toY,scale){
+ const {rotation,travel}=dpCableMotion(progress);
+ c.save();c.translate(toX(0),toY(0));c.scale(scale,scale);
+ c.filter="brightness("+(1-.32*clampV(night,0,1))+")";
+ const poly=(pts,color)=>{c.beginPath();c.moveTo(...pts[0]);for(const pt of pts.slice(1))c.lineTo(...pt);c.closePath();c.fillStyle=color;c.fill();};
+ const line=(a,b,color,width)=>{c.strokeStyle=color;c.lineWidth=width;c.lineCap="round";c.beginPath();c.moveTo(...a);c.lineTo(...b);c.stroke();};
+ // Draw all three reels BEFORE the ship and the crane: the crane pedestal,
+ // boom and original railing therefore occlude them, never the reverse.
+ for(const [i,x] of [1550,1770,1990].entries()){
+  const y=510,r=96;
+  poly([[x-100,619],[x-75,582],[x+75,582],[x+100,619]],"#204d78");
+  rect(x-105,614,210,8,"#183c59",2);
+  circle(x+12,y-5,r,"#163f69");
+  circle(x,y,r,"#125d9e");
+  c.save();c.translate(x,y);c.rotate(i===0?rotation:0);
+  circle(0,0,r-5,"#0879cf");
+  for(let j=0;j<12;j++){
+   const a=j*Math.PI/6,ux=Math.cos(a),uy=Math.sin(a);
+   line([ux*32,uy*32],[ux*83,uy*83],"#07528e",8);
+   line([ux*77,uy*77],[ux*89,uy*89],"#172d41",8);
+  }
+  // Two non-symmetric dark blocks distinguish motion from a repeating spoke pattern.
+  c.save();c.rotate(.24);rect(53,-7,31,14,"#19252e",2);c.restore();
+  c.save();c.rotate(2.48);rect(62,-5,19,10,"#19252e",2);c.restore();
+  circle(0,0,30,"#194b78");circle(0,0,19,"#142c3c");circle(0,0,8,"#5a829b");
+  c.restore();
+ }
+ // Yellow product follows the reel, the orange guide and the tower.
+ // Markings move along the actual curve with the reel's circumferential travel.
+ c.lineCap="round";c.lineJoin="round";c.beginPath();
+ c.moveTo(1502,593);c.bezierCurveTo(1465,575,1436,554,1406,547);
+ c.quadraticCurveTo(1369,534,1350,486);
+ c.bezierCurveTo(1319,441,1312,388,1323,346);
+ c.bezierCurveTo(1331,297,1358,245,1370,194);
+ c.quadraticCurveTo(1377,163,1367,138);
+ strokeDpCable(travel);
+ // Orange inclined cable-handling unit, based on the circled reference photo.
+ // It sits forward of the reels and is not part of the crane.
+ poly([[1338,619],[1338,522],[1378,507],[1394,619]],"#c6541b");
+ poly([[1338,541],[1370,529],[1370,605],[1338,605]],"#ef7725");
+ rect(1329,609,74,13,"#af4015",2);
+ poly([[1315,458],[1328,449],[1408,525],[1418,552],[1395,559],[1310,479]],"#a6471c");
+ poly([[1320,449],[1415,531],[1400,547],[1308,468]],"#f78a29");
+ line([1321,461],[1401,536],"#ffbf57",8);
+ for(const [x,y] of [[1328,469],[1346,488],[1367,507],[1386,525],[1400,537]]){
+  circle(x,y,6,"#733e2c");
+ }
+ circle(1402,542,11,"#944016");circle(1402,542,5,"#2c363c");
+ // Continue the moving yellow cable across the guide's roller.
+ c.beginPath();c.moveTo(1430,552);c.quadraticCurveTo(1412,547,1402,542);
+ c.quadraticCurveTo(1378,532,1357,501);strokeDpCable(travel+65);
+ c.restore();
+}
+function strokeDpCable(travel){
+ c.strokeStyle="#735320";c.lineWidth=10;c.stroke();
+ c.strokeStyle="#ffe12c";c.lineWidth=7;c.stroke();
+ c.save();c.strokeStyle="#252b2b";c.lineWidth=5;
+ // Twelve equally spaced marks per turn: the cable and reel loop seamlessly.
+ const spacing=2*Math.PI*96/12;
+ c.setLineDash([14,spacing-14]);c.lineDashOffset=-travel;c.stroke();c.restore();
+}
+function dpCableExit(night,progress,toX,toY,scale){
+ const {travel}=dpCableMotion(progress);
+ c.save();c.translate(toX(0),toY(0));c.scale(scale,scale);
+ c.filter="brightness("+(1-.32*clampV(night,0,1))+")";
+ // Product reappears below the tower and extends past the near-side
+ // railing/hull to the waterline; foreground waves conceal the submerged part.
+ c.lineCap="round";c.beginPath();c.moveTo(1171,523);
+ c.quadraticCurveTo(1173,581,1175,605);c.lineTo(1177,705);
+ strokeDpCable(travel+113);
+ c.restore();
+}
+function ship(night,crane=null,dpProgress=null){
  if(!assetAvailable(shipArt)){fallbackShip(night);return;}
  const {x:sx,y:sy,w:sw,h:sh}=SHIP_ART_CROP;
  const scale=SHIP_ART_SCALE,dx=SHIP_ART_LEFT,dy=SHIP_ART_BOTTOM-sh*scale;
  const toX=x=>dx+(x-sx)*scale,toY=y=>dy+(y-sy)*scale;
+ if(dpProgress!==null)dpDeckGear(night,dpProgress,toX,toY,scale);
  c.save();
  c.imageSmoothingEnabled=true;c.imageSmoothingQuality="high";
  c.filter="brightness("+(1-.32*clampV(night,0,1))+")";
@@ -635,6 +716,7 @@ function ship(night,crane=null){
  }
  c.restore();
  }else movingCrane(night,crane,toX,toY,scale);
+ if(dpProgress!==null)dpCableExit(night,dpProgress,toX,toY,scale);
  const alpha=clampV((night-.08)/.82,0,1);
  if(alpha<=0)return;
  // Preserve the original warm wheelhouse-window lighting without baking it
@@ -663,6 +745,13 @@ function ship(night,crane=null){
  lantern(83,422,"#ffe9a8","#ffd36b",13);
  lantern(724,140,"#ffe9a8","#ffd36b",15);
  lantern(478,496,"#ff4247","#ff2838",14);
+ // Illustrative restricted-manoeuvrability signal, DP scene only.
+ // Keep the existing masthead light and show a distinct vertical R-W-R stack.
+ if(dpProgress!==null){
+  lantern(735,192,"#ff4549","#ff2838",9);
+  lantern(735,226,"#fff9ef","#fff0ca",9);
+  lantern(735,260,"#ff4549","#ff2838",9);
+ }
 }
 function weatherKind(s){return {night:s.day===0?1:0,rain:(s.code>=51&&s.code<=67||s.code>=80&&s.code<=82||s.code>=95)?1:0,snow:(s.code>=71&&s.code<=77||s.code===85||s.code===86)?1:0,fog:s.code===45||s.code===48?1:0,thunder:s.code>=95?1:0,cloud:Number.isFinite(s.cloud)?s.cloud/100:s.code===0?.05:.7};}
 // Approximate solar elevation and solar time along the predicted route.
@@ -1044,7 +1133,7 @@ if(warm>.01&&sunAlpha>.01){
  }
  c.restore();
 }
-c.save();c.translate(371,74+Math.sin(phase)*sea.heave);c.scale(.79,.79);c.translate(310,225);c.rotate(Math.sin(phase+.7)*sea.pitch);c.translate(-310,-225);ship(night,activeCrane(ms/duration));c.restore();
+c.save();c.translate(371,74+Math.sin(phase)*sea.heave);c.scale(.79,.79);c.translate(310,225);c.rotate(Math.sin(phase+.7)*sea.pitch);c.translate(-310,-225);ship(night,activeCrane(ms/duration),dpSceneEnabled()?ms/duration:null);c.restore();
 wave(271,amp*.90,phase+1.9,mix("#358eae","#173d58",night),sea.wavelength*.91,sea.foam*.82,night);
 wave(296,amp*.74,phase+3.8,mix("#237a9e","#102b44",night),sea.wavelength*.83,sea.foam*.56,night);
 // Separate layers allow precipitation types to crossfade without a sudden switch.
