@@ -1073,6 +1073,7 @@ panel.innerHTML=`<style>#vv2{background:#0b1c2d;padding:8px;border-radius:12px}#
 <div class="progress" id="vv2-record-progress"><div class="progress-top"><span id="vv2-record-text" role="status">Preparing video…</span><span id="vv2-record-time"></span></div><div class="bar"><span id="vv2-record-bar"></span></div></div>
 <div class="vv2-camera" aria-label="Camera settings">
  <label>Flyover speed<select id="vv2-camera-speed"><option value="0.5">Very slow · 0.5×</option><option value="0.75">Slow · 0.75×</option><option value="1">Normal · 1×</option><option value="1.25">Faster · 1.25×</option><option value="1.5">Fast · 1.5×</option></select></label>
+ <label>Globe spin speed<select id="vv2-globe-speed"><option value="0.25">Extra slow · 0.25×</option><option value="0.5" selected>Very slow · 0.5×</option><option value="0.75">Slow · 0.75×</option><option value="1">Normal · 1×</option><option value="1.25">Faster · 1.25×</option><option value="1.5">Fast · 1.5×</option></select></label>
  <label>Position zoom<select id="vv2-position-zoom"><option value="-1.5">Very wide</option><option value="-0.75">Wide</option><option value="0">Balanced</option><option value="0.75">Close</option><option value="1.5">Extra close</option><option value="3.5">Super close</option></select></label>
  <label>Destination zoom<select id="vv2-destination-zoom"><option value="-1.5">Very wide</option><option value="-0.75">Wide</option><option value="0">Balanced</option><option value="0.75">Close</option><option value="1.5">Extra close</option><option value="3.5">Super close</option></select></label>
  <output id="vv2-auto-duration"></output><button type="button" id="vv2-reset-camera">Reset camera</button>
@@ -1149,8 +1150,8 @@ form.onsubmit=e=>{e.preventDefault();if(![4,5].every(i=>Math.abs(parseCoord(inpu
 fields.forEach((id,i)=>el[id].value=inputs[i].value);el.etaEnabled.checked=!!inputs[8].value;applyForm();dialog.close();refresh()};
 upload.onclick=()=>{el.rtzInput.value='';el.rtzInput.click()};
 full.onclick=()=>screen.requestFullscreen();
-const CAMERA_PREF_KEY='voyageview-v2-camera-v1',GLOBE_PERIOD=25;
-const GLOBE_INTRO_TURNS=2,GLOBE_TURN_DURATION=20;
+const CAMERA_PREF_KEY='voyageview-v2-camera-v1';
+const GLOBE_INTRO_TURNS=2,GLOBE_TURN_DURATION=20,GLOBE_PERIOD=GLOBE_TURN_DURATION,DEFAULT_GLOBE_SPEED=0.5;
 const STANDARD_TIMELINE=[[20,0],[32,1],[46,1],[57,2],[69,2],[77,1],[87,3],[95,3],[105,0]].map(([end,view])=>[end+(GLOBE_INTRO_TURNS-1)*GLOBE_TURN_DURATION,view]);
 // Allocate longer Super close approaches and departures independently.
 const CAMERA_TIMELINES=[STANDARD_TIMELINE];
@@ -1160,13 +1161,14 @@ for(let mask=1;mask<4;mask++){
  CAMERA_TIMELINES.push(STANDARD_TIMELINE.map(([end,view],i)=>{added+=extra[i];return [end+added,view]}));
 }
 let CAMERA_TIMELINE=STANDARD_TIMELINE,AUTO_DURATION=STANDARD_TIMELINE.at(-1)[0];
-const speedSelect=panel.querySelector('#vv2-camera-speed'),positionZoomSelect=panel.querySelector('#vv2-position-zoom'),destinationZoomSelect=panel.querySelector('#vv2-destination-zoom'),loopOutput=panel.querySelector('#vv2-auto-duration');
-const allowedSpeed=[0.5,0.75,1,1.25,1.5],allowedZoom=[-1.5,-0.75,0,0.75,1.5,3.5];
-let prefs={pace:1,positionZoom:0,destinationZoom:0};
+const speedSelect=panel.querySelector('#vv2-camera-speed'),globeSpeedSelect=panel.querySelector('#vv2-globe-speed'),positionZoomSelect=panel.querySelector('#vv2-position-zoom'),destinationZoomSelect=panel.querySelector('#vv2-destination-zoom'),loopOutput=panel.querySelector('#vv2-auto-duration');
+const allowedSpeed=[0.5,0.75,1,1.25,1.5],allowedGlobeSpeed=[0.25,...allowedSpeed],allowedZoom=[-1.5,-0.75,0,0.75,1.5,3.5];
+let prefs={pace:1,globePace:DEFAULT_GLOBE_SPEED,positionZoom:0,destinationZoom:0};
 try {
  const saved=JSON.parse(localStorage.getItem(CAMERA_PREF_KEY)||'null');
  if(saved){
   if(allowedSpeed.includes(saved.pace))prefs.pace=saved.pace;
+  if(allowedGlobeSpeed.includes(saved.globePace))prefs.globePace=saved.globePace;
   // Migrate the former shared zoom to both settings without losing preferences.
   const legacy=allowedZoom.includes(saved.zoom)?saved.zoom:0;
   prefs.positionZoom=allowedZoom.includes(saved.positionZoom)?saved.positionZoom:legacy;
@@ -1384,9 +1386,13 @@ refreshFleetUI();
 const smoother=f=>{f=clamp(f,0,1);return f*f*f*(f*(f*6-15)+10)};
 function saveCameraPrefs(){try{localStorage.setItem(CAMERA_PREF_KEY,JSON.stringify(prefs))}catch{}}
 function selectCameraTimeline(){
- const next=CAMERA_TIMELINES[(prefs.positionZoom===3.5?1:0)+(prefs.destinationZoom===3.5?2:0)];
- if(next===CAMERA_TIMELINE)return;
- // Keep the current phase and its progress when the user changes zoom in Auto.
+ const base=CAMERA_TIMELINES[(prefs.positionZoom===3.5?1:0)+(prefs.destinationZoom===3.5?2:0)];
+ // The Auto clock is in flyover-speed units. Scale only the intro so its
+ // real duration is independent of the flyover speed, including in exports.
+ const introShift=base[0][0]*(prefs.pace/prefs.globePace-1);
+ const next=base.map(([end,view])=>[end+introShift,view]);
+ if(next.every(([end,view],i)=>end===CAMERA_TIMELINE[i][0]&&view===CAMERA_TIMELINE[i][1]))return;
+ // Keep the current phase and its progress when speeds or zoom change in Auto.
  if(mode===4){
   const t=seconds%AUTO_DURATION;
   let previousEnd=0,nextPrevious=0;
@@ -1399,7 +1405,7 @@ function selectCameraTimeline(){
  CAMERA_TIMELINE=next;AUTO_DURATION=next.at(-1)[0];
 }
 function updateCameraControls(){
- speedSelect.value=String(prefs.pace);positionZoomSelect.value=String(prefs.positionZoom);destinationZoomSelect.value=String(prefs.destinationZoom);
+ speedSelect.value=String(prefs.pace);globeSpeedSelect.value=String(prefs.globePace);positionZoomSelect.value=String(prefs.positionZoom);destinationZoomSelect.value=String(prefs.destinationZoom);
  const duration=Math.round(AUTO_DURATION/prefs.pace),mins=Math.floor(duration/60),secs=duration%60;
  loopOutput.textContent='Auto loop · '+mins+'m '+String(secs).padStart(2,'0')+'s';
 }
@@ -1484,10 +1490,11 @@ function changeZoom(changedView=0){
   if((mode===2||mode===3)&&(!changedView||mode===changedView)){paused=false;transitionToView(mode);buttons()}
  }
 }
-speedSelect.onchange=()=>{prefs.pace=Number(speedSelect.value);saveCameraPrefs();updateCameraControls()};
+speedSelect.onchange=()=>{if(exporting)return;const value=Number(speedSelect.value);if(!allowedSpeed.includes(value))return;prefs.pace=value;selectCameraTimeline();saveCameraPrefs();updateCameraControls()};
+globeSpeedSelect.onchange=()=>{if(exporting)return;const value=Number(globeSpeedSelect.value);if(!allowedGlobeSpeed.includes(value))return;prefs.globePace=value;selectCameraTimeline();saveCameraPrefs();updateCameraControls()};
 positionZoomSelect.onchange=()=>{prefs.positionZoom=Number(positionZoomSelect.value);saveCameraPrefs();changeZoom(2);updateCameraControls()};
 destinationZoomSelect.onchange=()=>{prefs.destinationZoom=Number(destinationZoomSelect.value);saveCameraPrefs();changeZoom(3);updateCameraControls()};
-panel.querySelector('#vv2-reset-camera').onclick=()=>{prefs={pace:1,positionZoom:0,destinationZoom:0};saveCameraPrefs();changeZoom();updateCameraControls()};
+panel.querySelector('#vv2-reset-camera').onclick=()=>{prefs={pace:1,globePace:DEFAULT_GLOBE_SPEED,positionZoom:0,destinationZoom:0};saveCameraPrefs();changeZoom();updateCameraControls()};
 selectCameraTimeline();updateCameraControls();
 const controls=['Globe','Full route','Current position','Destination','Auto','Pause'].map((name,i)=>{
  const b=document.createElement('button');b.textContent=name;screen.lastElementChild.append(b);
@@ -1956,7 +1963,7 @@ function renderChartFrame(){
 }
 function tick(now){if(panel.hidden)return;
  if(now-previous>=32){
-  const dt=Math.min(150,now-previous)/1000*prefs.pace;
+  const realDt=Math.min(150,now-previous)/1000,dt=realDt*prefs.pace;
   if(exporting){
    if(exportRun){
     if(Date.now()<mapRateLimitUntil){const run=exportRun;exportRun=null;run.reject(Error('Map provider rate limit reached. Wait before exporting again.'));}
@@ -1974,7 +1981,7 @@ function tick(now){if(panel.hidden)return;
    if(manualFlight){
     manualFlight.elapsed+=dt;const t=clamp(manualFlight.elapsed/manualFlight.duration,0,1);
     jumpCamera(flightPose(manualFlight.from,manualFlight.to,t));if(t>=1){manualFlight=null;seconds=0}
-   }else if(mode===0||mode===4){seconds+=dt;camera()}
+   }else if(mode===0||mode===4){seconds+=mode===0?realDt*prefs.globePace:dt;camera()}
   }
   if(!exporting&&routeRef!==state.data.route)refresh();
   if(ready){
