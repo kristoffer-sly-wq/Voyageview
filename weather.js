@@ -773,9 +773,11 @@ function dockLighting(night,toX,toY,scale,crane=null){
   const [bx,by]=boomPoint(x,y);
   circle(bx,by,7,"#dce7ec");glow(bx,by,35,"#f4fcff",6);
  }
- // Single steady red aircraft-warning lights on the two highest structures.
+ // Steady red obstruction lights on the tower, crane mast and fly-jib tip.
  glow(1236,13,39,"#ff343b",6);
  glow(1891,130,38,"#ff343b",6);
+ const [tipX,tipY]=boomPoint(939,525);
+ glow(tipX,tipY,38,"#ff343b",6);
  c.restore();
 }
 function ship(night,crane=null,dpProgress=null,docked=false){
