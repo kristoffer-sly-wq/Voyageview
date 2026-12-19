@@ -884,7 +884,18 @@ c.save();c.beginPath();c.rect(0,0,900,359);c.clip();c.translate(0,44);
 const skyGradient=c.createLinearGradient(0,-44,0,214);
 skyGradient.addColorStop(0,colors[0]);skyGradient.addColorStop(.55,colors[1]);skyGradient.addColorStop(1,colors[4]);
 rect(0,-44,900,359,skyGradient);
-if(weather.night>0){c.save();c.globalAlpha=weather.night*(1-weather.cloud*.9);for(let j=0;j<85;j++){const x=particleSeed(j,7)*900,y=-40+particleSeed(j,8)*245;circle(x,y,.65+particleSeed(j,9)*.95,"#e7f2ff");}c.restore();}
+if(weather.night>0){
+ c.save();c.globalAlpha=weather.night*(1-weather.cloud*.9);
+ // Gentle, deterministic eastward star-field drift, tied to the forecast clock.
+ // Wrap eight pixels outside the scene so stars never visibly jump at an edge.
+ const starDrift=clock*1.8;
+ for(let j=0;j<85;j++){
+  const x=(particleSeed(j,7)*900+8+starDrift)%916-8;
+  const y=-40+particleSeed(j,8)*245;
+  circle(x,y,.65+particleSeed(j,9)*.95,"#e7f2ff");
+ }
+ c.restore();
+}
 // Celestial bodies travel through the sky and disappear below the sea horizon.
 c.save();c.beginPath();c.rect(0,-44,900,258);c.clip();
 const visibility=(1-Math.pow(weather.cloud,1.3))*(1-weather.rain)*(1-weather.fog)*(1-weather.snow);
