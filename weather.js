@@ -619,11 +619,12 @@ function deckGear(night,progress,toX,toY,scale){
  c.restore();
  // Aft-facing "backpack" winch, separate from the pedestal and mounted
  // behind the crane cab at the marked position under the main boom.
- poly([[1466,443],[1548,435],[1583,438],[1595,454],[1583,477],[1468,477]],"#94641d");
- poly([[1466,443],[1548,435],[1583,438],[1590,448],[1470,453]],"#c39234");
- circle(1572,452,25,"#80571c");circle(1572,452,19,"#bc8b2f");
- for(let j=0;j<6;j++){const a=j*Math.PI/3;line([1572,452],[1572+17*Math.cos(a),452+17*Math.sin(a)],"#8d5e1b",4);}
- circle(1572,452,5,"#604a29");
+ poly([[1466,443],[1470,435],[1505,438],[1517,454],[1505,477],[1468,477]],"#94641d");
+ poly([[1466,443],[1470,435],[1505,438],[1512,448],[1470,453]],"#c39234");
+ const backpackX=1494,backpackY=452;
+ circle(backpackX,backpackY,25,"#80571c");circle(backpackX,backpackY,19,"#bc8b2f");
+ for(let j=0;j<6;j++){const a=j*Math.PI/3;line([backpackX,backpackY],[backpackX+17*Math.cos(a),backpackY+17*Math.sin(a)],"#8d5e1b",4);}
+ circle(backpackX,backpackY,5,"#604a29");
  if(onDP){
  // Draw all three reels BEFORE the ship and the crane: the crane pedestal,
  // boom and original railing therefore occlude them, never the reverse.
