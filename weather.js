@@ -56,9 +56,10 @@ page.innerHTML=`<div class="topbar vw-toolbar"><h1 id="vw-title">NORMAND MAXIMUS
 <label class="vw-check" id="vw-christmas-option"><input id="vw-christmas" type="checkbox" checked><span>Christmas Santa flyby (1–26 December only). Appears just before midnight in previews and exported videos.</span></label>
 <label class="vw-check"><input id="vw-license" type="checkbox"><span>Use Open-Meteo's free endpoint only for eligible non-commercial testing. <a href="https://open-meteo.com/en/pricing" target="_blank" rel="noopener">Licence terms</a>. Production/company use requires an appropriate licence and secure API setup.</span></label>
 <div id="vw-status" role="status" class="vw-status">Demo forecast • illustrative values only.</div>
-<table class="vw-table"><thead><tr><th>Time LT</th><th id="vw-position-heading">Predicted position</th><th>NM ahead</th></tr></thead><tbody id="vw-positions"></tbody></table>
+<table class="vw-table"><thead><tr><th>Time LT</th><th id="vw-position-heading">Route position</th><th>NM from update</th></tr></thead><tbody id="vw-positions"></tbody></table>
+<p id="vw-past-note" class="small" hidden>* Earlier route position estimated from the latest update, not an observed position.</p>
 <details><summary>Manual forecast (licensed bridge source)</summary><p class="small">Enter six JSON objects in order ${CARD_HOURS.map(h=>hourLabel(h).slice(0,2)).join("/")}, or ${HOURLY_HOURS.length} hourly objects from ${hourLabel(0)} through ${hourLabel(FORECAST_END_OFFSET)} (the following midnight). Six-point manual forecasts use interpolated animation between supplied values. Required keys: temp (°C), wind (kn), gust (kn), direction (degrees true, from), wave (m), period (s), code (WMO weather code), cloud (%), day (1 or 0). Optional swell (m) and pressure (mean sea-level air pressure, hPa). Values may be null if unavailable. Source and validity must be checked before export.</p><label>Source<input id="vw-source" placeholder="Forecast provider / issue time"></label><label>Forecast data<textarea id="vw-manual" rows="6" placeholder='[{"temp":15,"wind":12,"gust":18,"direction":315,"wave":0.9,"period":6,"code":2,"cloud":50,"day":1,"pressure":1017}, ...]'></textarea></label><button id="vw-manual-apply">Apply manual forecast</button></details>
-<p class="small">In transit, forecasts follow the imported RTZ at constant SOG. ON DP uses a single fixed position for the whole forecast. Six selected times are shown in the bottom cards. Ship time offset is held constant during this forecast. Crew information only — not for navigation or operational decisions. Data: <a href="https://open-meteo.com/" target="_blank" rel="noopener">Open-Meteo</a> (when using API). Animation is illustrative, not a prediction of ship motion.</p></aside></div>`;
+<p class="small">In transit, forecasts follow the imported RTZ at constant SOG. Earlier hours on the position update date use back-estimated route positions, not recorded track or observed weather. ON DP uses a single fixed position for the whole forecast. Six selected times are shown in the bottom cards. Ship time offset is held constant during this forecast. Crew information only — not for navigation or operational decisions. Data: <a href="https://open-meteo.com/" target="_blank" rel="noopener">Open-Meteo</a> (when using API). Animation is illustrative, not a prediction of ship motion.</p></aside></div>`;
 shell.append(page);
 const $=id=>document.getElementById("vw-"+id);
 const canvas=$("canvas"), c=canvas.getContext("2d");
@@ -110,7 +111,7 @@ function displayDate(iso){
  return day+suffix+" "+["Jan","Feb","Mar","Apr","May","Jun","Jul","Aug","Sep","Oct","Nov","Dec"][month-1]+" "+m[1];
 }
 function localMs(d,t){return Date.parse(d+"T"+t+":00Z");}
-function upcomingDate(d){const time=localMs(d.dateLT,d.timeLT);return dateString(time+(d.timeLT>hourLabel(0)?86400000:0));}
+function upcomingDate(d,vesselToday=d.dateLT){return d.dateLT>vesselToday?d.dateLT:vesselToday;}
 function snapshot(){
 const d=state.data;
 return {vessel:d.vessel,dateLT:d.dateLT,timeLT:d.timeLT,position:{...d.position},sog:Number(d.navigation.sog),pts:routePts().filter(p=>p.every(Number.isFinite))};
@@ -157,15 +158,17 @@ function copyVoyagePosition(n){
 function updateAutoDate(n){
  if(!$("date").value||$("date").dataset.auto==="1"){
   const off=$("offset").valueAsNumber;
-  // A stationary forecast is independent of the last voyage update.
-  $("date").value=dpEnabled()?dateString(Date.now()+(Number.isFinite(off)?off:0)*3600000):upcomingDate(n);
+  const today=dateString(Date.now()+(Number.isFinite(off)?off:0)*3600000);
+  // Default to the current vessel-local day, without rolling over at 04:00.
+  // Never default to a day before the voyage update in transit.
+  $("date").value=dpEnabled()?today:upcomingDate(n,Number.isFinite(off)?today:n.dateLT);
   $("date").dataset.auto="1";
  }
 }
 function updateModeSummary(n){
  $("dp-fields").hidden=!dpEnabled();
  $("input-mode").textContent=dpEnabled()?"Fixed-position forecast":"Shared voyage inputs";
- $("position-heading").textContent=dpEnabled()?"Fixed position":"Predicted position";
+ $("position-heading").textContent=dpEnabled()?"Fixed position":"Route position";
  $("inputs").textContent=n.vessel+"\n"+(dpEnabled()?"ON DP • One position for all forecast times":n.dateLT+" "+n.timeLT+" LT • "+fmtLat(n.position.lat)+" "+fmtLon(n.position.lon)+"\nSOG "+n.sog.toFixed(1)+" kn • "+n.pts.length+" route points");
 }
 function sync(){
@@ -201,7 +204,8 @@ if(dpEnabled()){
 if(!Number.isFinite(n.sog)||n.sog<0||!Number.isFinite(n.position.lat)||!Number.isFinite(n.position.lon))throw Error("Check voyage position and SOG.");
 if(n.pts.length<2&&n.sog>0)throw Error("Import the RTZ route in Voyage Update.");
 const base=localMs(n.dateLT,n.timeLT);
-if(!Number.isFinite(base)||!Number.isFinite(first)||first<base)throw Error(hourLabel(0)+" must be at or after the position update time.");
+if(!Number.isFinite(base))throw Error("Check the voyage position update date and time.");
+if(date<n.dateLT)throw Error("Select the position update date or a later date.");
 if(first-base>48*3600000)throw Error("Update the vessel position before forecasting this date.");
 const pos=[n.position.lat,n.position.lon];
 // Unwrap longitudes for the existing route projection to work across the date line.
@@ -213,18 +217,27 @@ const routeStart=proj?Math.max(0,Math.min(total,proj.distanceFromStart)):0;
 const startDist=proj?proj.distanceNm:0;
 const plan=hours.map(h=>{
  const lt=first+h*3600000, utc=lt-off*3600000, dist=(lt-base)/3600000*n.sog;
- let p=pos;
- if(n.sog>0&&proj&&dist>0){
- if(dist<startDist&&startDist>0){const f=dist/startDist;p=[pos[0]+(proj.projected[0]-pos[0])*f,pos[1]+shortLon(pos[1],proj.projected[1])*f];}
- else p=pointAlongRoute(pts,total?Math.min(1,(routeStart+Math.max(0,dist-startDist))/total):0);
+ let p=pos,routeDist=routeStart;
+ const earlier=lt<base;
+ if(n.sog>0&&proj&&dist!==0){
+  // Use the same constant-SOG assumption in either time direction. Near
+  // an off-route position interpolate to the nearest route segment.
+  const travel=Math.abs(dist);
+  if(travel<startDist&&startDist>0){
+   const f=travel/startDist;p=[pos[0]+(proj.projected[0]-pos[0])*f,pos[1]+shortLon(pos[1],proj.projected[1])*f];
+  }else{
+   routeDist=routeStart+Math.sign(dist)*Math.max(0,travel-startDist);
+   p=pointAlongRoute(pts,total?Math.max(0,Math.min(1,routeDist/total)):0);
+  }
  }
- return {hourOffset:h,label:hourLabel(h),date:dateString(lt),utc,lat:p[0],lon:normLon(p[1]),dist,atEnd:n.sog>0&&!!proj&&routeStart+Math.max(0,dist-startDist)>=total};
+ return {hourOffset:h,label:hourLabel(h),date:dateString(lt),utc,lat:p[0],lon:normLon(p[1]),dist,earlier,atStart:earlier&&n.sog>0&&!!proj&&Math.abs(dist)>=startDist&&routeDist<=0,atEnd:!earlier&&n.sog>0&&!!proj&&dist>=startDist&&routeDist>=total};
 });
- return {plan,warning:(startDist>3?"Position is "+startDist.toFixed(1)+" NM off the route; forecast assumes return to nearest route segment. ":"")+(plan.some(p=>p.atEnd)?"Some forecast points reach route end; position held there.":"")};
+ return {plan,warning:(plan.some(p=>p.earlier)?"Earlier times use back-estimated positions at the entered SOG, not actual track or observed weather. ":"")+(startDist>3?"Position is "+startDist.toFixed(1)+" NM off the route; uses nearest route segment. ":"")+(plan.some(p=>p.atStart)?"Some earlier points reach route start; position held there. ":"")+(plan.some(p=>p.atEnd)?"Some forecast points reach route end; position held there.":"")};
 }
 function showPlan(plan){
 const fixed=plan[0]?.stationary;
-$("positions").replaceChildren(...(fixed?plan.slice(0,1):plan.filter(p=>CARD_HOURS.includes(p.hourOffset))).map(p=>{const tr=document.createElement("tr");for(const v of [fixed?"All times":p.label,fmtLat(p.lat)+" "+fmtLon(p.lon),p.dist.toFixed(0)]){const td=document.createElement("td");td.textContent=v;tr.append(td);}return tr;}));
+$("past-note").hidden=!plan.some(p=>p.earlier);
+$("positions").replaceChildren(...(fixed?plan.slice(0,1):plan.filter(p=>CARD_HOURS.includes(p.hourOffset))).map(p=>{const tr=document.createElement("tr");for(const v of [fixed?"All times":p.label+(p.earlier?" *":""),fmtLat(p.lat)+" "+fmtLon(p.lon),p.dist.toFixed(0)]){const td=document.createElement("td");td.textContent=v;tr.append(td);}return tr;}));
 }
 function invalidate(){
 if(mode!=="demo")status("Settings changed. Generate a new forecast before export.");
@@ -232,6 +245,7 @@ if(mode!=="demo")status("Settings changed. Generate a new forecast before export
 function invalidatePosition(){
  forecastKey="";
  $("positions").replaceChildren();
+ $("past-note").hidden=true;
  if(mode!=="demo")invalidate();else status(dpEnabled()?"Enter or confirm the fixed position, then generate the forecast.":"Generate a route forecast or use manual weather data.");
 }
 $("dp").onchange=()=>{
@@ -241,7 +255,7 @@ $("dp").onchange=()=>{
 };
 $("dp-copy").onclick=()=>{copyVoyagePosition(navSnapshot||snapshot());invalidatePosition();};
 for(const id of ["dp-lat","dp-lon"])$(id).oninput=invalidatePosition;
-$("offset").onchange=()=>{localStorage.setItem("voyage-weather-offset-v1",$("offset").value);if(dpEnabled())updateAutoDate(navSnapshot||snapshot());invalidate();};
+$("offset").onchange=()=>{localStorage.setItem("voyage-weather-offset-v1",$("offset").value);updateAutoDate(navSnapshot||snapshot());invalidate();};
 $("date").onchange=()=>{$("date").dataset.auto="0";invalidate();};
 const atmospheric=["temperature_2m","weather_code","wind_speed_10m","wind_gusts_10m","wind_direction_10m","cloud_cover","is_day","pressure_msl"];
 const marine=["wave_height","wave_period","swell_wave_height","swell_wave_direction","wave_direction"];
@@ -1031,7 +1045,7 @@ for(let j=0;j<CARD_HOURS.length;j++){
 }
 text(mode==="demo"?source:source+" · Retrieved "+stamp.slice(0,16).replace("T"," ")+" UTC",20,491,10,"#526e80",500,"left",580);
 text("CREW INFORMATION ONLY",880,491,10,"#526e80",600,"right");
-if(s.date)text((s.stationary?"Fixed position ":"Predicted ")+fmtLat(s.lat)+" "+fmtLon(s.lon),880,503,9,"#526e80",500,"right");
+if(s.date)text((s.stationary?"Fixed position ":s.earlier?"Estimated earlier position ":"Predicted ")+fmtLat(s.lat)+" "+fmtLon(s.lon),880,503,9,"#526e80",500,"right");
 $("bar").style.width=(progress*100)+"%";page.querySelectorAll("[data-scene]").forEach(el=>el.classList.toggle("active",Number(el.dataset.scene)===CARD_HOURS[cardIndex]));
 }
 function tick(now){const dt=Math.min(100,Math.max(0,now-last));last=now;if(active&&!recording){if(playing)elapsed=(elapsed+dt)%(Number($("duration").value)*1000);draw(elapsed);}requestAnimationFrame(tick);}
