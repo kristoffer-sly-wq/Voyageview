@@ -1494,13 +1494,36 @@ if(!docked&&warm>.01&&sunAlpha>.01){
  }
  c.restore();
 }
+// Vary the strike location for each flash, behind the ship and foreground weather.
+const stormTime=t+1.4;
+const flashPhase=stormTime%6.8;
+if(weather.thunder>.05&&flashPhase<.65){
+ const strike=Math.floor(stormTime/6.8);
+ const zone=(strike*2+2)%5;
+ const x=100+zone*175+(particleSeed(strike,41)-.5)*65;
+ const y=30+particleSeed(strike,42)*90;
+ const glow=Math.exp(-flashPhase*7)*weather.thunder;
+ c.save();
+ c.translate(x,y);
+ c.globalAlpha=glow*.42;
+ const light=c.createRadialGradient(0,20,5,0,20,170);
+ light.addColorStop(0,"#d9e8ff");
+ light.addColorStop(1,"#d9e8ff00");
+ rect(-170,-150,340,340,light);
+ c.globalAlpha=glow;
+ c.scale(strike%2===0?1:-1,.75+particleSeed(strike,43)*.35);
+ stroke("M0 0L-21 36L-7 32L-32 74L-19 69L-42 107M-21 36L-39 54L-36 71","#fff0bd",3.1);
+ c.restore();
+}
 c.save();c.translate(371,74+tide+Math.sin(phase)*sea.heave);c.scale(.79,.79);c.translate(310,225);c.rotate(Math.sin(phase+.7)*sea.pitch);c.translate(-310,-225);ship(night,activeCrane(ms/duration),dpSceneEnabled()?ms/duration:null,docked);c.restore();
 if(docked)drawDockedWaterForeground(night,tide);
 else{
  wave(271,amp*.90,phase+1.9,mix("#358eae","#173d58",night),sea.wavelength*.91,sea.foam*.82,night);
  wave(296,amp*.74,phase+3.8,mix("#237a9e","#102b44",night),sea.wavelength*.83,sea.foam*.56,night);
 }
-// Separate layers allow precipitation types to crossfade without a sudden switch.
+// Use the same accumulated wind travel as the clouds. Rain falls faster
+// than snow, so the two layers have different angles at the same wind speed.
+const windDrift=2+Math.max(0,Number.isFinite(wind)?wind:0)*.85;
 if(weather.rain>0){
  c.save();c.beginPath();c.rect(0,-44,900,359);c.clip();
  // Independent, deterministic particle seeds avoid the previous repeating diagonal rows.
@@ -1509,31 +1532,23 @@ if(weather.rain>0){
    const near=j%3===0, speed=(near?155:105)+particleSeed(j,2)*100;
    const fall=particleSeed(j,1)*410+t*speed;
    const y=((fall%410)+410)%410-65;
-   const dx=(.16+Math.min(35,wind)*.012);
-   const rawX=particleSeed(j,0)*980-y*dx;
+   const slope=windDrift*2.8/speed;
+   const rawX=particleSeed(j,0)*980+motion.cloudTravel*2.8;
    const x=-40+((rawX%980)+980)%980;
    const len=(near?9:5)+particleSeed(j,3)*(near?8:6);
    c.globalAlpha=weather.rain*(near?.46:.23)*(.55+particleSeed(j,4)*.45);
-   stroke("M"+x+" "+y+"l"+(-dx*len)+" "+len,near?"#dcebf5":"#a8c7dd",near?1.15:.7);
+   stroke("M"+x+" "+y+"l"+(slope*len)+" "+len,near?"#dcebf5":"#a8c7dd",near?1.15:.7);
  }
  c.restore();
 }
 if(weather.snow>0){
  c.save();for(let j=0;j<180;j++){
- const layer=j%3,rawX=particleSeed(j,21)*980-t*(4+wind*.25)+Math.sin(t*.8+j)*12;
+ const layer=j%3,rawX=particleSeed(j,21)*980+motion.cloudTravel*1.15+Math.sin(t*.8+j)*2;
  const x=-40+((rawX%980)+980)%980,y=(particleSeed(j,22)*390+t*(10+layer*10+particleSeed(j,23)*8))%390-60;
  c.globalAlpha=weather.snow*(.35+layer*.20);circle(x,y,1.1+layer*.8,"#f8fcff");
  }c.restore();
 }
 if(weather.fog>0){c.save();c.globalAlpha=weather.fog*.5;for(let j=0;j<3;j++)rect(0,5+j*78+Math.sin(t*.3+j)*12,900,40,"#b9c9cd",14);c.restore();}
-// Occasional distant lightning, with a soft local glow rather than a full-screen flash.
-const flashPhase=(t+1.4)%6.8;
-if(weather.thunder>.05&&flashPhase<.65){
- const glow=Math.exp(-flashPhase*7)*weather.thunder;
- c.save();c.globalAlpha=glow*.42;
- const light=c.createRadialGradient(770,100,5,770,100,170);light.addColorStop(0,"#d9e8ff");light.addColorStop(1,"#d9e8ff00");rect(550,0,350,240,light);
- c.globalAlpha=glow;stroke("M770 76L749 112L763 108L738 150L751 145L728 183M749 112L731 130L734 147","#fff0bd",3.1);c.restore();
-}
 // Transparent contrast scrims, confined to the information area.
 const lightText=solar.daylight<.46;
 const ink=lightText?"#f5f9fc":"#17394f",muted=lightText?"#d4e6f0":"#35586d";
