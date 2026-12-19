@@ -1086,7 +1086,7 @@ panel.innerHTML=`<style>#vv2{background:#0b1c2d;padding:8px;border-radius:12px}#
   <label for="vv2-fleet-url">Optional alternative fleet endpoint (HTTPS)</label><input type="url" id="vv2-fleet-url" placeholder="https://your-approved-proxy.example/fleet" autocomplete="off" spellcheck="false">
   <small>Leave blank to use Open Waters AIS. For a custom source, use a CORS-enabled, authorized service that returns only Solstad vessels. Keep any provider keys on the server. JSON: an array or {"vessels":[...]} with name, lat, lon, timestamp (UTC ISO 8601), optional MMSI and COG.</small>
   <div class="fleet-row"><button type="button" id="vv2-fleet-import">Import AIS JSON</button><input id="vv2-fleet-file" type="file" accept=".json,application/json" hidden></div>
-  <small>Older reports are faded and labelled with their age. Choose a maximum age, then Get Solstad AIS to fetch any additional reports. Preview uses simulated positions and is never exported.</small>
+  <small>Older reports are faded, and their age is available in Fetched vessels. Choose a maximum age, then Get Solstad AIS to fetch any additional reports. Preview uses simulated positions and is never exported.</small>
   <small>Personal use only. <a href="https://openwaters.io/ais/faq/license/" target="_blank" rel="noopener" style="color:inherit">AIS source terms and attribution</a>.</small>
  </div></details>
  <details id="vv2-fleet-list" style="margin-top:8px"><summary id="vv2-fleet-list-summary">Fetched vessels</summary><div id="vv2-fleet-list-rows" style="display:grid;grid-template-columns:repeat(auto-fit,minmax(210px,1fr));gap:4px 16px;font-size:12px;color:#a6bbcc;margin-top:8px"></div></details>
@@ -1151,8 +1151,9 @@ fields.forEach((id,i)=>el[id].value=inputs[i].value);el.etaEnabled.checked=!!inp
 upload.onclick=()=>{el.rtzInput.value='';el.rtzInput.click()};
 full.onclick=()=>screen.requestFullscreen();
 const CAMERA_PREF_KEY='voyageview-v2-camera-v1';
-const GLOBE_INTRO_TURNS=2,GLOBE_TURN_DURATION=20,GLOBE_PERIOD=GLOBE_TURN_DURATION,DEFAULT_GLOBE_SPEED=0.5;
-const STANDARD_TIMELINE=[[20,0],[32,1],[46,1],[57,2],[69,2],[77,1],[87,3],[95,3],[105,0]].map(([end,view])=>[end+(GLOBE_INTRO_TURNS-1)*GLOBE_TURN_DURATION,view]);
+let globeIntroTurns=1;
+const GLOBE_TURN_DURATION=20,GLOBE_PERIOD=GLOBE_TURN_DURATION,DEFAULT_GLOBE_SPEED=0.5;
+const STANDARD_TIMELINE=[[20,0],[32,1],[46,1],[57,2],[69,2],[77,1],[87,3],[95,3],[105,0]];
 // Allocate longer Super close approaches and departures independently.
 const CAMERA_TIMELINES=[STANDARD_TIMELINE];
 for(let mask=1;mask<4;mask++){
@@ -1235,7 +1236,7 @@ let fleetSnapshot=null,fleetPreview=false,fleetBusy=false,fleetExport=null;
 try{const savedAge=Number(localStorage.getItem(FLEET_AGE_KEY));if(FLEET_AGE_OPTIONS.includes(savedAge))fleetAgeHours=savedAge}catch{}
 fleetAge.value=String(fleetAgeHours);
 function fleetAgeOpacity(age){return age<=6*HOUR_MS?1:age<=24*HOUR_MS?.8:age<=48*HOUR_MS?.5:.35}
-function fleetPositionLabel(v,age){return v.name+(age>6*HOUR_MS?' · '+Math.floor(age/HOUR_MS)+'h ago':'')}
+function fleetPositionLabel(v){return v.name}
 function normalizeFleet(raw,now=Date.now()){
  const rows=Array.isArray(raw)?raw:raw?.vessels;
  if(!Array.isArray(rows)||rows.length>300)throw Error('Expected a fleet JSON array (maximum 300 vessels).');
@@ -1287,13 +1288,13 @@ function getFleetCredits(vessels){
  const base='Open Waters AIS (https://openwaters.io/ais/)';
  return [...new Set([base,...vessels.map(v=>String(v.credit||base).replace(/^Open Waters AIS \(https:\/\/openwaters\.io\/ais\/\)\.?\s*/, '').trim()).filter(Boolean)])];
 }
-function repaintFleet(){needsPaint=true;if(ready)map.triggerRepaint();refreshFleetUI()}
+function repaintFleet(restartAuto=false){syncFleetSpin(restartAuto);needsPaint=true;if(ready)map.triggerRepaint();refreshFleetUI()}
 function acceptFleet(raw,source='import'){
  const vessels=normalizeFleet(raw);
  if(!vessels.length)throw Error('No valid Solstad vessel reports were returned (excluding Maximus).');
  fleetSnapshot={fetchedAt:Date.now(),vessels,source};fleetPreview=false;
  try{localStorage.setItem(FLEET_KEY,JSON.stringify(fleetSnapshot))}catch{}
- repaintFleet()
+ repaintFleet(true)
 }
 try{
  fleetURL.value=localStorage.getItem(FLEET_ENDPOINT_KEY)||'';
@@ -1307,7 +1308,7 @@ const demoFleet=[
 ].map(([name,lat,lon,cog])=>({name,lat,lon,cog}));
 fleetDemo.onclick=()=>{if(exporting||fleetBusy)return;fleetPreview=!fleetPreview;repaintFleet()};
 fleetClear.onclick=()=>{if(exporting||fleetBusy)return;fleetPreview=false;fleetSnapshot=null;try{localStorage.removeItem(FLEET_KEY)}catch{}repaintFleet()};
-fleetGlobe.onchange=repaintFleet;fleetRecord.onchange=refreshFleetUI;
+fleetGlobe.onchange=()=>repaintFleet();fleetRecord.onchange=refreshFleetUI;
 fleetAge.onchange=()=>{if(exporting||fleetBusy){fleetAge.value=String(fleetAgeHours);return}const hours=Number(fleetAge.value);if(!FLEET_AGE_OPTIONS.includes(hours))return;const wider=hours>fleetAgeHours;fleetAgeHours=hours;try{localStorage.setItem(FLEET_AGE_KEY,String(hours))}catch{}repaintFleet();if(wider&&!fleetPreview)fleetStatus.textContent+=' · Get Solstad AIS to refresh'};
 fleetImport.onclick=()=>{if(!exporting&&!fleetBusy){fleetFile.value='';fleetFile.click()}};
 fleetFile.onchange=async()=>{if(exporting||fleetBusy||!fleetFile.files?.[0])return;fleetBusy=true;refreshFleetUI();try{
@@ -1387,11 +1388,22 @@ fleetGet.onclick=async()=>{
 refreshFleetUI();
 const smoother=f=>{f=clamp(f,0,1);return f*f*f*(f*(f*6-15)+10)};
 function saveCameraPrefs(){try{localStorage.setItem(CAMERA_PREF_KEY,JSON.stringify(prefs))}catch{}}
+function desiredGlobeTurns(){
+ const active=exporting?fleetExport:(!fleetPreview?recentFleet(fleetSnapshot):null);
+ return active?.length?2:1;
+}
+function syncFleetSpin(restartAuto=false){
+ const changed=desiredGlobeTurns()!==globeIntroTurns;
+ if(!changed&&!restartAuto)return;
+ resetAdaptiveSpin();selectCameraTimeline();updateCameraControls();
+ if(mode===4){seconds=0;manualFlight=null;if(ready)transitionToGlobe()}
+}
 function selectCameraTimeline(){
+ globeIntroTurns=desiredGlobeTurns();
  const base=CAMERA_TIMELINES[(prefs.positionZoom===3.5?1:0)+(prefs.destinationZoom===3.5?2:0)];
  // The Auto clock is in flyover-speed units. Scale only the intro so its
  // real duration is independent of the flyover speed, including in exports.
- const introShift=base[0][0]*(prefs.pace/prefs.globePace-1);
+ const introShift=globeIntroTurns*GLOBE_TURN_DURATION*prefs.pace/prefs.globePace-base[0][0];
  const next=base.map(([end,view])=>[end+introShift,view]);
  if(next.every(([end,view],i)=>end===CAMERA_TIMELINE[i][0]&&view===CAMERA_TIMELINE[i][1]))return;
  // Keep the current phase and its progress when speeds or zoom change in Auto.
@@ -1409,7 +1421,7 @@ function selectCameraTimeline(){
 function updateCameraControls(){
  speedSelect.value=String(prefs.pace);globeSpeedSelect.value=String(prefs.globePace);positionZoomSelect.value=String(prefs.positionZoom);destinationZoomSelect.value=String(prefs.destinationZoom);
  const duration=Math.round(AUTO_DURATION/prefs.pace),mins=Math.floor(duration/60),secs=duration%60;
- loopOutput.textContent='Auto loop · up to '+mins+'m '+String(secs).padStart(2,'0')+'s';
+ loopOutput.textContent='Auto loop · '+globeIntroTurns+(globeIntroTurns===1?' globe turn':' globe turns')+' · up to '+mins+'m '+String(secs).padStart(2,'0')+'s';
 }
 function updateZoomViews(){
  if(!views)return;
@@ -1503,7 +1515,7 @@ const controls=['Globe','Full route','Current position','Destination','Auto','Pa
  b.onclick=()=>{
   if(i===5)paused=!paused;
   else{
-   mode=i;paused=false;seconds=0;manualFlight=null;resetAdaptiveSpin();
+   mode=i;paused=false;seconds=0;manualFlight=null;resetAdaptiveSpin();if(i===4){selectCameraTimeline();updateCameraControls()}
    zoomEffective=requestedZooms();zoomTween=null;updateZoomViews();
    if(ready){if(i>0&&i<4)transitionToView(i);else transitionToGlobe()}
   }
@@ -1612,7 +1624,7 @@ function orbitProgress(t){
  return (t-ramp/2)/(1-ramp)
 }
 // Integrate the rotation clock rather than changing the camera angle directly.
-// This keeps the two full turns intact and leaves every later flyover unchanged.
+// This keeps the selected number of full turns intact and leaves every later flyover unchanged.
 function advanceGlobeClock(realDt,rate,automatic){
  if(realDt<=0)return;
  const phase=automatic?seconds%AUTO_DURATION:0,introEnd=CAMERA_TIMELINE[0][0];
@@ -1641,7 +1653,7 @@ function camera(){
   jumpCamera({center:[center.lng+(orbitTime%GLOBE_PERIOD)*360/GLOBE_PERIOD,center.lat],zoom:views[0].zoom,pitch:0});return
  }
  if(t<CAMERA_TIMELINE[0][0]){
-  jumpCamera({center:[center.lng+360*GLOBE_INTRO_TURNS*orbitProgress(t/CAMERA_TIMELINE[0][0]),center.lat],zoom:views[0].zoom,pitch:0});return
+  jumpCamera({center:[center.lng+360*globeIntroTurns*orbitProgress(t/CAMERA_TIMELINE[0][0]),center.lat],zoom:views[0].zoom,pitch:0});return
  }
  for(let i=1;i<CAMERA_TIMELINE.length;i++){
   const [end,j]=CAMERA_TIMELINE[i],[start,k]=CAMERA_TIMELINE[i-1];
@@ -1760,7 +1772,7 @@ function drawSolstadFleet(own){
   const heading=v.cog==null?0:v.cog*radians,pose=vesselMarkerPose([v.lon,v.lat],heading,size);
   if(!pose)continue;
   const age=preview?0:Math.max(0,now-Date.parse(v.timestamp));
-  markers.push({...pose,v,opacity:fleetAgeOpacity(age),nameLabel:fleetPositionLabel(v,age)});
+  markers.push({...pose,v,opacity:fleetAgeOpacity(age),nameLabel:fleetPositionLabel(v)});
  }
  if(!preview)fleetInView=markers.length;
  // Newer reports are painted over older ones at identical locations.
@@ -2078,6 +2090,7 @@ record.onclick=async()=>{
   state.isRecording=true;exporting=true;
   fleetExportTime=Date.now();fleetExport=fleetPreview||!fleetRecord.checked?null:recentFleet(fleetSnapshot,fleetExportTime);
   fleetExportGlobe=fleetGlobe.checked;fleetExportSource=fleetSnapshot?.source||'';fleetExportCredits=fleetExportSource==='openwaters'&&fleetExport?.length?getFleetCredits(fleetExport):[];
+  selectCameraTimeline();updateCameraControls();
   const pace=prefs.pace,duration=AUTO_DURATION/pace,mime=selectVideoMime(),ext=videoExtensionForMime(mime);
   locked=[...new Set([...panel.querySelectorAll('button,select,input'),...tabs.querySelectorAll('button')])].map(control=>[control,control.disabled]);
   locked.forEach(([control])=>control.disabled=true);
@@ -2118,7 +2131,7 @@ record.onclick=async()=>{
   exportRun=null;
   if(rec?.state==='recording')rec.stop();
   if(stream)stream.getTracks().forEach(track=>track.stop());
-  exporting=false;fleetExport=null;state.isRecording=false;locked.forEach(([control,disabled])=>control.disabled=disabled);
+  exporting=false;fleetExport=null;selectCameraTimeline();updateCameraControls();state.isRecording=false;locked.forEach(([control,disabled])=>control.disabled=disabled);
   record.textContent='Export Video';refreshFleetUI();
   if(ready){mode=4;paused=Date.now()<mapRateLimitUntil;seconds=0;manualFlight=null;resetAdaptiveSpin();buttons();if(!paused)camera();needsPaint=true;map.triggerRepaint()}
   previous=performance.now();
@@ -2126,7 +2139,7 @@ record.onclick=async()=>{
 };
 function hide(){if(exporting)return;owAISController?.abort();cancelAnimationFrame(raf);map?.stop();manualFlight=null;panel.hidden=true;tab.classList.remove('active');tab.setAttribute('aria-pressed','false')}
 tab.onclick=()=>{if(!panel.hidden||state.isRecording||recording||busy)return;
-switchTab(false);applyForm();header.classList.add('vw-hidden');voyage.classList.add('vw-hidden');$('voyage').classList.remove('active');$('voyage').setAttribute('aria-pressed','false');panel.hidden=false;refreshFleetUI();flushTileUsage();tab.classList.add('active');tab.setAttribute('aria-pressed','true');seconds=0;mode=4;paused=false;manualFlight=null;zoomEffective=requestedZooms();zoomTween=null;buttons();init();refresh();if(ready)transitionToGlobe();previous=performance.now();raf=requestAnimationFrame(tick)};
+switchTab(false);applyForm();header.classList.add('vw-hidden');voyage.classList.add('vw-hidden');$('voyage').classList.remove('active');$('voyage').setAttribute('aria-pressed','false');panel.hidden=false;refreshFleetUI();flushTileUsage();tab.classList.add('active');tab.setAttribute('aria-pressed','true');seconds=0;mode=4;paused=false;manualFlight=null;resetAdaptiveSpin();selectCameraTimeline();updateCameraControls();zoomEffective=requestedZooms();zoomTween=null;buttons();init();refresh();if(ready)transitionToGlobe();previous=performance.now();raf=requestAnimationFrame(tick)};
 for(const id of ['voyage','weather'])$(id).addEventListener('click',hide,true)
 }
 installV2();
