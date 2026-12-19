@@ -1407,6 +1407,43 @@ function vesselMarkerPose(ll,cog){
  if(!Number.isFinite(angle)||Math.hypot(dx,dy)<0.001)angle=cog;
  return {x,y,length,angle};
 }
+// Cache a translucent, glass-inspired legend surface so flyovers never need
+// to recalculate shadows or run an expensive backdrop blur on each frame.
+let routeGlassSurface=null;
+function drawRouteGlass(x,y,w,h){
+ const pad=14;
+ if(!routeGlassSurface||routeGlassSurface.w!==w||routeGlassSurface.h!==h){
+  const sprite=document.createElement('canvas');sprite.width=w+2*pad;sprite.height=h+2*pad;
+  const ctx=sprite.getContext('2d'),r=h/2;
+  const path=(inset=0)=>{ctx.beginPath();ctx.roundRect(pad+inset,pad+inset,w-2*inset,h-2*inset,r-inset)};
+  // A cool translucent material lets the nautical chart gently show through.
+  const material=ctx.createLinearGradient(0,pad,0,pad+h);
+  material.addColorStop(0,'rgba(255,255,255,.89)');
+  material.addColorStop(.42,'rgba(250,254,255,.68)');
+  material.addColorStop(.72,'rgba(225,242,250,.72)');
+  material.addColorStop(1,'rgba(244,251,255,.86)');
+  ctx.save();ctx.shadowColor='rgba(25,70,95,.20)';ctx.shadowBlur=10;ctx.shadowOffsetY=3;
+  path();ctx.fillStyle=material;ctx.fill();ctx.restore();
+  // A fine coloured lower rim and brighter upper rim give the pill its depth.
+  const rim=ctx.createLinearGradient(0,pad,0,pad+h);
+  rim.addColorStop(0,'rgba(255,255,255,.98)');
+  rim.addColorStop(.45,'rgba(255,255,255,.70)');
+  rim.addColorStop(1,'rgba(111,160,184,.45)');
+  path(.7);ctx.lineWidth=1.4;ctx.strokeStyle=rim;ctx.stroke();
+  const inner=ctx.createLinearGradient(0,pad,0,pad+h);
+  inner.addColorStop(0,'rgba(255,255,255,.72)');
+  inner.addColorStop(.5,'rgba(255,255,255,.09)');
+  inner.addColorStop(1,'rgba(255,255,255,.52)');
+  path(2.4);ctx.lineWidth=1;ctx.strokeStyle=inner;ctx.stroke();
+  // The small highlight is part of the static surface, not a live effect.
+  ctx.save();path(2);ctx.clip();
+  const sheen=ctx.createLinearGradient(0,pad+2,0,pad+19);
+  sheen.addColorStop(0,'rgba(255,255,255,.60)');sheen.addColorStop(1,'rgba(255,255,255,0)');
+  ctx.fillStyle=sheen;ctx.fillRect(pad+2,pad+2,w-4,17);ctx.restore();
+  routeGlassSurface={sprite,w,h};
+ }
+ g.drawImage(routeGlassSurface.sprite,x-pad,y-pad);
+}
 function paint(){
 const d=state.data,m=state.metrics,n=d.navigation,navy='#102b43',muted='#547084',cyan='#0089a8',orange='#ed8726';
 function txt(s,x,y,size,color=navy,w=530,weight=700){
@@ -1483,12 +1520,12 @@ box(54,746,509,14,'#d0e3ed',7);if(m.progress>0)box(54,746,509*clamp(m.progress/1
 if(msg){const y=MAP_HEIGHT-(ready?126:64);box(831,y,1056,43,'#ffffffed',8);txt(msg,852,y+28,22,muted,1010)}
 if(ready){
  // Single-line route key. Map credits remain outside the artwork in the page controls.
- const x=1390,y=MAP_HEIGHT-65;box(x,y,497,49,'#f9fdfff0',10);
+ const x=1390,y=MAP_HEIGHT-65;drawRouteGlass(x,y,497,49);
  g.strokeStyle=orange;g.lineWidth=4;g.beginPath();g.moveTo(x+17,y+24);g.lineTo(x+45,y+24);g.stroke();
- txt('Sailed',x+55,y+30,17,muted,90);
+ txt('Sailed',x+55,y+30,17,'#23475b',90);
  g.strokeStyle='#087baf';g.setLineDash([6,5]);g.beginPath();g.moveTo(x+130,y+24);g.lineTo(x+158,y+24);g.stroke();g.setLineDash([]);
- txt('Remaining',x+170,y+30,17,muted,106);
- txt('Depths in metres',x+304,y+30,17,muted,178,500);
+ txt('Remaining',x+170,y+30,17,'#23475b',106);
+ txt('Depths in metres',x+304,y+30,17,'#416174',178,500);
 }
 g.fillStyle='#e4f0f7';g.fillRect(0,MAP_HEIGHT,1920,1080-MAP_HEIGHT);
 const vals=[Number(n.sog).toFixed(1)+' kn',String(Math.round(n.cog)).padStart(3,'0')+'°',fmt(m.sailed)+' NM',fmt(m.toGo)+' NM',fmt(m.total)+' NM',fmtLat(d.position.lat)];
