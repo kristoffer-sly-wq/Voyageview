@@ -51,7 +51,6 @@ page.innerHTML=`<div class="topbar vw-toolbar"><h1 id="vw-title">NORMAND MAXIMUS
 <label>Latitude<input id="vw-dp-lat" type="text" autocomplete="off" placeholder="N36°22.1 or 36.36833"></label>
 <label>Longitude<input id="vw-dp-lon" type="text" autocomplete="off" placeholder="E017°30.2 or 17.50333"></label>
 <button id="vw-dp-copy" type="button">Use Voyage Position</button>
-<label id="vw-crane-setting">Crane boom angle (°)<input id="vw-crane-angle" type="number" min="25" max="55" step="5" value="55"></label>
 <p id="vw-dp-note" class="small" style="grid-column:1/-1;margin:0">Illustrative DP scene: cable lay, crane cycle, day shapes and red-white-red lights; not actual vessel status.</p>
 </div>
 <label>Vessel time zone (UTC offset in hours, e.g. +2 or -3.5)<input id="vw-offset" type="number" step="0.25" min="-12" max="14" placeholder="Confirm vessel UTC offset"></label>
@@ -175,7 +174,7 @@ function updateAutoDate(n){
 }
 function updateModeSummary(n){
  $("dp-fields").hidden=!fixedEnabled();
- $("crane-setting").hidden=!fixedEnabled();$("dp-note").hidden=!dpEnabled();
+ $("dp-note").hidden=!dpEnabled();
  $("input-mode").textContent=fixedEnabled()?"Fixed-position forecast":"Shared voyage inputs";
  $("position-heading").textContent=fixedEnabled()?"Fixed position":"Route position";
  $("inputs").textContent=n.vessel+"\n"+(fixedEnabled()?(dockedEnabled()?"DOCKED":"ON DP")+" • One position for all forecast times":n.dateLT+" "+n.timeLT+" LT • "+fmtLat(n.position.lat)+" "+fmtLon(n.position.lon)+"\nSOG "+n.sog.toFixed(1)+" kn • "+n.pts.length+" route points");
@@ -292,7 +291,7 @@ try{
 }
 async function request(host,path,p,fields,weather){return (await requestSeries(host,path,[p],fields,weather))[0];}
 function setButtons(){
-for(const id of ["generate","manual-apply","play","png","video","pause","offset","date","duration","license","christmas","dp","docked","dp-lat","dp-lon","dp-copy","crane-angle"])$(id).disabled=busy||recording;
+for(const id of ["generate","manual-apply","play","png","video","pause","offset","date","duration","license","christmas","dp","docked","dp-lat","dp-lon","dp-copy"])$(id).disabled=busy||recording;
 for(const b of page.querySelectorAll("[data-scene]"))b.disabled=busy||recording;
 }
 function accept(d,src,key,kind){data=d;source=src;forecastKey=key;mode=kind;stamp=new Date().toISOString();elapsed=0;playing=true;$("pause").textContent="Pause";last=performance.now();}
@@ -493,19 +492,18 @@ const SHIP_ART_WIDTH=620;
 const SHIP_ART_SCALE=SHIP_ART_WIDTH/SHIP_ART_CROP.w;
 const SHIP_ART_LEFT=5, SHIP_ART_BOTTOM=244;
 // Deterministic cycle: preview, pause, seek and export use the same timeline.
-function cranePose(progress,angle=55,docked=false){
+function cranePose(progress,docked=false){
  const smooth=(a,b)=>{const t=clampV((progress-a)/(b-a),0,1);return t*t*(3-2*t);};
  const lift=smooth(.08,.27)*(1-smooth(.79,.94));
  if(lift<=0)return null;
  const lower=smooth(.35,.52)*(1-smooth(.60,.74))*(docked?.5:1);
- return {lift,angle:angle*Math.PI/180*lift,yaw:0,lower,docked,wheelAngle:-lower*Math.PI*4,
+ return {lift,angle:55*Math.PI/180*lift,yaw:0,lower,docked,wheelAngle:-lower*Math.PI*4,
   hookOpacity:smooth(.29,.34)*(1-smooth(.74,.79))};
 }
 function dpSceneEnabled(){return dpEnabled()&&(mode==="demo"||data[0]?.stationary===true);}
 function activeCrane(progress){
  if(!dpSceneEnabled()&&!dockedEnabled())return null;
- const setting=(id,def,min,max)=>{const raw=$(id).value;return clampV(raw!==""&&Number.isFinite(Number(raw))?Number(raw):def,min,max);};
- return cranePose(progress,setting("crane-angle",55,25,55),dockedEnabled());
+ return cranePose(progress,dockedEnabled());
 }
 // Reuse the original lattice-boom artwork. Its pivot and the new cable
 // anchors are projected in ship coordinates; the IMECA tower never rotates.
