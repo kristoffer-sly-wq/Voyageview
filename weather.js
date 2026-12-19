@@ -535,6 +535,12 @@ function movingCrane(night,pose,toX,toY,scale){
   poly([[x1,y],[x2,y],[x2,y+12],[x1,y+12]].map(([x,y])=>P(x,y)),"#d49608");
   poly([[x1,y-6],[x2,y-6],[x2,y+2],[x1,y+2]].map(([x,y])=>P(x,y)),"#ffd04a");
  }
+ // Draw the rotating winch behind the lattice boom. The boom occludes
+ // the wheel naturally wherever their silhouettes intersect, in every pose.
+ const wheel=P(1788,309),rx=Math.max(15,44*Math.abs(k)),ry=44;
+ c.fillStyle="#b9840c";c.beginPath();c.ellipse(wheel[0],wheel[1],rx,ry,0,0,Math.PI*2);c.fill();
+ c.strokeStyle="#ffc322";c.lineWidth=8;c.stroke();
+ for(let j=0;j<8;j++){const a=j*Math.PI/4+wheelAngle;line(wheel,[wheel[0]+rx*Math.cos(a),wheel[1]+ry*Math.sin(a)],"#ffc322",6);}
  // Draw the same truss image with an affine luff/slew transform, excluding
  // the fixed tower and supporting structure outside the yellow boom polygon.
  c.save();c.translate(px,py);
@@ -555,10 +561,6 @@ function movingCrane(night,pose,toX,toY,scale){
   line([a[0]-depth,a[1]+3],[b[0]-depth,b[1]+3],"#b67b09",17);
   line(a,b,"#ffc21c",12);
  }
- const wheel=P(1788,309),rx=Math.max(15,44*Math.abs(k)),ry=44;
- c.fillStyle="#b9840c";c.beginPath();c.ellipse(wheel[0],wheel[1],rx,ry,0,0,Math.PI*2);c.fill();
- c.strokeStyle="#ffc322";c.lineWidth=8;c.stroke();
- for(let j=0;j<8;j++){const a=j*Math.PI/4+wheelAngle;line(wheel,[wheel[0]+rx*Math.cos(a),wheel[1]+ry*Math.sin(a)],"#ffc322",6);}
  const anchor=B(1084,386),tip=B(939,552);
  for(const [x,y,w] of [[1871,146,6.8],[1871,166,6.8],[1767,267,7.2]])line(P(x,y),anchor,"#39434c",w);
  // Hoist cable is vertical in the ship-relative view. In Docked the hook
