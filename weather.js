@@ -49,8 +49,8 @@ page.innerHTML=`<div class="topbar vw-toolbar"><h1 id="vw-title">NORMAND MAXIMUS
 <label>Latitude<input id="vw-dp-lat" type="text" autocomplete="off" placeholder="N36°22.1 or 36.36833"></label>
 <label>Longitude<input id="vw-dp-lon" type="text" autocomplete="off" placeholder="E017°30.2 or 17.50333"></label>
 <button id="vw-dp-copy" type="button">Use Voyage Position</button>
-<label>Crane boom angle (°)<input id="vw-crane-angle" type="number" min="25" max="60" step="5" value="45"></label>
-<label>Crane slew angle (°)<input id="vw-crane-slew" type="number" min="45" max="110" step="5" value="85"></label>
+<label>Crane boom angle (°)<input id="vw-crane-angle" type="number" min="25" max="75" step="5" value="75"></label>
+<label>Crane slew angle (°)<input id="vw-crane-slew" type="number" min="0" max="45" step="5" value="45"></label>
 <p class="small" style="grid-column:1/-1;margin:0">Illustrative crane cycle runs automatically in ON DP forecasts.</p>
 </div>
 <label>Vessel time zone (UTC offset in hours, e.g. +2 or -3.5)<input id="vw-offset" type="number" step="0.25" min="-12" max="14" placeholder="Confirm vessel UTC offset"></label>
@@ -482,7 +482,7 @@ const SHIP_ART_WIDTH=620;
 const SHIP_ART_SCALE=SHIP_ART_WIDTH/SHIP_ART_CROP.w;
 const SHIP_ART_LEFT=5, SHIP_ART_BOTTOM=244;
 // Deterministic cycle: preview, pause, seek and export use the same timeline.
-function cranePose(progress,angle=45,slew=85){
+function cranePose(progress,angle=75,slew=45){
  const smooth=(a,b)=>{const t=clampV((progress-a)/(b-a),0,1);return t*t*(3-2*t);};
  const lift=smooth(.08,.27)*(1-smooth(.79,.94));
  if(lift<=0)return null;
@@ -493,8 +493,8 @@ function cranePose(progress,angle=45,slew=85){
 }
 function activeCrane(progress){
  if(!dpEnabled()||!(mode==="demo"||data[0]?.stationary))return null;
- const setting=(id,def,min,max)=>clampV(Number($(id).value)||def,min,max);
- return cranePose(progress,setting("crane-angle",45,25,60),setting("crane-slew",85,45,110));
+ const setting=(id,def,min,max)=>{const raw=$(id).value;return clampV(raw!==""&&Number.isFinite(Number(raw))?Number(raw):def,min,max);};
+ return cranePose(progress,setting("crane-angle",75,25,75),setting("crane-slew",45,0,45));
 }
 // Reuse the original lattice-boom artwork. Its pivot and the new cable
 // anchors are projected in ship coordinates; the IMECA tower never rotates.
@@ -503,7 +503,7 @@ function movingCrane(night,pose,toX,toY,scale){
  c.save();c.translate(toX(0),toY(0));c.scale(scale,scale);
  const shade=1-.32*clampV(night,0,1);c.filter="brightness("+shade+")";
  const px=1830,py=438, cs=Math.cos(yaw),sn=Math.sin(yaw);
- const k=clampV(cs-.70*sn,-.55,1), v=.12*sn;
+ const k=cs, v=.12*sn;
  const P=(x,y)=>[px+(x-px)*k, y-(x-px)*v];
  const B=(x,y)=>{
   const d=x-px,h=y-py,xx=d*Math.cos(angle)-h*Math.sin(angle);
@@ -535,7 +535,13 @@ function movingCrane(night,pose,toX,toY,scale){
  c.save();c.translate(px,py);
  c.transform(k*Math.cos(angle),Math.sin(angle)-v*Math.cos(angle),-k*Math.sin(angle),Math.cos(angle)+v*Math.sin(angle),0,0);
  c.translate(-px,-py);
- c.beginPath();c.moveTo(1013,427);c.lineTo(1065,389);c.lineTo(1732,389);c.lineTo(1817,430);c.lineTo(1817,451);c.lineTo(1013,451);c.closePath();c.clip();
+ // The solid fly-jib is part of the rotating boom, not the ship.
+ // Its lower end is reconstructed from the artwork silhouette to avoid
+ // copying adjacent red hull pixels into the moving crane.
+ poly([[1065,389],[1082,415],[1058,452],[939,566],[939,521],[1012,445]],"#ffc31b");
+ poly([[1058,452],[939,566],[951,553],[1065,439]],"#d2960d");
+ c.beginPath();c.moveTo(1013,427);c.lineTo(1065,389);c.lineTo(1732,389);
+ c.lineTo(1817,430);c.lineTo(1817,451);c.lineTo(1013,451);c.closePath();c.clip();
  c.drawImage(shipArt.image,1009,384,815,72,1009,384,815,72);
  c.restore();
  // Edge-on silhouette remains visible even as the side projection narrows.
@@ -544,7 +550,7 @@ function movingCrane(night,pose,toX,toY,scale){
   line([a[0]-depth,a[1]+3],[b[0]-depth,b[1]+3],"#b67b09",17);
   line(a,b,"#ffc21c",12);
  }
- const anchor=B(1084,386),tip=B(1020,415);
+ const anchor=B(1084,386),tip=B(939,552);
  for(const [x,y,w] of [[1871,146,6.8],[1871,166,6.8],[1767,267,7.2]])line(P(x,y),anchor,"#39434c",w);
  // Hoist cable is vertical in the ship-relative view. The hook passes
  // below the waterline and is clipped, never drawn through the foreground sea.
@@ -580,6 +586,7 @@ function ship(night,crane=null){
  if(crane){
   c.beginPath();c.rect(dx,dy,sw*scale,sh*scale);
   c.rect(toX(1011),toY(387),(1935-1011)*scale,(454-387)*scale);
+  outline([[1011,417],[1011,454],[1061,454],[969,541],[969,580],[945,580],[941,562],[938,541],[937,520],[1007,446],[1007,418]]);
   c.rect(toX(1735),toY(125),(1940-1735)*scale,(387-125)*scale);
   // Remove original crane wires outside the mast rectangle: the standard
   // old-cable mask handles the original art there.
