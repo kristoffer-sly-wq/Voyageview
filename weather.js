@@ -1440,7 +1440,7 @@ function drawRouteGlass(x,y,w,h){
  const pad=14;
  if(!routeGlassSurface||routeGlassSurface.w!==w||routeGlassSurface.h!==h){
   const sprite=document.createElement('canvas');sprite.width=w+2*pad;sprite.height=h+2*pad;
-  const ctx=sprite.getContext('2d'),r=h/2;
+  const ctx=sprite.getContext('2d'),r=Math.min(13,h/2);
   const path=(inset=0)=>{ctx.beginPath();ctx.roundRect(pad+inset,pad+inset,w-2*inset,h-2*inset,r-inset)};
   // A cool translucent material lets the nautical chart gently show through.
   const material=ctx.createLinearGradient(0,pad,0,pad+h);
@@ -1450,7 +1450,7 @@ function drawRouteGlass(x,y,w,h){
   material.addColorStop(1,'rgba(244,251,255,.86)');
   ctx.save();ctx.shadowColor='rgba(25,70,95,.20)';ctx.shadowBlur=10;ctx.shadowOffsetY=3;
   path();ctx.fillStyle=material;ctx.fill();ctx.restore();
-  // A fine coloured lower rim and brighter upper rim give the pill its depth.
+  // A fine coloured lower rim and brighter upper rim give the rounded rectangle its depth.
   const rim=ctx.createLinearGradient(0,pad,0,pad+h);
   rim.addColorStop(0,'rgba(255,255,255,.98)');
   rim.addColorStop(.45,'rgba(255,255,255,.70)');
