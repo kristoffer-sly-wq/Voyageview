@@ -569,18 +569,46 @@ function movingCrane(night,pose,toX,toY,scale){
  }
  c.restore();
 }
-// DP-only cable-lay equipment. Coordinates match the 2172 × 724 artwork.
+// Deck equipment. Permanent cable guide and starboard crane are always drawn;
+// reels and moving cable are ON DP only. Coordinates match the 2172 × 724 artwork.
 // Reel motion is tied to playback progress, so preview, seeking and export agree.
 function dpCableMotion(progress){
  const rotation=clampV(progress,0,1)*Math.PI*6;
  return {rotation,travel:rotation*96};
 }
-function dpDeckGear(night,progress,toX,toY,scale){
- const {rotation,travel}=dpCableMotion(progress);
+function deckGear(night,progress,toX,toY,scale){
+ const onDP=progress!==null;
+ const {rotation,travel}=dpCableMotion(onDP?progress:0);
  c.save();c.translate(toX(0),toY(0));c.scale(scale,scale);
  c.filter="brightness("+(1-.32*clampV(night,0,1))+")";
  const poly=(pts,color)=>{c.beginPath();c.moveTo(...pts[0]);for(const pt of pts.slice(1))c.lineTo(...pt);c.closePath();c.fillStyle=color;c.fill();};
  const line=(a,b,color,width)=>{c.strokeStyle=color;c.lineWidth=width;c.lineCap="round";c.beginPath();c.moveTo(...a);c.lineTo(...b);c.stroke();};
+ // The smaller starboard pedestal crane is a permanent far-side feature.
+ // Its parked, solid boom points forward below the larger lattice crane.
+ // Muted golden/orange shadows convey depth without changing the cartoon style.
+ poly([[1460,619],[1468,587],[1533,587],[1541,619]],"#94611c");
+ rect(1471,480,56,120,"#b27c23",3);
+ rect(1471,480,19,120,"#d49c32",2);
+ rect(1463,561,72,9,"#8d5f1c",2);
+ rect(1458,488,83,12,"#8d5f1b",3);
+ rect(1460,478,79,12,"#d3a13b",3);
+ // Main body / pivot housing with restrained dark-gold side and cap.
+ poly([[1444,447],[1470,429],[1525,429],[1553,453],[1553,478],[1440,478]],"#a87524");
+ poly([[1455,445],[1476,434],[1521,434],[1545,454],[1545,463],[1450,463]],"#c99535");
+ circle(1504,449,25,"#80571c");circle(1504,449,19,"#bc8b2f");
+ for(let j=0;j<6;j++){const a=j*Math.PI/3;line([1504,449],[1504+17*Math.cos(a),449+17*Math.sin(a)],"#8d5e1b",4);}
+ circle(1504,449,5,"#604a29");
+ // Parked forward-reaching hydraulic boom and supporting arm.
+ poly([[1285,449],[1472,442],[1481,466],[1300,479],[1285,470]],"#b68329");
+ poly([[1285,449],[1472,442],[1477,451],[1293,458]],"#d09a35");
+ poly([[1310,478],[1468,461],[1439,486],[1354,499]],"#8d621d");
+ line([1355,487],[1475,470],"#d3a13b",7);
+ rect(1289,472,31,9,"#8e601f",2);
+ // A compact rail/cab silhouette set behind the nearer deck equipment.
+ rect(1532,450,23,20,"#946525",3);rect(1535,453,16,10,"#48535a",2);
+ line([1450,474],[1554,474],"#d0a954",5);
+ for(const x of [1455,1477,1536,1550])line([x,474],[x,462],"#d0a954",3);
+ if(onDP){
  // Draw all three reels BEFORE the ship and the crane: the crane pedestal,
  // boom and original railing therefore occlude them, never the reverse.
  for(const [i,x] of [1550,1770,1990].entries()){
@@ -611,6 +639,7 @@ function dpDeckGear(night,progress,toX,toY,scale){
  c.bezierCurveTo(1331,297,1358,245,1370,194);
  c.quadraticCurveTo(1377,163,1367,138);
  strokeDpCable(travel);
+ }
  // Orange inclined cable-handling unit, based on the circled reference photo.
  // It sits forward of the reels and is not part of the crane.
  poly([[1338,619],[1338,522],[1378,507],[1394,619]],"#c6541b");
@@ -623,9 +652,9 @@ function dpDeckGear(night,progress,toX,toY,scale){
   circle(x,y,6,"#733e2c");
  }
  circle(1402,542,11,"#944016");circle(1402,542,5,"#2c363c");
- // Continue the moving yellow cable across the guide's roller.
- c.beginPath();c.moveTo(1430,552);c.quadraticCurveTo(1412,547,1402,542);
- c.quadraticCurveTo(1378,532,1357,501);strokeDpCable(travel+65);
+ // Continue the moving yellow cable across the guide's roller only during DP.
+ if(onDP){c.beginPath();c.moveTo(1430,552);c.quadraticCurveTo(1412,547,1402,542);
+ c.quadraticCurveTo(1378,532,1357,501);strokeDpCable(travel+65);}
  c.restore();
 }
 function strokeDpCable(travel){
@@ -640,10 +669,11 @@ function dpCableExit(night,progress,toX,toY,scale){
  const {travel}=dpCableMotion(progress);
  c.save();c.translate(toX(0),toY(0));c.scale(scale,scale);
  c.filter="brightness("+(1-.32*clampV(night,0,1))+")";
- // Product reappears below the tower and extends past the near-side
- // railing/hull to the waterline; foreground waves conceal the submerged part.
+ // Product reappears below the tower and enters the moonpool in the deck.
+ // Clip at the top edge of the railing so no cable passes over the hull.
+ c.beginPath();c.rect(0,0,2172,598);c.clip();
  c.lineCap="round";c.beginPath();c.moveTo(1171,523);
- c.quadraticCurveTo(1173,581,1175,605);c.lineTo(1177,705);
+ c.quadraticCurveTo(1173,581,1175,598);
  strokeDpCable(travel+113);
  c.restore();
 }
@@ -652,7 +682,7 @@ function ship(night,crane=null,dpProgress=null){
  const {x:sx,y:sy,w:sw,h:sh}=SHIP_ART_CROP;
  const scale=SHIP_ART_SCALE,dx=SHIP_ART_LEFT,dy=SHIP_ART_BOTTOM-sh*scale;
  const toX=x=>dx+(x-sx)*scale,toY=y=>dy+(y-sy)*scale;
- if(dpProgress!==null)dpDeckGear(night,dpProgress,toX,toY,scale);
+ deckGear(night,dpProgress,toX,toY,scale);
  c.save();
  c.imageSmoothingEnabled=true;c.imageSmoothingQuality="high";
  c.filter="brightness("+(1-.32*clampV(night,0,1))+")";
