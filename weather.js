@@ -510,10 +510,8 @@ function ship(night){
  // end of the truss. The single sheave wire now leaves its upper-left rim.
  // Render in the ship coordinate system so these stay attached as she heaves.
  c.save();
- c.beginPath();c.rect(dx,dy,sw*scale,sh*scale);
- // Keep the front face of the central tower (and IMECA label) in front.
- c.rect(toX(1197),toY(215),67*scale,174*scale);
- c.clip("evenodd");
+ // The wires run continuously in front of the central tower.
+ c.beginPath();c.rect(dx,dy,sw*scale,sh*scale);c.clip();
  c.strokeStyle=mix("#39434c","#272e38",.55*clampV(night,0,1));
  c.lineCap="round";
  const attach=[1084,386];
