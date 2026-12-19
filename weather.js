@@ -42,7 +42,6 @@ tabs.innerHTML='<button id="vw-voyage" class="active" aria-pressed="true">Voyage
 shell.insertBefore(tabs,header);
 const FORECAST_START_HOUR=4, FORECAST_END_OFFSET=24-FORECAST_START_HOUR;
 const CARD_HOURS=[0,4,8,12,16,20];
-const CARD_NAMES=["EARLY MORNING","MORNING","MIDDAY","AFTERNOON","EVENING","NIGHT"];
 const HOURLY_HOURS=Array.from({length:FORECAST_END_OFFSET+1},(_,h)=>h);
 // Twenty hours of forecast time plus a three-hour-equivalent final hold.
 const TIMELINE_HOURS=FORECAST_END_OFFSET+3;
@@ -248,24 +247,26 @@ for(const [id,on] of [["voyage",!weather],["weather",weather]]){$(id).classList.
 if(!weather)render();else{last=performance.now();draw(elapsed);}
 }
 $("voyage").onclick=()=>switchTab(false);$("weather").onclick=()=>switchTab(true);
-function getPlan(n,hours=HOURLY_HOURS){
+function getPlan(n,hours=HOURLY_HOURS,now=Date.now()){
 const off=readOffset(), date=forecastDate();
 if(!Number.isFinite(off)||off<-12||off>14)throw Error("Select the vessel's UTC offset.");
 if(!date)throw Error("Enter a valid forecast day in DD.MM.YY format.");
-const first=localMs(date,hourLabel(0));
-if(!Number.isFinite(first))throw Error("Select a valid forecast day.");
+const hourMs=3600000, interval=4*hourMs;
+const nowLocal=now+off*hourMs;
+const base=fixedEnabled()?nowLocal:localMs(n.dateLT,n.timeLT);
+if(!Number.isFinite(base))throw Error("Check the voyage position update date and time.");
+const selectedStart=localMs(date,date>dateString(nowLocal)?hourLabel(0):"00:00");
+const first=Math.max(selectedStart,Math.ceil(Math.max(nowLocal,base)/interval)*interval);
+const labelAt=lt=>new Date(lt).toISOString().slice(11,16);
 if(fixedEnabled()){
  const pos=fixedPosition();
  return {plan:hours.map(h=>{
   const lt=first+h*3600000;
-  return {hourOffset:h,label:hourLabel(h),date:dateString(lt),utc:lt-off*3600000,...pos,dist:0,atEnd:false,stationary:true};
+  return {hourOffset:h,label:labelAt(lt),date:dateString(lt),utc:lt-off*3600000,...pos,dist:0,atEnd:false,stationary:true};
  }),warning:""};
 }
 if(!Number.isFinite(n.sog)||n.sog<0||!Number.isFinite(n.position.lat)||!Number.isFinite(n.position.lon))throw Error("Check voyage position and SOG.");
 if(n.pts.length<2&&n.sog>0)throw Error("Import the RTZ route in Voyage Update.");
-const base=localMs(n.dateLT,n.timeLT);
-if(!Number.isFinite(base))throw Error("Check the voyage position update date and time.");
-if(date<n.dateLT)throw Error("Select the position update date or a later date.");
 if(first-base>48*3600000)throw Error("Update the vessel position before forecasting this date.");
 const pos=[n.position.lat,n.position.lon];
 // Unwrap longitudes for the existing route projection to work across the date line.
@@ -290,7 +291,7 @@ const plan=hours.map(h=>{
    p=pointAlongRoute(pts,total?Math.max(0,Math.min(1,routeDist/total)):0);
   }
  }
- return {hourOffset:h,label:hourLabel(h),date:dateString(lt),utc,lat:p[0],lon:normLon(p[1]),dist,earlier,atStart:earlier&&n.sog>0&&!!proj&&Math.abs(dist)>=startDist&&routeDist<=0,atEnd:!earlier&&n.sog>0&&!!proj&&dist>=startDist&&routeDist>=total};
+ return {hourOffset:h,label:labelAt(lt),date:dateString(lt),utc,lat:p[0],lon:normLon(p[1]),dist,earlier,atStart:earlier&&n.sog>0&&!!proj&&Math.abs(dist)>=startDist&&routeDist<=0,atEnd:!earlier&&n.sog>0&&!!proj&&dist>=startDist&&routeDist>=total};
 });
  return {plan,warning:(plan.some(p=>p.earlier)?"Earlier times use back-estimated positions at the entered SOG, not actual track or observed weather. ":"")+(startDist>3?"Position is "+startDist.toFixed(1)+" NM off the route; uses nearest route segment. ":"")+(plan.some(p=>p.atStart)?"Some earlier points reach route start; position held there. ":"")+(plan.some(p=>p.atEnd)?"Some forecast points reach route end; position held there.":"")};
 }
@@ -360,13 +361,21 @@ function setButtons(){
 for(const id of ["generate","play","png","video","pause","offset","date","date-open","date-picker","duration","license","christmas","dp","docked","dp-lat","dp-lon"])$(id).disabled=busy||recording;
 for(const b of page.querySelectorAll("[data-scene]"))b.disabled=busy||recording;
 }
-function accept(d,src,key,kind){data=d;source=src;forecastKey=key;mode=kind;stamp=new Date().toISOString();elapsed=0;playing=true;$("pause").textContent="Pause";last=performance.now();}
+function updateSceneButtons(rows){
+ for(const button of page.querySelectorAll("[data-scene]")){
+  const row=rows.find(p=>p.hourOffset===Number(button.dataset.scene));
+  button.textContent=row.label;
+  button.title=row.date?displayDate(row.date):"";
+ }
+}
+function accept(d,src,key,kind){data=d;updateSceneButtons(d);source=src;forecastKey=key;mode=kind;stamp=new Date().toISOString();elapsed=0;playing=true;$("pause").textContent="Pause";last=performance.now();}
 $("generate").onclick=async()=>{
  if(busy||recording)return;
  if(!$("license").checked){status("Confirm eligibility for free non-commercial API testing.");return;}
  busy=true;setButtons();
  try{
- const n=snapshot(),key=signature(n),{plan,warning}=getPlan(n);showPlan(plan);
+ const n=snapshot();updateAutoDate(n);
+ const key=signature(n),{plan,warning}=getPlan(n);showPlan(plan);
  const fixed=plan[0].stationary===true,docked=dockedEnabled();
  status(fixed?"Retrieving hourly atmospheric and marine forecasts at the fixed position…":"Retrieving hourly atmospheric and marine forecasts at "+plan.length+" route positions…");
  const combine=(p,a,m)=>{
@@ -1163,10 +1172,10 @@ function icon(s,x,y,r){
 function christmasSeason(date){
  return typeof date==="string"&&/^\d{4}-12-(0[1-9]|1\d|2[0-6])$/.test(date);
 }
-function christmasProgress(clock,date,enabled){
+function christmasProgress(clock,date,enabled,midnight=FORECAST_END_OFFSET){
  // Retain the original flight duration (about 8.6 seconds per 60-second video).
- const span=TIMELINE_HOURS/7,start=FORECAST_END_OFFSET-span;
- if(!enabled||!christmasSeason(date)||clock<start||clock>=FORECAST_END_OFFSET)return null;
+ const span=TIMELINE_HOURS/7,start=midnight-span;
+ if(!enabled||!christmasSeason(date)||clock<start||clock>=midnight)return null;
  return (clock-start)/span;
 }
 // A deterministic trail works identically in preview, seeking and video export.
@@ -1245,8 +1254,8 @@ function drawFlyingReindeer(j,flightTime,night){
  stroke("M-4 -11 L-1 6","#8f343d",2.5);
  stroke("M-4 -11 L-1 6","#d9a85b",.65);
 }
-function drawChristmasFlyby(clock,night,t,date){
- const p=christmasProgress(clock,date,$("christmas").checked);
+function drawChristmasFlyby(clock,night,t,date,midnight){
+ const p=christmasProgress(clock,date,$("christmas").checked,midnight);
  if(p===null)return;
  // Left to right, a small distant sleigh above the ship. All elements share
  // a transform so reindeer, harness and sleigh remain a single moving team.
@@ -1290,7 +1299,7 @@ function timelineSample(rows,progress){
  for(let j=0;j<CARD_HOURS.length;j++)if(h>=CARD_HOURS[j])cardIndex=j;
  return {s,b,f,cardIndex,clock,hold:clampV((clock-FORECAST_END_OFFSET)/(TIMELINE_HOURS-FORECAST_END_OFFSET),0,1)};
 }
-// Equal four-hour card intervals, followed by a midnight hold.
+// Equal four-hour card intervals, with a hold at the final forecast time.
 const CARD_SPAN=876,CARD_GAP=4;
 const CARD_WIDTH=(CARD_SPAN-CARD_GAP*(CARD_HOURS.length-1))/CARD_HOURS.length;
 function cardProgress(clock,cardIndex){
@@ -1300,9 +1309,9 @@ function cardProgress(clock,cardIndex){
  const width=cardIndex===CARD_HOURS.length-1?CARD_WIDTH:CARD_WIDTH+CARD_GAP;
  return clampV((left+width*clampV((clock-start)/(end-start),0,1))/CARD_SPAN,0,1);
 }
-function periodName(h){
- const hour=FORECAST_START_HOUR+h;
- return hour<6?"EARLY MORNING":hour<12?"MORNING":hour<16?"MIDDAY":hour<20?"AFTERNOON":hour<24?"EVENING":"NIGHT";
+function periodName(label){
+ const hour=Number(label.slice(0,2));
+ return hour===0?"NIGHT":hour<6?"EARLY MORNING":hour<12?"MORNING":hour<16?"MIDDAY":hour<20?"AFTERNOON":hour<24?"EVENING":"NIGHT";
 }
 function waterLevelText(v){
  if(!Number.isFinite(v))return "N/A";
@@ -1478,7 +1487,11 @@ for(let j=0;j<12;j++){
  const cloudColor=warm>.05?mix("#d5e8ef",solar.hour<12?"#ffc3ac":"#f3a292",warm):mix("#f4f9fc","#647487",Math.max(weather.rain,weather.snow*.5,weather.night*.65));
  cloud(x,y,size,cloudColor,cover*(.45+particleSeed(j,15)*.37));
 }
-drawChristmasFlyby(clock,night,t,data[0]?.date||forecastDate()||navSnapshot?.dateLT);
+const midnight=data.find(row=>row.hourOffset>0&&row.label==="00:00");
+if(midnight){
+ const christmasDate=midnight.date?dateString(localMs(midnight.date,"00:00")-86400000):forecastDate()||navSnapshot?.dateLT;
+ drawChristmasFlyby(clock,night,t,christmasDate,midnight.hourOffset);
+}
 if(weather.night<1&&weather.rain<1){c.save();c.globalAlpha=(1-weather.night)*(1-weather.rain)*(1-weather.snow);c.translate(Math.sin(t*.25)*35,Math.sin(t*.5)*4);stroke("M490 113Q500 108 509 117Q518 108 528 113M535 132Q542 128 548 134Q554 127 561 132","#eaf4f5",2);c.restore();}
 rect(0,214,900,101,colorGradient(214,101,colors[2],colors[3]));
 if(docked)drawDockedHarbour(night,tide);
@@ -1576,7 +1589,7 @@ const brandX=55+c.measureText("VOYAGE").width;
 text("WEATHER",brandX,-15,17,lightText?"#80dbe5":"#07546e",800);
 c.restore();
 const sceneDate=displayDate(s.date);
-text(s.label+" LT · "+periodName(s.hourOffset)+(sceneDate?" · "+sceneDate:""),30,25,12,muted,700);
+text(s.label+" LT · "+periodName(s.label)+(sceneDate?" · "+sceneDate:""),30,25,12,muted,700);
 const heading=condition(s);
 text(heading,30,66,34,ink,750,"left",360);
 text("Air pressure: "+(Number.isFinite(s.pressure)?numText(s.pressure)+" hPa":"N/A"),30,92,15,muted,500,"left",356);
@@ -1613,7 +1626,7 @@ for(let j=0;j<CARD_HOURS.length;j++){
  c.strokeStyle=selected?"#168fae":"#cbdce5";c.lineWidth=selected?1.8:1;
  c.beginPath();c.roundRect(x,370,cardW,104,7);c.stroke();
  text(ss.label,x+10,389,14,"#24465c",700);
- text(CARD_NAMES[j],x+cardW-9,388,9,"#526e80",600,"right",cardW-62);
+ text(periodName(ss.label),x+cardW-9,388,9,"#526e80",600,"right",cardW-62);
  icon(ss,x+34,417,16);
  text(numText(ss.temp)+"°",x+cardW-10,430,27,"#17394f",750,"right",cardW-73);
  text(windText(ss),x+10,450,13,"#36576d",500,"left",cardW-20);
