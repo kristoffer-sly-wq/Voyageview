@@ -1760,6 +1760,9 @@ function fleetLabelPlacement(x,y,width,size,markers,labels,own){
 }
 function drawSolstadFleet(own){
  fleetInView=null;
+ // The closing destination-to-globe flight is reserved for the Maximus route.
+ const phase=exporting?Math.min(seconds,AUTO_DURATION):seconds%AUTO_DURATION;
+ if((exporting||mode===4)&&phase>=CAMERA_TIMELINE.at(-2)[0])return;
  const preview=!exporting&&fleetPreview,snapshot=exporting?fleetExport:(preview?demoFleet:recentFleet(fleetSnapshot));
  if(!snapshot?.length)return;
  const zoom=map.getZoom(),globeOnly=exporting?fleetExportGlobe:fleetGlobe.checked;
@@ -1796,13 +1799,14 @@ function drawSolstadFleet(own){
   g.strokeStyle='rgba(251,254,255,.92)';g.lineWidth=3.5;g.strokeText(nameLabel,rect.x,ty);g.fillStyle='#25475c';g.fillText(nameLabel,rect.x,ty);
  }
  g.restore();
- // Snapshot provenance sits in the chart, including a permanent demo label.
- const source=exporting?fleetExportSource:fleetSnapshot?.source;
- const label=preview?'SOLSTAD FLEET · DEMO — SIMULATED POSITIONS':(source==='openwaters'?'SOLSTAD FLEET · OPEN WATERS AIS':'SOLSTAD FLEET · AIS SNAPSHOT')+' · '+markers.length+'/'+snapshot.length+' IN VIEW';
- g.save();g.globalAlpha=alpha;g.font='600 17px Arial';g.textBaseline='middle';g.textAlign='left';
- const bw=g.measureText(label).width+44,bx=1885-bw,by=28;
- g.fillStyle=preview?'rgba(255,244,215,.94)':'rgba(242,251,255,.87)';g.beginPath();g.roundRect(bx,by,bw,36,10);g.fill();
- g.fillStyle=preview?'#795314':'#31576e';g.beginPath();g.arc(bx+15,by+18,4,0,2*Math.PI);g.fill();g.fillText(label,bx+28,by+18);g.restore();
+ // Real AIS has no fleet banner; simulated positions must remain identified.
+ if(preview){
+  const label='DEMO — SIMULATED POSITIONS';
+  g.save();g.globalAlpha=alpha;g.font='600 17px Arial';g.textBaseline='middle';g.textAlign='left';
+  const bw=g.measureText(label).width+44,bx=1885-bw,by=28;
+  g.fillStyle='rgba(255,244,215,.94)';g.beginPath();g.roundRect(bx,by,bw,36,10);g.fill();
+  g.fillStyle='#795314';g.beginPath();g.arc(bx+15,by+18,4,0,2*Math.PI);g.fill();g.fillText(label,bx+28,by+18);g.restore();
+ }
  // Source credit is included in video only while AIS is on screen.
  // The interactive map carries full linked credits in its control panel.
  if(exporting&&fleetExportCredits.length){
