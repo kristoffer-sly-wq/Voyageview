@@ -1482,15 +1482,13 @@ g.textAlign='right';txt(Math.round(m.progress)+'%',563,724,34,cyan,120);g.textAl
 box(54,746,509,14,'#d0e3ed',7);if(m.progress>0)box(54,746,509*clamp(m.progress/100,0,1),14,cyan,7);
 if(msg){const y=MAP_HEIGHT-(ready?126:64);box(831,y,1056,43,'#ffffffed',8);txt(msg,852,y+28,22,muted,1010)}
 if(ready){
- // Compact two-line chart key: attribution and safety note no longer occupy a separate footer.
- const x=1217,y=MAP_HEIGHT-72;box(x,y,670,64,'#f9fdfff0',10);
- g.strokeStyle=orange;g.lineWidth=4;g.beginPath();g.moveTo(x+17,y+19);g.lineTo(x+45,y+19);g.stroke();
- txt('Sailed',x+55,y+25,17,muted,90);
- g.strokeStyle='#087baf';g.setLineDash([6,5]);g.beginPath();g.moveTo(x+130,y+19);g.lineTo(x+158,y+19);g.stroke();g.setLineDash([]);
- txt('Remaining',x+170,y+25,17,muted,106);
- txt('Depths in metres',x+304,y+25,17,muted,178,500);
- txt('Not for navigation',x+493,y+25,15,muted,161,500);
- txt('© OpenStreetMap contributors · Open Waters Seamap / Seascape · Natural Earth',x+17,y+50,15,muted,636,500);
+ // Single-line route key. Map credits remain outside the artwork in the page controls.
+ const x=1390,y=MAP_HEIGHT-65;box(x,y,497,49,'#f9fdfff0',10);
+ g.strokeStyle=orange;g.lineWidth=4;g.beginPath();g.moveTo(x+17,y+24);g.lineTo(x+45,y+24);g.stroke();
+ txt('Sailed',x+55,y+30,17,muted,90);
+ g.strokeStyle='#087baf';g.setLineDash([6,5]);g.beginPath();g.moveTo(x+130,y+24);g.lineTo(x+158,y+24);g.stroke();g.setLineDash([]);
+ txt('Remaining',x+170,y+30,17,muted,106);
+ txt('Depths in metres',x+304,y+30,17,muted,178,500);
 }
 g.fillStyle='#e4f0f7';g.fillRect(0,MAP_HEIGHT,1920,1080-MAP_HEIGHT);
 const vals=[Number(n.sog).toFixed(1)+' kn',String(Math.round(n.cog)).padStart(3,'0')+'°',fmt(m.sailed)+' NM',fmt(m.toGo)+' NM',fmt(m.total)+' NM',fmtLat(d.position.lat)];
