@@ -1081,12 +1081,14 @@ panel.innerHTML=`<style>#vv2{background:#0b1c2d;padding:8px;border-radius:12px}#
  <div class="fleet-row"><strong style="font-size:14px;margin-right:8px">Solstad Fleet</strong><button type="button" class="primary" id="vv2-get-ais">Get Solstad AIS</button><button type="button" id="vv2-cancel-ais" hidden>Stop update</button><button type="button" id="vv2-preview-ais">Preview fleet</button><button type="button" id="vv2-clear-ais">Clear</button><output id="vv2-fleet-status" role="status"></output></div>
  <div class="fleet-row" style="margin-top:10px"><label><input id="vv2-fleet-globe" type="checkbox" checked> Globe only</label><label><input id="vv2-fleet-record" type="checkbox" checked> Include AIS in video</label></div>
  <details id="vv2-fleet-source"><summary>AIS source settings</summary><div class="fleet-settings">
-  <small>Default: <a href="https://api-docs.facha.dev/" target="_blank" rel="noopener" style="color:inherit">Facha AIS</a> · no key required · checks 36 vessels gradually, approximately 2–3 minutes if the service responds promptly. Coverage varies.</small>
+  <small>Default: <a href="https://openwaters.io/ais/" target="_blank" rel="noopener" style="color:inherit">Open Waters AIS</a> · no key required · one request, filtered to 36 Solstad vessels. Maximus is excluded. Coverage varies.</small>
   <label for="vv2-fleet-url">Optional alternative fleet endpoint (HTTPS)</label><input type="url" id="vv2-fleet-url" placeholder="https://your-approved-proxy.example/fleet" autocomplete="off" spellcheck="false">
-  <small>Leave blank to use Facha. For a custom source, use a CORS-enabled, authorized service that returns only Solstad vessels. Keep any provider keys on the server. JSON: an array or {"vessels":[...]} with name, lat, lon, timestamp (UTC ISO 8601), optional MMSI and COG.</small>
+  <small>Leave blank to use Open Waters AIS. For a custom source, use a CORS-enabled, authorized service that returns only Solstad vessels. Keep any provider keys on the server. JSON: an array or {"vessels":[...]} with name, lat, lon, timestamp (UTC ISO 8601), optional MMSI and COG.</small>
   <div class="fleet-row"><button type="button" id="vv2-fleet-import">Import AIS JSON</button><input id="vv2-fleet-file" type="file" accept=".json,application/json" hidden></div>
-  <small>Positions older than 24 hours are hidden. Preview uses simulated positions and is never exported.</small>
+  <small>Reports older than 24 hours are hidden. Preview uses simulated positions and is never exported.</small>
+  <small>Personal use only. <a href="https://openwaters.io/ais/faq/license/" target="_blank" rel="noopener" style="color:inherit">AIS source terms and attribution</a>.</small>
  </div></details>
+ <div id="vv2-fleet-credits" style="font-size:11px;color:#a6bbcc;line-height:1.55;margin-top:8px" hidden></div>
 </section>
 <p id="vv2-tile-usage" style="font-size:12px;color:#a6bbcc;margin:12px 0 4px" title="Browser-local count of tile requests initiated by this map, including cached responses. Not a provider quota or billing count."></p>
 <p style="font-size:12px;color:#a6bbcc">Map data © <a href="https://www.openstreetmap.org/copyright" style="color:inherit">OpenStreetMap contributors</a> · <a style="color:inherit" href="https://openwaters.io/">Open Waters Seamap / Seascape</a> · Natural Earth · Crew information only</p>
@@ -1176,7 +1178,7 @@ let needsPaint=false,exporting=false,exportRun=null,lastPaint=0,lastCameraChange
 let mapErrorSerial=0,mapRateLimitUntil=0,preparingMap=false;
 // Fleet snapshots are requested only by the operator. Example data are kept
 // separate from authorized AIS data and can never be included in an export.
-const FLEET_KEY='voyageview-v2-fleet-v1',FLEET_ENDPOINT_KEY='voyageview-v2-fleet-endpoint-v1',FACHA_COOLDOWN_KEY='voyageview-v2-facha-cooldown-v1',FACHA_LAST_CALL_KEY='voyageview-v2-facha-last-call-v1';
+const FLEET_KEY='voyageview-v2-fleet-v1',FLEET_ENDPOINT_KEY='voyageview-v2-fleet-endpoint-v1',OW_AIS_COOLDOWN_KEY='voyageview-v2-openwaters-ais-cooldown-v1';
 // Roster checked against Solstad's published fleet (2026-12-19), IMO
 // identifiers from Gard vessel records or VesselFinder (Commander).
 // Sources: https://www.solstad.com/the-fleet/ and:
@@ -1217,9 +1219,10 @@ const FLEET_KEY='voyageview-v2-fleet-v1',FLEET_ENDPOINT_KEY='voyageview-v2-fleet
 // https://gard.no/vessels/50415/
 // https://gard.no/vessels/62684/
 const SOLSTAD_ROSTER=[["Normand Australis",9502477],["Normand Baltic",9468190],["Normand Carioca",9573440],["Normand Commander",9349370],["Normand Cutter",9231535],["Normand Drott",9447964],["Normand Energy",9367009],["Normand Ferking",9361770],["Normand Flower",9249489],["Normand Fortress",9371218],["Normand Frontier",9687241],["Normand Installer",9328819],["Normand Jarstein",9686821],["Normand Mermaid",9249348],["Normand Navigator",9687356],["Normand Ocean",9678939],["Normand Pacific",9491977],["Normand Pioneer",9179751],["Normand Poseidon",9422330],["Normand Prosper",9447952],["Normand Ranger",9413432],["Normand Sagaris",9417828],["Normand Samson",9400497],["Normand Sapphire",9372169],["Normand Saracen",9417842],["Normand Scorpion",9417816],["Normand Sentinel",9707716],["Normand Sigma",9659062],["Normand Sirius",9659074],["Normand Subsea",9411551],["Normand Superior",9766877],["Normand Topazio",9274874],["Normand Turmalina",9329954],["Normand Turquesa",9329966],["Normand Valiant",9468580],["Normand Vision",9665530]];
-const FACHA_SPACING=4200; // 14–15 starts per minute, below the documented 20/IP.
-let fachaController=null,fachaCooldown=0,fachaLastCall=0,fleetProgress='',fleetExportSource='';
-const fleetStatus=panel.querySelector('#vv2-fleet-status'),fleetGet=panel.querySelector('#vv2-get-ais'),fleetCancel=panel.querySelector('#vv2-cancel-ais'),fleetDemo=panel.querySelector('#vv2-preview-ais'),fleetClear=panel.querySelector('#vv2-clear-ais'),fleetGlobe=panel.querySelector('#vv2-fleet-globe'),fleetRecord=panel.querySelector('#vv2-fleet-record'),fleetSource=panel.querySelector('#vv2-fleet-source'),fleetURL=panel.querySelector('#vv2-fleet-url'),fleetFile=panel.querySelector('#vv2-fleet-file'),fleetImport=panel.querySelector('#vv2-fleet-import');
+const SOLSTAD_BY_NAME=new Map(SOLSTAD_ROSTER.map(([name,imo])=>[name.toUpperCase(),{name,imo}]));
+const OW_AIS_URL='https://ais.openwaters.io/v1/vessels?q=Normand&max_age=24h&kind=vessel';
+let owAISController=null,owAISCooldown=0,fleetProgress='',fleetExportSource='',fleetExportCredits=[];
+const fleetStatus=panel.querySelector('#vv2-fleet-status'),fleetGet=panel.querySelector('#vv2-get-ais'),fleetCancel=panel.querySelector('#vv2-cancel-ais'),fleetDemo=panel.querySelector('#vv2-preview-ais'),fleetClear=panel.querySelector('#vv2-clear-ais'),fleetGlobe=panel.querySelector('#vv2-fleet-globe'),fleetRecord=panel.querySelector('#vv2-fleet-record'),fleetSource=panel.querySelector('#vv2-fleet-source'),fleetURL=panel.querySelector('#vv2-fleet-url'),fleetFile=panel.querySelector('#vv2-fleet-file'),fleetImport=panel.querySelector('#vv2-fleet-import'),fleetCredits=panel.querySelector('#vv2-fleet-credits');
 let fleetSnapshot=null,fleetPreview=false,fleetBusy=false,fleetExport=null;
 const MAX_FLEET_AGE=86400000;
 function normalizeFleet(raw,now=Date.now()){
@@ -1229,11 +1232,15 @@ function normalizeFleet(raw,now=Date.now()){
  for(const r of rows){
   if(!r||typeof r.name!=='string')continue;
   const name=r.name.trim().replace(/\s+/g,' ').slice(0,50);
-  if(!name||name.toUpperCase()==='NORMAND MAXIMUS')continue;
+  const approved=SOLSTAD_BY_NAME.get(name.toUpperCase());
+  if(!approved||Number(r.mmsi)===258987000||(r.imo&&Number(r.imo)!==approved.imo))continue;
   if(r.lat===null||r.lon===null||r.lat===''||r.lon==='')continue;
   const lat=Number(r.lat),lon=Number(r.lon),at=typeof r.timestamp==='string'?Date.parse(r.timestamp):NaN,cog=r.cog==null?NaN:Number(r.cog);
   if(!Number.isFinite(lat)||Math.abs(lat)>90||!Number.isFinite(lon)||Math.abs(lon)>180||!Number.isFinite(at)||at>now+300000)continue;
-  const key=name.toUpperCase(),v={name,lat,lon,timestamp:new Date(at).toISOString(),cog:Number.isFinite(cog)&&cog>=0&&cog<360?cog:null};
+  const key=approved.name.toUpperCase(),v={name:approved.name,lat,lon,timestamp:new Date(at).toISOString(),cog:Number.isFinite(cog)&&cog>=0&&cog<360?cog:null};
+  // Keep the reporting source alongside each cached AIS position.
+  if(typeof r.source==='string'&&r.source.trim())v.source=r.source.trim().slice(0,150);
+  if(typeof r.credit==='string'&&r.credit.trim())v.credit=r.credit.trim().slice(0,500);
   if(!byName.has(key)||Date.parse(byName.get(key).timestamp)<at)byName.set(key,v)
  }
  return [...byName.values()];
@@ -1241,11 +1248,29 @@ function normalizeFleet(raw,now=Date.now()){
 function recentFleet(snapshot,now=Date.now()){return (snapshot?.vessels||[]).filter(v=>now-Date.parse(v.timestamp)<=MAX_FLEET_AGE)}
 function formatFleetTime(t){return new Date(t).toISOString().slice(0,16).replace('T',' ')+' UTC'}
 function refreshFleetUI(){
- fleetGet.disabled=fleetBusy||exporting;fleetCancel.hidden=!fachaController;fleetCancel.disabled=!fachaController||exporting;fleetDemo.textContent=fleetPreview?'Hide preview':'Preview fleet';fleetDemo.disabled=fleetBusy||exporting;fleetClear.disabled=fleetBusy||exporting;fleetImport.disabled=fleetBusy||exporting;fleetFile.disabled=fleetBusy||exporting;fleetRecord.disabled=fleetPreview||exporting;
+ fleetGet.disabled=fleetBusy||exporting;fleetCancel.hidden=!owAISController;fleetCancel.disabled=!owAISController||exporting;fleetDemo.textContent=fleetPreview?'Hide preview':'Preview fleet';fleetDemo.disabled=fleetBusy||exporting;fleetClear.disabled=fleetBusy||exporting;fleetImport.disabled=fleetBusy||exporting;fleetFile.disabled=fleetBusy||exporting;fleetRecord.disabled=fleetPreview||exporting;
  if(fleetBusy)fleetStatus.textContent=fleetProgress||'Fetching fleet snapshot…';
  else if(fleetPreview)fleetStatus.textContent='DEMO · simulated positions · excluded from video';
- else if(fleetSnapshot){const active=recentFleet(fleetSnapshot).length;fleetStatus.textContent=active+' recent · '+(fleetSnapshot.vessels.length-active)+' stale/hidden · '+(fleetSnapshot.source==='facha'?'Facha AIS · ':'')+formatFleetTime(fleetSnapshot.fetchedAt)}
+ else if(fleetSnapshot){const active=recentFleet(fleetSnapshot).length;fleetStatus.textContent=active+' recent · '+(fleetSnapshot.vessels.length-active)+' stale/hidden · '+(fleetSnapshot.source==='openwaters'?'Open Waters AIS · ':'')+formatFleetTime(fleetSnapshot.fetchedAt)}
  else fleetStatus.textContent='No AIS snapshot · Get Solstad AIS or preview';
+ const credits=!fleetPreview&&fleetSnapshot?.source==='openwaters'?getFleetCredits(recentFleet(fleetSnapshot)):[];
+ fleetCredits.hidden=!credits.length;fleetCredits.textContent='';
+ if(credits.length){
+  // Render the provider's source credit with its official links, never raw HTML.
+  for(const [i,line] of credits.entries()){
+   if(i)fleetCredits.append(document.createElement('br'));
+   for(const chunk of line.split(/(https?:\/\/[^\s)]+)/g)){
+    if(/^https?:\/\//.test(chunk)){
+     const a=document.createElement('a');a.textContent=chunk;a.href=chunk;a.target='_blank';a.rel='noopener';a.style.color='inherit';fleetCredits.append(a)
+    }else fleetCredits.append(document.createTextNode(chunk))
+   }
+  }
+  const link=document.createElement('a');link.textContent='Source licenses';link.href='https://openwaters.io/ais/faq/license/';link.target='_blank';link.rel='noopener';link.style.color='inherit';fleetCredits.append(document.createTextNode(' · '),link)
+ }
+}
+function getFleetCredits(vessels){
+ const base='Open Waters AIS (https://openwaters.io/ais/)';
+ return [...new Set([base,...vessels.map(v=>String(v.credit||base).replace(/^Open Waters AIS \(https:\/\/openwaters\.io\/ais\/\)\.?\s*/, '').trim()).filter(Boolean)])];
 }
 function repaintFleet(){needsPaint=true;if(ready)map.triggerRepaint();refreshFleetUI()}
 function acceptFleet(raw,source='import'){
@@ -1258,7 +1283,9 @@ function acceptFleet(raw,source='import'){
 try{
  fleetURL.value=localStorage.getItem(FLEET_ENDPOINT_KEY)||'';
  const saved=JSON.parse(localStorage.getItem(FLEET_KEY)||'null');
- if(saved&&Number.isFinite(saved.fetchedAt)&&saved.fetchedAt<=Date.now()+300000)fleetSnapshot={fetchedAt:saved.fetchedAt,vessels:normalizeFleet(saved.vessels),source:saved.source==='facha'?'facha':'import'}
+ // Do not display or mix cached positions from the replaced Facha provider.
+ if(saved&&saved.source!=='facha'&&Number.isFinite(saved.fetchedAt)&&saved.fetchedAt<=Date.now()+300000)fleetSnapshot={fetchedAt:saved.fetchedAt,vessels:normalizeFleet(saved.vessels),source:saved.source==='openwaters'?'openwaters':'import'};
+ else if(saved?.source==='facha')localStorage.removeItem(FLEET_KEY)
 }catch{}
 const demoFleet=[
  ['Normand Jarstein',59.9,3.8,210],['Normand Sentinel',56.4,1.9,35],['Normand Navigator',53.6,4.0,95],['Normand Pacific',43.2,-9.6,190],['Normand Australis',-25.3,154.6,45],['Normand Carioca',-22.9,-41,120],['Normand Mermaid',7.0,-54.1,14],['Normand Frontier',-4.1,7.8,275],['Normand Ocean',-34.5,19.5,70],['Normand Commander',24.7,55.8,106],['Normand Sapphire',5.0,103.5,60],['Normand Drott',29.6,-89.2,125]
@@ -1271,93 +1298,62 @@ fleetFile.onchange=async()=>{if(exporting||fleetBusy||!fleetFile.files?.[0])retu
  const file=fleetFile.files[0];if(file.size>1000000)throw Error('Fleet JSON is too large.');
  acceptFleet(JSON.parse(await file.text()))
  }catch(e){alert('AIS import: '+e.message)}finally{fleetBusy=false;refreshFleetUI()}};
-function readFachaSetting(key){try{return Number(localStorage.getItem(key))||0}catch{return 0}}
-function writeFachaSetting(key,value){try{localStorage.setItem(key,String(value))}catch{}}
-function fachaBlockedUntil(){return Math.max(fachaCooldown,readFachaSetting(FACHA_COOLDOWN_KEY))}
-function registerFachaLimit(response){
- // Retry-After may not be exposed by CORS. The observed provider response
- // used one hour, so default to that conservative backoff when absent.
+function owAISBlockedUntil(){
+ try{return Math.max(owAISCooldown,Number(localStorage.getItem(OW_AIS_COOLDOWN_KEY))||0)}catch{return owAISCooldown}
+}
+function registerOWAISLimit(response){
  const value=response?.headers?.get?.('Retry-After');
- const wait=value?(Number.isFinite(Number(value))?Number(value)*1000:Date.parse(value)-Date.now()):3600000;
- fachaCooldown=Date.now()+Math.max(60000,Number.isFinite(wait)?wait:3600000);
- writeFachaSetting(FACHA_COOLDOWN_KEY,fachaCooldown);
- return 'Facha rate limit · retry after '+formatFleetTime(fachaCooldown);
+ const wait=value?(Number.isFinite(Number(value))?Number(value)*1000:Date.parse(value)-Date.now()):60000;
+ owAISCooldown=Date.now()+Math.max(60000,Number.isFinite(wait)?wait:60000);
+ try{localStorage.setItem(OW_AIS_COOLDOWN_KEY,String(owAISCooldown))}catch{}
+ return 'Open Waters AIS rate limit · retry after '+formatFleetTime(owAISCooldown)
 }
-function fachaWait(ms,signal){
- if(signal.aborted)return Promise.reject(Error('AIS update stopped.'));
- return new Promise((resolve,reject)=>{
-  const stop=()=>{clearTimeout(timer);signal.removeEventListener('abort',stop);reject(Error('AIS update stopped.'))};
-  const timer=setTimeout(()=>{signal.removeEventListener('abort',stop);resolve()},Math.max(0,ms));
-  signal.addEventListener('abort',stop,{once:true})
- })
-}
-function parseFachaVessel(raw,entry,now=Date.now()){
- const [name,imo]=entry;
- if(!raw||Number(raw.imoNumber)!==imo||typeof raw.name!=='string'||raw.name.trim().replace(/\s+/g,' ').toUpperCase()!==name.toUpperCase())return null;
- const v=normalizeFleet([{name,lat:raw.latitude,lon:raw.longitude,timestamp:raw.timestamp,cog:raw.courseOverGround}],now)[0];
- if(!v||now-Date.parse(v.timestamp)>MAX_FLEET_AGE)return null;
- return v
-}
-async function requestFachaVessel(entry,signal){
- // A second tab shares the stored pacing and cooldown. No retries.
- const blocked=fachaBlockedUntil();if(blocked>Date.now())throw Error('Facha rate limit · retry after '+formatFleetTime(blocked));
- while(true){
-  const gap=FACHA_SPACING-(Date.now()-Math.max(fachaLastCall,readFachaSetting(FACHA_LAST_CALL_KEY)));
-  if(gap<=0)break;
-  await fachaWait(gap,signal);
+function parseOpenWatersFleet(raw,now=Date.now()){
+ if(raw?.type!=='FeatureCollection'||!Array.isArray(raw.features)||raw.features.length>300)throw Error('Invalid Open Waters vessel snapshot.');
+ const vessels=[];
+ for(const f of raw.features){
+  const props=f?.properties,coords=f?.geometry?.coordinates;
+  if(f?.geometry?.type!=='Point'||!Array.isArray(coords)||coords.length<2||typeof props?.name!=='string')continue;
+  if(typeof coords[0]!=='number'||typeof coords[1]!=='number'||props.kind&&props.kind!=='vessel')continue;
+  const entry=SOLSTAD_BY_NAME.get(props.name.trim().replace(/\s+/g,' ').toUpperCase());
+  // An exact roster name must match, and any reported IMO must agree.
+  if(!entry||Number(props.imo)===9744518||Number(props.mmsi)===258987000||(props.imo&&Number(props.imo)!==entry.imo))continue;
+  if(typeof props.seen!=='string'||now-Date.parse(props.seen)>MAX_FLEET_AGE)continue;
+  if(typeof props.source!=='string'||!props.source.trim())continue;
+  const source=props.source,credit=raw.attribution?.[source]||raw.attribution?.[source.split(':')[0]];
+  if(typeof credit!=='string'||!credit.trim())continue; // do not display uncredited source data
+  vessels.push({name:entry.name,lat:coords[1],lon:coords[0],timestamp:props.seen,cog:props.cog,source,credit})
  }
- if(signal.aborted)throw Error('AIS update stopped.');
- if(fachaBlockedUntil()>Date.now())throw Error('Facha rate limit · retry after '+formatFleetTime(fachaBlockedUntil()));
- fachaLastCall=Date.now();writeFachaSetting(FACHA_LAST_CALL_KEY,fachaLastCall);
- const req=new AbortController(),stop=()=>req.abort(),timer=setTimeout(stop,12000);
- signal.addEventListener('abort',stop,{once:true});
- try{
-  const response=await fetch('https://api.facha.dev/v1/ship/imo/'+entry[1],{signal:req.signal,credentials:'omit'});
-  if(response.status===429)throw Error(registerFachaLimit(response));
-  if(response.status===404||response.status===410)return null;
-  if(!response.ok)throw Error('Facha HTTP '+response.status+' · update stopped');
-  const raw=await response.json();
-  if(/too many requests/i.test(String(raw?.error||'')))throw Error(registerFachaLimit(response));
-  return parseFachaVessel(raw,entry)
- }catch(e){if(signal.aborted)throw Error('AIS update stopped.');if(e.name==='AbortError')throw Error('Facha request timed out · update stopped');throw e}
- finally{clearTimeout(timer);signal.removeEventListener('abort',stop)}
+ return normalizeFleet(vessels,now)
 }
-function saveFachaReport(v){
- const previous=fleetSnapshot?.source==='facha'?recentFleet(fleetSnapshot):[];
- const vessels=normalizeFleet([...previous,v]);
- fleetSnapshot={fetchedAt:Date.now(),vessels,source:'facha'};fleetPreview=false;
- try{localStorage.setItem(FLEET_KEY,JSON.stringify(fleetSnapshot))}catch{}
- repaintFleet()
-}
-async function fetchFachaFleet(){
+async function fetchOpenWatersFleet(){
  if(exporting||fleetBusy)return;
- const blocked=fachaBlockedUntil();
- if(blocked>Date.now()){fleetStatus.textContent='Facha rate limit · retry after '+formatFleetTime(blocked);return}
- const run=new AbortController();fachaController=run;fleetBusy=true;
- let checked=0,found=0,error='';fleetProgress='Facha AIS · starting '+SOLSTAD_ROSTER.length+' vessel checks…';refreshFleetUI();
+ const blocked=owAISBlockedUntil();
+ if(blocked>Date.now()){fleetStatus.textContent='Open Waters AIS rate limit · retry after '+formatFleetTime(blocked);return}
+ const run=new AbortController();owAISController=run;fleetBusy=true;
+ let error='',found=0;fleetProgress='Open Waters AIS · fetching fleet…';refreshFleetUI();
+ const timeout=setTimeout(()=>run.abort(),15000);
  try{
-  const load=async()=>{
-   for(const entry of SOLSTAD_ROSTER){
-    if(run.signal.aborted)throw Error('AIS update stopped.');
-    fleetProgress='Facha AIS · '+(checked+1)+'/'+SOLSTAD_ROSTER.length+' · '+entry[0]+' · '+found+' recent';refreshFleetUI();
-    const vessel=await requestFachaVessel(entry,run.signal);checked++;
-    if(vessel){found++;saveFachaReport(vessel)}
-   }
-  };
-  // Where supported, prevent simultaneous refreshes in multiple tabs.
-  if(navigator.locks?.request)await navigator.locks.request('voyageview-facha-fleet',{ifAvailable:true},async lock=>{if(!lock)throw Error('Another tab is updating the fleet.');await load()});
-  else await load();
- }catch(e){error=e.message||'Facha request failed';if(/failed to fetch|networkerror|load failed/i.test(error))error='Facha unavailable or browser access blocked · update stopped'}
+  // Exactly one request for the entire name-prefix search. No polling.
+  const response=await fetch(OW_AIS_URL,{signal:run.signal,credentials:'omit'});
+  if(response.status===429)throw Error(registerOWAISLimit(response));
+  if(!response.ok)throw Error('Open Waters AIS HTTP '+response.status);
+  const raw=await response.json(),vessels=parseOpenWatersFleet(raw);
+  found=vessels.length;
+  if(!found)throw Error('No matching recent Solstad positions received');
+  // Replace rather than mix locations from other providers. A valid snapshot
+  // is kept only in the user's browser, not in GitHub or a public server.
+  acceptFleet(vessels,'openwaters');
+ }catch(e){error=e.name==='AbortError'?'AIS request stopped or timed out.':(e.message||'AIS request failed');if(/failed to fetch|networkerror|load failed/i.test(error))error='Open Waters unavailable or browser access blocked'}
  finally{
-  fachaController=null;fleetBusy=false;fleetProgress='';refreshFleetUI();
-  const recent=recentFleet(fleetSnapshot).length;
-  fleetStatus.textContent=(error?error+' · ':'Facha AIS · ')+checked+'/'+SOLSTAD_ROSTER.length+' checked · '+found+' recent reports received · '+recent+' cached positions';
+  clearTimeout(timeout);owAISController=null;fleetBusy=false;fleetProgress='';refreshFleetUI();
+  fleetStatus.textContent=error?error+' · Previous snapshot retained.':'Open Waters AIS · '+found+'/'+SOLSTAD_ROSTER.length+' recent reports · '+formatFleetTime(fleetSnapshot.fetchedAt);
  }
 }
-fleetCancel.onclick=()=>{fachaController?.abort()};
+fleetCancel.onclick=()=>owAISController?.abort();
 fleetGet.onclick=async()=>{
  if(exporting||fleetBusy)return;
- if(!fleetURL.value.trim()){try{localStorage.removeItem(FLEET_ENDPOINT_KEY)}catch{}return fetchFachaFleet()}
+ if(!fleetURL.value.trim()){try{localStorage.removeItem(FLEET_ENDPOINT_KEY)}catch{}return fetchOpenWatersFleet()}
  let url;
  try{url=new URL(fleetURL.value.trim());if(url.protocol!=='https:'||url.username||url.password||url.search||url.hash)throw Error()}catch{fleetStatus.textContent='Enter an HTTPS endpoint without credentials, query parameters or fragments.';fleetSource.open=true;return}
  fleetBusy=true;refreshFleetUI();
@@ -1728,11 +1724,25 @@ function drawSolstadFleet(own){
  g.restore();
  // Snapshot provenance sits in the chart, including a permanent demo label.
  const source=exporting?fleetExportSource:fleetSnapshot?.source;
- const label=preview?'SOLSTAD FLEET · DEMO — SIMULATED POSITIONS':source==='facha'?'SOLSTAD FLEET · FACHA AIS':'SOLSTAD FLEET · AIS SNAPSHOT';
+ const label=preview?'SOLSTAD FLEET · DEMO — SIMULATED POSITIONS':source==='openwaters'?'SOLSTAD FLEET · OPEN WATERS AIS':'SOLSTAD FLEET · AIS SNAPSHOT';
  g.save();g.globalAlpha=alpha;g.font='600 17px Arial';g.textBaseline='middle';g.textAlign='left';
  const bw=g.measureText(label).width+44,bx=1885-bw,by=28;
  g.fillStyle=preview?'rgba(255,244,215,.94)':'rgba(242,251,255,.87)';g.beginPath();g.roundRect(bx,by,bw,36,10);g.fill();
- g.fillStyle=preview?'#795314':'#31576e';g.beginPath();g.arc(bx+15,by+18,4,0,2*Math.PI);g.fill();g.fillText(label,bx+28,by+18);g.restore()
+ g.fillStyle=preview?'#795314':'#31576e';g.beginPath();g.arc(bx+15,by+18,4,0,2*Math.PI);g.fill();g.fillText(label,bx+28,by+18);g.restore();
+ // Source credit is included in video only while AIS is on screen.
+ // The interactive map carries full linked credits in its control panel.
+ if(exporting&&fleetExportCredits.length){
+  const lines=[],limit=690;g.save();g.font='500 14px Arial';
+  for(const credit of [...fleetExportCredits,'Source licenses: openwaters.io/ais/faq/license/']){
+   let line='';
+   for(const word of credit.split(/\s+/)){const next=line?line+' '+word:word;if(line&&g.measureText(next).width>limit){lines.push(line);line=word}else line=next}
+   if(line)lines.push(line)
+  }
+  const x=1885-limit-24,y=72,h=lines.length*18+16;
+  g.globalAlpha=alpha;g.fillStyle='rgba(245,252,255,.92)';g.beginPath();g.roundRect(x,y,limit+24,h,10);g.fill();
+  g.fillStyle='#345568';g.textAlign='left';g.textBaseline='middle';
+  lines.forEach((line,i)=>g.fillText(line,x+12,y+16+i*18));g.restore()
+ }
 }
 let fleetExportGlobe=true;
 // A soft atmosphere hugs the actual visible globe limb. Reuse its gradient
@@ -2005,7 +2015,7 @@ record.onclick=async()=>{
   applyForm();
   state.isRecording=true;exporting=true;
   fleetExport=fleetPreview||!fleetRecord.checked?null:recentFleet(fleetSnapshot);
-  fleetExportGlobe=fleetGlobe.checked;fleetExportSource=fleetSnapshot?.source||'';
+  fleetExportGlobe=fleetGlobe.checked;fleetExportSource=fleetSnapshot?.source||'';fleetExportCredits=fleetExportSource==='openwaters'&&fleetExport?.length?getFleetCredits(fleetExport):[];
   const pace=prefs.pace,duration=AUTO_DURATION/pace,mime=selectVideoMime(),ext=videoExtensionForMime(mime);
   locked=[...new Set([...panel.querySelectorAll('button,select,input'),...tabs.querySelectorAll('button')])].map(control=>[control,control.disabled]);
   locked.forEach(([control])=>control.disabled=true);
@@ -2051,7 +2061,7 @@ record.onclick=async()=>{
   previous=performance.now();
  }
 };
-function hide(){if(exporting)return;fachaController?.abort();cancelAnimationFrame(raf);map?.stop();manualFlight=null;panel.hidden=true;tab.classList.remove('active');tab.setAttribute('aria-pressed','false')}
+function hide(){if(exporting)return;owAISController?.abort();cancelAnimationFrame(raf);map?.stop();manualFlight=null;panel.hidden=true;tab.classList.remove('active');tab.setAttribute('aria-pressed','false')}
 tab.onclick=()=>{if(!panel.hidden||state.isRecording||recording||busy)return;
 switchTab(false);applyForm();header.classList.add('vw-hidden');voyage.classList.add('vw-hidden');$('voyage').classList.remove('active');$('voyage').setAttribute('aria-pressed','false');panel.hidden=false;refreshFleetUI();flushTileUsage();tab.classList.add('active');tab.setAttribute('aria-pressed','true');seconds=0;mode=4;paused=false;manualFlight=null;zoomEffective=requestedZooms();zoomTween=null;buttons();init();refresh();if(ready)transitionToGlobe();previous=performance.now();raf=requestAnimationFrame(tick)};
 for(const id of ['voyage','weather'])$(id).addEventListener('click',hide,true)
