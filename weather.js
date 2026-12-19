@@ -1077,6 +1077,7 @@ panel.innerHTML=`<style>#vv2{background:#0b1c2d;padding:8px;border-radius:12px}#
  <label>Destination zoom<select id="vv2-destination-zoom"><option value="-1.5">Very wide</option><option value="-0.75">Wide</option><option value="0">Balanced</option><option value="0.75">Close</option><option value="1.5">Extra close</option><option value="3.5">Super close</option></select></label>
  <output id="vv2-auto-duration"></output><button type="button" id="vv2-reset-camera">Reset camera</button>
 </div>
+<p id="vv2-tile-usage" style="font-size:12px;color:#a6bbcc;margin:12px 0 4px" title="Browser-local count of tile requests initiated by this map, including cached responses. Not a provider quota or billing count."></p>
 <p style="font-size:12px;color:#a6bbcc">Map data © <a href="https://www.openstreetmap.org/copyright" style="color:inherit">OpenStreetMap contributors</a> · <a style="color:inherit" href="https://openwaters.io/">Open Waters Seamap / Seascape</a> · Natural Earth · Crew information only</p>
 <dialog style="color:white;background:#10273c;border:1px solid #54738e;border-radius:16px;max-width:520px"><form><h3>Update voyage</h3><div style="display:grid;grid-template-columns:1fr 1fr;gap:12px"></div><p></p><button>Save update</button> <button type="button">Cancel</button></form></dialog>`;
 const screen=panel.querySelector('#vv2'),c=screen.querySelector('canvas'),g=c.getContext('2d'),[edit,upload,full,record]=panel.querySelectorAll('.vbar')[1].children;
@@ -1095,6 +1096,34 @@ function prepareVesselSprite(){
  ctx.shadowColor='#122d4890';ctx.shadowBlur=4;ctx.shadowOffsetY=2;ctx.drawImage(maximusIcon,left,pad,beam,height);
  vesselSprite={canvas:sprite,height};return vesselSprite;
 }
+// Count normal map tile request attempts, not HTTP transfers or provider billing.
+const usageOutput=panel.querySelector('#vv2-tile-usage'),USAGE_KEY='voyageview-v2-tile-usage-v1';
+function localDay(){const d=new Date();return d.getFullYear()+'-'+String(d.getMonth()+1).padStart(2,'0')+'-'+String(d.getDate()).padStart(2,'0')}
+function readTileUsage(day,fallback){try{const data=JSON.parse(localStorage.getItem(USAGE_KEY)||'null');if(data?.day===day)return {day,openWaters:Number(data.openWaters)||0,versaTiles:Number(data.versaTiles)||0}}catch{}return fallback||{day,openWaters:0,versaTiles:0}}
+let tileUsage=readTileUsage(localDay()),pendingTiles={openWaters:0,versaTiles:0},usageTimer=null;
+function showTileUsage(){usageOutput.textContent='Map tile requests today · Open Waters '+tileUsage.openWaters.toLocaleString('en-GB')+' · VersaTiles '+tileUsage.versaTiles.toLocaleString('en-GB')+' (browser estimate)'}
+function flushTileUsage(){
+ if(usageTimer!==null){clearTimeout(usageTimer);usageTimer=null}
+ const totals=readTileUsage(tileUsage.day,tileUsage);
+ totals.openWaters+=pendingTiles.openWaters;totals.versaTiles+=pendingTiles.versaTiles;
+ if(pendingTiles.openWaters||pendingTiles.versaTiles){try{localStorage.setItem(USAGE_KEY,JSON.stringify(totals))}catch{}}
+ pendingTiles={openWaters:0,versaTiles:0};tileUsage=totals;
+ const day=localDay();if(tileUsage.day!==day)tileUsage=readTileUsage(day);
+ showTileUsage();
+}
+function trackTileRequest(url,type){
+ if(type==='Tile'){
+  let provider=null;
+  try{const host=new URL(url,location.href).hostname;if(host==='tiles.openwaters.io')provider='openWaters';else if(host==='tiles.versatiles.org')provider='versaTiles'}catch{}
+  if(provider){
+   if(tileUsage.day!==localDay())flushTileUsage();
+   pendingTiles[provider]++;
+   if(usageTimer===null)usageTimer=setTimeout(flushTileUsage,800);
+  }
+ }
+ return {url};
+}
+showTileUsage();window.addEventListener('pagehide',flushTileUsage);
 const recordProgress=panel.querySelector('#vv2-record-progress'),recordText=panel.querySelector('#vv2-record-text'),recordTime=panel.querySelector('#vv2-record-time'),recordBar=panel.querySelector('#vv2-record-bar');
 const dialog=panel.querySelector('dialog'),form=dialog.querySelector('form');
 const fields=['from','to','dateLT','timeLT','lat','lon','cog','sog','manualEta'];
@@ -1133,6 +1162,7 @@ const requestedZooms=()=>[prefs.positionZoom,prefs.destinationZoom];
 let zoomEffective=requestedZooms(),zoomTween=null;
 let map,ready=false,loading=false,msg='',raf,previous,seconds=0,mode=4,paused=false,routeRef,views,manualFlight=null;
 let needsPaint=false,exporting=false,exportRun=null,lastPaint=0,lastCameraChange=-Infinity,depthDirty=true;
+let mapErrorSerial=0,mapRateLimitUntil=0,preparingMap=false;
 const smoother=f=>{f=clamp(f,0,1);return f*f*f*(f*(f*6-15)+10)};
 function saveCameraPrefs(){try{localStorage.setItem(CAMERA_PREF_KEY,JSON.stringify(prefs))}catch{}}
 function selectCameraTimeline(){
@@ -1216,7 +1246,7 @@ function cameraDuration(from,target){
 }
 function actualPose(){return {center:map.getCenter(),zoom:map.getZoom(),pitch:map.getPitch()}}
 function beginFlight(target){
- if(!ready||!target)return;
+ if(!ready||!target||Date.now()<mapRateLimitUntil)return;
  map.stop();
  const from=actualPose(),to={...target,pitch:0};
  if(angularDistance(maplibregl.LngLat.convert(from.center),maplibregl.LngLat.convert(to.center))<0.015&&Math.abs(from.zoom-to.zoom)<0.015&&Math.abs(from.pitch)<0.1){manualFlight=null;jumpCamera(to);return}
@@ -1293,7 +1323,7 @@ const metric=['any',['!', ['has','sys']],['==',['get','sys'],'m']];
 // Feature filters below avoid non-metric labels. Zoom-dependent thinning is done with
 // separate layers, since feature filters cannot use zoom interpolation.
 const contourBand=(id,minzoom,maxzoom,minDepth)=>({id,type:'line',source:'depth','source-layer':'contours',minzoom,maxzoom,filter:['all',metric,['<=',['get','depth_m'],0],['>=',['get','depth_abs_m'],minDepth]],paint:{'line-color':'#528bb0','line-opacity':0.32,'line-width':0.8}});
-map=new maplibregl.Map({container,interactive:false,attributionControl:false,pixelRatio:1,canvasContextAttributes:{preserveDrawingBuffer:true},style:{version:8,
+map=new maplibregl.Map({container,interactive:false,attributionControl:false,pixelRatio:1,transformRequest:trackTileRequest,canvasContextAttributes:{preserveDrawingBuffer:true},style:{version:8,
 glyphs:'https://tiles.openwaters.io/fonts/{fontstack}/{range}.pbf',
 sky:{'sky-color':'#eff9ff','horizon-color':'#c4e6f4','fog-color':'#eaf6ff','atmosphere-blend':['interpolate',['linear'],['zoom'],0,0.62,4,0.22,6,0]},
 sources:{
@@ -1326,11 +1356,21 @@ city('capitals',4.4,['capital','state_capital'],16),city('cities',5.5,['city'],1
 ]}});
 map.on('render',renderChartFrame);
 map.on('sourcedata',e=>{if(['depth','places','land'].includes(e.sourceId))depthDirty=true});
-map.on('error',e=>{console.warn('VoyageView 2.0 chart:',e.error?.message||e);msg='Chart data incomplete · check connection';needsPaint=true;map.triggerRepaint()});
+map.on('error',e=>{
+ const err=e.error||e;mapErrorSerial++;console.warn('VoyageView 2.0 chart:',err?.message||err);
+ if(Number(err?.status)===429||/\b429\b|too many requests/i.test(err?.message||'')){
+  // Do not automatically retry or move to new chart views during a rate limit.
+  const header=err?.response?.headers?.get?.('Retry-After'),delay=header?(Number.isFinite(Number(header))?Number(header)*1000:Date.parse(header)-Date.now()):0;
+  mapRateLimitUntil=Math.max(mapRateLimitUntil,Date.now()+Math.max(60000,Number.isFinite(delay)?delay:0));
+  paused=true;manualFlight=null;buttons();msg='Map provider rate limit · wait before retrying';
+ }else if(Date.now()>=mapRateLimitUntil)msg='Chart data incomplete · check connection';
+ needsPaint=true;map.triggerRepaint()
+});
 map.once('style.load',()=>{map.setProjection({type:'globe'});ready=true;msg='';refresh()});
 }catch(e){msg='Chart unavailable · check WebGL';loading=false}
 }
 function jumpCamera(v){
+ if(Date.now()<mapRateLimitUntil)return;
  const c=map.getCenter(),p=maplibregl.LngLat.convert(v.center),pitch=v.pitch||0;
  if(Math.abs(shortLon(c.lng,p.lng))>0.00005||Math.abs(c.lat-p.lat)>0.00005||Math.abs(map.getZoom()-v.zoom)>0.00005||Math.abs(map.getPitch()-pitch)>0.015){
   lastCameraChange=performance.now();depthDirty=true;needsPaint=true;
@@ -1407,7 +1447,7 @@ function chooseDepthLabels(now){
  depthLabels=selected.slice(0,20);
 }
 function drawDepthLabels(){
- if(!ready||map.getZoom()<4)return;
+ if(!ready||preparingMap||map.getZoom()<4)return;
  const now=performance.now();
  if(now-lastCameraChange<450){depthLabels=[];return}
  chooseDepthLabels(now);
@@ -1443,6 +1483,37 @@ function vesselMarkerPose(ll,cog){
  let angle=Math.atan2(dy,dx)+Math.PI/2;
  if(!Number.isFinite(angle)||Math.hypot(dx,dy)<0.001)angle=cog;
  return {x,y,length,angle};
+}
+// A soft atmosphere hugs the actual visible globe limb. Reuse its gradient
+// during the orbit; fade before the globe fills the viewport. No map requests.
+let atmosphere=null;
+function drawGlobeAtmosphere(){
+ const zoom=map.getZoom(),pitch=map.getPitch(),lat=map.getCenter().lat,transform=map.transform;
+ const opacity=clamp((3.3-zoom)/0.42,0,1)*clamp((2-pitch)/2,0,1);
+ if(opacity<=0||!transform?.isPointOnMapSurface)return;
+ const w=map.getCanvas().width,h=map.getCanvas().height;
+ const key=[Math.round(zoom*80),Math.round(lat*10),Math.round(pitch*10),w,h].join('/');
+ if(!atmosphere||atmosphere.key!==key){
+  atmosphere={key};
+  const cx=w/2,cy=h/2,on=(x,y)=>transform.isPointOnMapSurface({x,y});
+  if(!on(cx,cy)||on(0,cy)||on(w,cy)||on(cx,0)||on(cx,h))return;
+  function edge(dx,dy,max){let lo=0,hi=max;for(let i=0;i<12;i++){const m=(lo+hi)/2;if(on(cx+dx*m,cy+dy*m))lo=m;else hi=m}return lo}
+  const left=edge(-1,0,cx),right=edge(1,0,cx),top=edge(0,-1,cy),bottom=edge(0,1,cy);
+  const rx=(left+right)/2,ry=(top+bottom)/2,r=(rx+ry)/2;
+  if(r<10||Math.abs(rx-ry)>r*0.06)return;
+  const x=590+cx+(right-left)/2,y=cy+(bottom-top)/2,spread=20;
+  const margin=Math.min(cx-left,cx-right,cy-top,cy-bottom);
+  const gradient=g.createRadialGradient(x,y,Math.max(1,r-2),x,y,r+spread);
+  gradient.addColorStop(0,'rgba(104,188,234,0)');
+  gradient.addColorStop(.12,'rgba(95,177,226,.40)');
+  gradient.addColorStop(.35,'rgba(117,196,239,.23)');
+  gradient.addColorStop(.70,'rgba(139,209,246,.08)');
+  gradient.addColorStop(1,'rgba(139,209,246,0)');
+  atmosphere={key,gradient,x,y,r:r+spread,margin:clamp(margin/28,0,1)};
+ }
+ if(!atmosphere.gradient)return;
+ const a=atmosphere;
+ g.save();g.globalAlpha=opacity*a.margin;g.fillStyle=a.gradient;g.fillRect(a.x-a.r,a.y-a.r,a.r*2,a.r*2);g.restore();
 }
 // Cache a translucent, glass-inspired legend surface so flyovers never need
 // to recalculate shadows or run an expensive backdrop blur on each frame.
@@ -1494,6 +1565,7 @@ function routeName(s){const parts=String(s||'—').split(',');return [parts[0].t
 const bg=g.createLinearGradient(0,0,0,MAP_HEIGHT);bg.addColorStop(0,'#e7f5fc');bg.addColorStop(1,'#f4fbff');g.fillStyle=bg;g.fillRect(0,0,1920,1080);
 if(ready){
  g.drawImage(map.getCanvas(),590,0);
+ drawGlobeAtmosphere();
  drawDepthLabels();
  const marker=vesselMarkerPose([d.position.lon,d.position.lat],(Number(n.cog)||0)*radians);
  if(marker){
@@ -1595,14 +1667,17 @@ function tick(now){if(panel.hidden)return;
   const dt=Math.min(150,now-previous)/1000*prefs.pace;
   if(exporting){
    if(exportRun){
+    if(Date.now()<mapRateLimitUntil){const run=exportRun;exportRun=null;run.reject(Error('Map provider rate limit reached. Wait before exporting again.'));}
+    else{
     const run=exportRun,elapsed=Math.max(0,(now-run.start)/1000);
     seconds=Math.min(AUTO_DURATION,elapsed*run.pace);camera();
     const progress=clamp(seconds/AUTO_DURATION,0,1);
     recordBar.style.width=Math.round(progress*100)+'%';
     recordTime.textContent=Math.max(0,Math.ceil(run.duration-elapsed))+'s';
     run.end=progress>=1;
+    }
    }
-  }else if(!paused&&ready){
+  }else if(!paused&&ready&&Date.now()>=mapRateLimitUntil){
    if(zoomTween){zoomTween.elapsed+=dt;const f=smoother(zoomTween.elapsed/zoomTween.duration);zoomEffective=zoomTween.from.map((value,i)=>value+(zoomTween.to[i]-value)*f);updateZoomViews();if(zoomTween.elapsed>=zoomTween.duration)zoomTween=null}
    if(manualFlight){
     manualFlight.elapsed+=dt;const t=clamp(manualFlight.elapsed/manualFlight.duration,0,1);
@@ -1614,7 +1689,7 @@ function tick(now){if(panel.hidden)return;
    // During a stationary hold, do not force a full GPU redraw 30 times/sec.
    // Redraw when delayed depth labels are ready or the final export frame is due.
    const settled=now-lastCameraChange>=450;
-   if(depthDirty&&settled&&map.getZoom()>=4&&now-depthLast>=1200&&(map.areTilesLoaded()||now-lastCameraChange>=2200)){needsPaint=true;map.triggerRepaint()}
+   if(!preparingMap&&depthDirty&&settled&&map.getZoom()>=4&&now-depthLast>=1200&&(map.areTilesLoaded()||now-lastCameraChange>=2200)){needsPaint=true;map.triggerRepaint()}
    if(exportRun?.end){needsPaint=true;map.triggerRepaint()}
    if(!needsPaint)drawAnimationProgress();
   }else if(now-lastPaint>=150){lastPaint=now;paint()}
@@ -1622,22 +1697,54 @@ function tick(now){if(panel.hidden)return;
  }
  raf=requestAnimationFrame(tick);
 }
-function awaitOpeningFrame(){
- return new Promise((resolve,reject)=>{
-  const deadline=performance.now()+4500;
-  let timeout;
-  function cleanup(){map.off('render',rendered);clearTimeout(timeout)}
-  function rendered(){
-   if(!map.areTilesLoaded()&&performance.now()<deadline)return;
-   cleanup();paint();resolve();
-  }
-  timeout=setTimeout(()=>{cleanup();reject(Error('The globe could not render. Reopen the tab and try again.'))},6500);
-  map.on('render',rendered);needsPaint=true;map.triggerRepaint();
+// Visit only the actual five screen views, one at a time. This warms the
+// normal MapLibre/browser caches without bulk fetching tiles or route corridors.
+function waitForPreparedView(pose,timeoutMs=6500){
+ const errorsAtStart=mapErrorSerial;
+ return new Promise(resolve=>{
+  let rendered=false,settledAt=0,poll=null,timeout=null,finished=false;
+  const finish=complete=>{
+   if(finished)return;finished=true;map.off('render',onRender);clearInterval(poll);clearTimeout(timeout);
+   resolve({complete,rendered});
+  };
+  const check=()=>{
+   if(Date.now()<mapRateLimitUntil){finish(false);return}
+   if(rendered&&map.areTilesLoaded()){
+    if(!settledAt)settledAt=performance.now();
+    if(performance.now()-settledAt>=250)finish(mapErrorSerial===errorsAtStart);
+   }else settledAt=0;
+  };
+  const onRender=()=>{rendered=true};
+  map.on('render',onRender);
+  poll=setInterval(check,120);timeout=setTimeout(()=>finish(false),timeoutMs);
+  jumpCamera(pose);needsPaint=true;map.triggerRepaint();
  });
+}
+async function prepareExportMap(){
+ const stages=[[0,'Globe'],[1,'Full route'],[2,'Current position'],[3,'Destination'],[0,'Opening globe']];
+ const incomplete=[];
+ preparingMap=true;
+ try{
+  for(const [i,[view,label]] of stages.entries()){
+   if(Date.now()<mapRateLimitUntil)throw Error('Map provider rate limit reached. Wait before exporting again.');
+   recordText.textContent='Preparing map · '+label;recordTime.textContent=(i+1)+' / '+stages.length;
+   recordBar.style.width=Math.round(i/stages.length*100)+'%';
+   const result=await waitForPreparedView(views[view]);
+   if(Date.now()<mapRateLimitUntil)throw Error('Map provider rate limit reached. Wait before exporting again.');
+   if(!result.complete)incomplete.push(label);
+   if(i===stages.length-1&&!result.rendered)throw Error('The opening globe could not render. Reopen the tab and try again.');
+  }
+ }finally{preparingMap=false}
+ recordBar.style.width='100%';
+ if(incomplete.length&&!confirm('Some chart views did not finish loading: '+incomplete.join(', ')+'. Record anyway?'))throw Error('Export cancelled · map preparation incomplete.');
+ if(!incomplete.length)msg='';
+ // Capture begins at the initial globe, not during the preparation visits.
+ seconds=0;camera();paint();flushTileUsage();
 }
 record.onclick=async()=>{
  if(exporting||state.isRecording||recording||busy)return;
  if(!ready||!views)return alert('Wait for the map to load before exporting.');
+ if(Date.now()<mapRateLimitUntil)return alert('Map provider rate limit reached. Wait before exporting again.');
  if(!c.captureStream||!window.MediaRecorder)return alert('This browser does not support canvas video export.');
  let stream=null,rec=null,locked=[];
  try{
@@ -1648,11 +1755,12 @@ record.onclick=async()=>{
   const pace=prefs.pace,duration=AUTO_DURATION/pace,mime=selectVideoMime(),ext=videoExtensionForMime(mime);
   locked=[...new Set([...panel.querySelectorAll('button,select'),...tabs.querySelectorAll('button')])].map(control=>[control,control.disabled]);
   locked.forEach(([control])=>control.disabled=true);
-  record.textContent='Recording…';recordProgress.classList.add('show');
-  recordText.textContent='Preparing globe…';recordTime.textContent=Math.ceil(duration)+'s';recordBar.style.width='0%';
+  record.textContent='Preparing…';recordProgress.classList.add('show');
+  recordText.textContent='Preparing map…';recordTime.textContent='';recordBar.style.width='0%';
   // Always start at the beginning of Auto, regardless of the previous view or Pause.
   map.stop();mode=4;paused=false;seconds=0;manualFlight=null;zoomTween=null;zoomEffective=requestedZooms();refresh();buttons();camera();
-  await awaitOpeningFrame();
+  await prepareExportMap();
+  record.textContent='Recording…';recordTime.textContent=Math.ceil(duration)+'s';recordBar.style.width='0%';
   stream=c.captureStream(30);
   const chunks=[];
   rec=new MediaRecorder(stream,mime?{mimeType:mime,videoBitsPerSecond:12000000}:{videoBitsPerSecond:12000000});
@@ -1664,7 +1772,7 @@ record.onclick=async()=>{
   finished.catch(()=>{});
   recordText.textContent='Recording '+ext.toUpperCase()+' video…';
   rec.start(250);
-  const done=new Promise(resolve=>{exportRun={start:performance.now(),pace,duration,resolve,end:false}});
+  const done=new Promise((resolve,reject)=>{exportRun={start:performance.now(),pace,duration,resolve,reject,end:false}});
   await Promise.race([done,finished.then(()=>{throw Error('Recording stopped early.')})]);
   // Hold the final rendered globe long enough for the canvas capture track to receive it.
   stream.getVideoTracks()[0]?.requestFrame?.();
@@ -1685,13 +1793,13 @@ record.onclick=async()=>{
   if(stream)stream.getTracks().forEach(track=>track.stop());
   exporting=false;state.isRecording=false;locked.forEach(([control,disabled])=>control.disabled=disabled);
   record.textContent='Export Video';
-  if(ready){mode=4;paused=false;seconds=0;manualFlight=null;buttons();camera();needsPaint=true;map.triggerRepaint()}
+  if(ready){mode=4;paused=Date.now()<mapRateLimitUntil;seconds=0;manualFlight=null;buttons();if(!paused)camera();needsPaint=true;map.triggerRepaint()}
   previous=performance.now();
  }
 };
 function hide(){if(exporting)return;cancelAnimationFrame(raf);map?.stop();manualFlight=null;panel.hidden=true;tab.classList.remove('active');tab.setAttribute('aria-pressed','false')}
 tab.onclick=()=>{if(!panel.hidden||state.isRecording||recording||busy)return;
-switchTab(false);applyForm();header.classList.add('vw-hidden');voyage.classList.add('vw-hidden');$('voyage').classList.remove('active');$('voyage').setAttribute('aria-pressed','false');panel.hidden=false;tab.classList.add('active');tab.setAttribute('aria-pressed','true');seconds=0;mode=4;paused=false;manualFlight=null;zoomEffective=requestedZooms();zoomTween=null;buttons();init();refresh();if(ready)transitionToGlobe();previous=performance.now();raf=requestAnimationFrame(tick)};
+switchTab(false);applyForm();header.classList.add('vw-hidden');voyage.classList.add('vw-hidden');$('voyage').classList.remove('active');$('voyage').setAttribute('aria-pressed','false');panel.hidden=false;flushTileUsage();tab.classList.add('active');tab.setAttribute('aria-pressed','true');seconds=0;mode=4;paused=false;manualFlight=null;zoomEffective=requestedZooms();zoomTween=null;buttons();init();refresh();if(ready)transitionToGlobe();previous=performance.now();raf=requestAnimationFrame(tick)};
 for(const id of ['voyage','weather'])$(id).addEventListener('click',hide,true)
 }
 installV2();
