@@ -19,7 +19,6 @@ css.textContent=`
 #vw-page .vw-dp-fields{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:8px;padding:10px;border:1px solid var(--border);border-radius:8px;background:#10283a}
 #vw-page .vw-dp-fields[hidden]{display:none}
 #vw-page .vw-dp-fields input{min-width:0;width:100%;box-sizing:border-box}
-#vw-page .vw-dp-fields button{grid-column:1/-1;justify-self:start;padding:6px 10px}
 #vw-page #vw-offset{width:100%;min-width:0;background:#122a3d;color:#fff;padding:9px;border:1px solid #365269;border-radius:8px;font:inherit;font-size:14px}
 #vw-page .vw-date-field{display:grid;gap:6px}
 #vw-page .vw-date-row{position:relative;display:flex;gap:6px;align-items:stretch;flex-wrap:wrap}
@@ -77,7 +76,6 @@ page.innerHTML=`<div class="topbar vw-toolbar"><h1 id="vw-title">NORMAND MAXIMUS
 <div id="vw-dp-fields" class="vw-dp-fields" hidden>
 <label>Latitude<input id="vw-dp-lat" type="text" autocomplete="off" placeholder="N36°22.1'"></label>
 <label>Longitude<input id="vw-dp-lon" type="text" autocomplete="off" placeholder="E017°30.2'"></label>
-<button id="vw-dp-copy" type="button">Use Voyage Position</button>
 <p id="vw-dp-note" class="small" style="grid-column:1/-1;margin:0">Illustrative DP scene: cable lay, crane cycle, day shapes, red-white-red lights and work lights; not actual vessel status.</p>
 </div>
 <label>Vessel time zone (UTC offset)<select id="vw-offset" aria-describedby="vw-offset-example"><option value="">Select UTC offset</option>${offsetOption(0)}<optgroup label="East (+) — ahead of UTC">${offsetEast.map(offsetOption).join("")}</optgroup><optgroup label="West (−) — behind UTC">${offsetWest.map(offsetOption).join("")}</optgroup><optgroup label="Fractional UTC offsets">${offsetFractional.map(offsetOption).join("")}</optgroup></select><span id="vw-offset-example" class="small"></span></label>
@@ -216,11 +214,6 @@ function signature(n){
  return JSON.stringify([weatherOperatingMode(),input,readOffset(),forecastDate()]);
 }
 function status(s){$("status").textContent=s;}
-function copyVoyagePosition(n){
- const {lat,lon}=n.position;
- $("dp-lat").value=formatFixedCoord(lat,"lat");
- $("dp-lon").value=formatFixedCoord(lon,"lon");
-}
 function updateAutoDate(n){
  if(!$("date").value||$("date").dataset.auto==="1"){
   const off=readOffset();
@@ -318,13 +311,11 @@ function invalidatePosition(){
 function changeOperatingMode(id,other){
  if($(id).checked)$(other).checked=false;
  const n=navSnapshot||snapshot();
- if(fixedEnabled()&&!$("dp-lat").value&&!$("dp-lon").value)copyVoyagePosition(n);
  updateModeSummary(n);updateAutoDate(n);invalidatePosition();
  if(fixedEnabled()){elapsed=0;playing=true;last=performance.now();$("pause").textContent="Pause";}
 }
 $("dp").onchange=()=>changeOperatingMode("dp","docked");
 $("docked").onchange=()=>changeOperatingMode("docked","dp");
-$("dp-copy").onclick=()=>{copyVoyagePosition(navSnapshot||snapshot());invalidatePosition();};
 for(const [id,axis] of [["dp-lat","lat"],["dp-lon","lon"]]){
  $(id).oninput=invalidatePosition;
  $(id).onblur=()=>{const v=parseFixedCoord($(id).value,axis);if(Number.isFinite(v))$(id).value=formatFixedCoord(v,axis);};
@@ -366,7 +357,7 @@ try{
 }
 async function request(host,path,p,fields,weather){return (await requestSeries(host,path,[p],fields,weather))[0];}
 function setButtons(){
-for(const id of ["generate","play","png","video","pause","offset","date","date-open","date-picker","duration","license","christmas","dp","docked","dp-lat","dp-lon","dp-copy"])$(id).disabled=busy||recording;
+for(const id of ["generate","play","png","video","pause","offset","date","date-open","date-picker","duration","license","christmas","dp","docked","dp-lat","dp-lon"])$(id).disabled=busy||recording;
 for(const b of page.querySelectorAll("[data-scene]"))b.disabled=busy||recording;
 }
 function accept(d,src,key,kind){data=d;source=src;forecastKey=key;mode=kind;stamp=new Date().toISOString();elapsed=0;playing=true;$("pause").textContent="Pause";last=performance.now();}
