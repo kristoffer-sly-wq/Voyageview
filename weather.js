@@ -1078,11 +1078,12 @@ panel.innerHTML=`<style>#vv2{background:#0b1c2d;padding:8px;border-radius:12px}#
  <output id="vv2-auto-duration"></output><button type="button" id="vv2-reset-camera">Reset camera</button>
 </div>
 <section id="vv2-fleet" aria-label="Solstad fleet">
- <div class="fleet-row"><strong style="font-size:14px;margin-right:8px">Solstad Fleet</strong><button type="button" class="primary" id="vv2-get-ais">Get Solstad AIS</button><button type="button" id="vv2-preview-ais">Preview fleet</button><button type="button" id="vv2-clear-ais">Clear</button><output id="vv2-fleet-status" role="status"></output></div>
+ <div class="fleet-row"><strong style="font-size:14px;margin-right:8px">Solstad Fleet</strong><button type="button" class="primary" id="vv2-get-ais">Get Solstad AIS</button><button type="button" id="vv2-cancel-ais" hidden>Stop update</button><button type="button" id="vv2-preview-ais">Preview fleet</button><button type="button" id="vv2-clear-ais">Clear</button><output id="vv2-fleet-status" role="status"></output></div>
  <div class="fleet-row" style="margin-top:10px"><label><input id="vv2-fleet-globe" type="checkbox" checked> Globe only</label><label><input id="vv2-fleet-record" type="checkbox" checked> Include AIS in video</label></div>
  <details id="vv2-fleet-source"><summary>AIS source settings</summary><div class="fleet-settings">
-  <label for="vv2-fleet-url">Approved fleet endpoint (HTTPS)</label><input type="url" id="vv2-fleet-url" placeholder="https://your-approved-proxy.example/fleet" autocomplete="off" spellcheck="false">
-  <small>Use a CORS-enabled, authorized service that returns only Solstad vessels. Keep any provider keys on the server. JSON: an array or {"vessels":[...]} with name, lat, lon, timestamp (UTC ISO 8601), optional MMSI and COG.</small>
+  <small>Default: <a href="https://api-docs.facha.dev/" target="_blank" rel="noopener" style="color:inherit">Facha AIS</a> · no key required · checks 36 vessels gradually, approximately 2–3 minutes if the service responds promptly. Coverage varies.</small>
+  <label for="vv2-fleet-url">Optional alternative fleet endpoint (HTTPS)</label><input type="url" id="vv2-fleet-url" placeholder="https://your-approved-proxy.example/fleet" autocomplete="off" spellcheck="false">
+  <small>Leave blank to use Facha. For a custom source, use a CORS-enabled, authorized service that returns only Solstad vessels. Keep any provider keys on the server. JSON: an array or {"vessels":[...]} with name, lat, lon, timestamp (UTC ISO 8601), optional MMSI and COG.</small>
   <div class="fleet-row"><button type="button" id="vv2-fleet-import">Import AIS JSON</button><input id="vv2-fleet-file" type="file" accept=".json,application/json" hidden></div>
   <small>Positions older than 24 hours are hidden. Preview uses simulated positions and is never exported.</small>
  </div></details>
@@ -1175,8 +1176,50 @@ let needsPaint=false,exporting=false,exportRun=null,lastPaint=0,lastCameraChange
 let mapErrorSerial=0,mapRateLimitUntil=0,preparingMap=false;
 // Fleet snapshots are requested only by the operator. Example data are kept
 // separate from authorized AIS data and can never be included in an export.
-const FLEET_KEY='voyageview-v2-fleet-v1',FLEET_ENDPOINT_KEY='voyageview-v2-fleet-endpoint-v1';
-const fleetStatus=panel.querySelector('#vv2-fleet-status'),fleetGet=panel.querySelector('#vv2-get-ais'),fleetDemo=panel.querySelector('#vv2-preview-ais'),fleetClear=panel.querySelector('#vv2-clear-ais'),fleetGlobe=panel.querySelector('#vv2-fleet-globe'),fleetRecord=panel.querySelector('#vv2-fleet-record'),fleetSource=panel.querySelector('#vv2-fleet-source'),fleetURL=panel.querySelector('#vv2-fleet-url'),fleetFile=panel.querySelector('#vv2-fleet-file'),fleetImport=panel.querySelector('#vv2-fleet-import');
+const FLEET_KEY='voyageview-v2-fleet-v1',FLEET_ENDPOINT_KEY='voyageview-v2-fleet-endpoint-v1',FACHA_COOLDOWN_KEY='voyageview-v2-facha-cooldown-v1',FACHA_LAST_CALL_KEY='voyageview-v2-facha-last-call-v1';
+// Roster checked against Solstad's published fleet (2026-12-19), IMO
+// identifiers from Gard vessel records or VesselFinder (Commander).
+// Sources: https://www.solstad.com/the-fleet/ and:
+// https://gard.no/vessels/62957/
+// https://gard.no/vessels/55755/
+// https://gard.no/vessels/57233/
+// https://www.vesselfinder.com/pt/vessels/details/9349370
+// https://gard.no/vessels/46958/
+// https://gard.no/vessels/51393/
+// https://gard.no/vessels/46109/
+// https://gard.no/vessels/45715/
+// https://gard.no/vessels/34962/
+// https://gard.no/vessels/46917/
+// https://gard.no/vessels/64194/
+// https://gard.no/vessels/43026/
+// https://gard.no/vessels/63188/
+// https://gard.no/vessels/46961/
+// https://gard.no/vessels/64394/
+// https://gard.no/vessels/63251/
+// https://gard.no/vessels/56298/
+// https://gard.no/vessels/46955/
+// https://gard.no/vessels/69512/
+// https://gard.no/vessels/51392/
+// https://gard.no/vessels/50606/
+// https://gard.no/vessels/50128/
+// https://gard.no/vessels/50924/
+// https://gard.no/vessels/46307/
+// https://gard.no/vessels/51102/
+// https://gard.no/vessels/49263/
+// https://gard.no/vessels/64779/
+// https://gard.no/vessels/62018/
+// https://gard.no/vessels/62466/
+// https://gard.no/vessels/49807/
+// https://gard.no/vessels/68277/
+// https://gard.no/vessels/71841/
+// https://gard.no/vessels/71842/
+// https://gard.no/vessels/71843/
+// https://gard.no/vessels/50415/
+// https://gard.no/vessels/62684/
+const SOLSTAD_ROSTER=[["Normand Australis",9502477],["Normand Baltic",9468190],["Normand Carioca",9573440],["Normand Commander",9349370],["Normand Cutter",9231535],["Normand Drott",9447964],["Normand Energy",9367009],["Normand Ferking",9361770],["Normand Flower",9249489],["Normand Fortress",9371218],["Normand Frontier",9687241],["Normand Installer",9328819],["Normand Jarstein",9686821],["Normand Mermaid",9249348],["Normand Navigator",9687356],["Normand Ocean",9678939],["Normand Pacific",9491977],["Normand Pioneer",9179751],["Normand Poseidon",9422330],["Normand Prosper",9447952],["Normand Ranger",9413432],["Normand Sagaris",9417828],["Normand Samson",9400497],["Normand Sapphire",9372169],["Normand Saracen",9417842],["Normand Scorpion",9417816],["Normand Sentinel",9707716],["Normand Sigma",9659062],["Normand Sirius",9659074],["Normand Subsea",9411551],["Normand Superior",9766877],["Normand Topazio",9274874],["Normand Turmalina",9329954],["Normand Turquesa",9329966],["Normand Valiant",9468580],["Normand Vision",9665530]];
+const FACHA_SPACING=4200; // 14–15 starts per minute, below the documented 20/IP.
+let fachaController=null,fachaCooldown=0,fachaLastCall=0,fleetProgress='',fleetExportSource='';
+const fleetStatus=panel.querySelector('#vv2-fleet-status'),fleetGet=panel.querySelector('#vv2-get-ais'),fleetCancel=panel.querySelector('#vv2-cancel-ais'),fleetDemo=panel.querySelector('#vv2-preview-ais'),fleetClear=panel.querySelector('#vv2-clear-ais'),fleetGlobe=panel.querySelector('#vv2-fleet-globe'),fleetRecord=panel.querySelector('#vv2-fleet-record'),fleetSource=panel.querySelector('#vv2-fleet-source'),fleetURL=panel.querySelector('#vv2-fleet-url'),fleetFile=panel.querySelector('#vv2-fleet-file'),fleetImport=panel.querySelector('#vv2-fleet-import');
 let fleetSnapshot=null,fleetPreview=false,fleetBusy=false,fleetExport=null;
 const MAX_FLEET_AGE=86400000;
 function normalizeFleet(raw,now=Date.now()){
@@ -1198,24 +1241,24 @@ function normalizeFleet(raw,now=Date.now()){
 function recentFleet(snapshot,now=Date.now()){return (snapshot?.vessels||[]).filter(v=>now-Date.parse(v.timestamp)<=MAX_FLEET_AGE)}
 function formatFleetTime(t){return new Date(t).toISOString().slice(0,16).replace('T',' ')+' UTC'}
 function refreshFleetUI(){
- fleetGet.disabled=fleetBusy||exporting;fleetDemo.textContent=fleetPreview?'Hide preview':'Preview fleet';fleetDemo.disabled=fleetBusy||exporting;fleetClear.disabled=fleetBusy||exporting;fleetImport.disabled=fleetBusy||exporting;fleetFile.disabled=fleetBusy||exporting;fleetRecord.disabled=fleetPreview||exporting;
- if(fleetBusy)fleetStatus.textContent='Fetching fleet snapshot…';
+ fleetGet.disabled=fleetBusy||exporting;fleetCancel.hidden=!fachaController;fleetCancel.disabled=!fachaController||exporting;fleetDemo.textContent=fleetPreview?'Hide preview':'Preview fleet';fleetDemo.disabled=fleetBusy||exporting;fleetClear.disabled=fleetBusy||exporting;fleetImport.disabled=fleetBusy||exporting;fleetFile.disabled=fleetBusy||exporting;fleetRecord.disabled=fleetPreview||exporting;
+ if(fleetBusy)fleetStatus.textContent=fleetProgress||'Fetching fleet snapshot…';
  else if(fleetPreview)fleetStatus.textContent='DEMO · simulated positions · excluded from video';
- else if(fleetSnapshot){const active=recentFleet(fleetSnapshot).length;fleetStatus.textContent=active+' vessels · '+(fleetSnapshot.vessels.length-active)+' stale/hidden · '+formatFleetTime(fleetSnapshot.fetchedAt)}
- else fleetStatus.textContent='No AIS snapshot · configure source or preview';
+ else if(fleetSnapshot){const active=recentFleet(fleetSnapshot).length;fleetStatus.textContent=active+' recent · '+(fleetSnapshot.vessels.length-active)+' stale/hidden · '+(fleetSnapshot.source==='facha'?'Facha AIS · ':'')+formatFleetTime(fleetSnapshot.fetchedAt)}
+ else fleetStatus.textContent='No AIS snapshot · Get Solstad AIS or preview';
 }
 function repaintFleet(){needsPaint=true;if(ready)map.triggerRepaint();refreshFleetUI()}
-function acceptFleet(raw){
+function acceptFleet(raw,source='import'){
  const vessels=normalizeFleet(raw);
  if(!vessels.length)throw Error('No valid Solstad vessel reports were returned (excluding Maximus).');
- fleetSnapshot={fetchedAt:Date.now(),vessels};fleetPreview=false;
+ fleetSnapshot={fetchedAt:Date.now(),vessels,source};fleetPreview=false;
  try{localStorage.setItem(FLEET_KEY,JSON.stringify(fleetSnapshot))}catch{}
  repaintFleet()
 }
 try{
  fleetURL.value=localStorage.getItem(FLEET_ENDPOINT_KEY)||'';
  const saved=JSON.parse(localStorage.getItem(FLEET_KEY)||'null');
- if(saved&&Number.isFinite(saved.fetchedAt)&&saved.fetchedAt<=Date.now()+300000)fleetSnapshot={fetchedAt:saved.fetchedAt,vessels:normalizeFleet(saved.vessels)}
+ if(saved&&Number.isFinite(saved.fetchedAt)&&saved.fetchedAt<=Date.now()+300000)fleetSnapshot={fetchedAt:saved.fetchedAt,vessels:normalizeFleet(saved.vessels),source:saved.source==='facha'?'facha':'import'}
 }catch{}
 const demoFleet=[
  ['Normand Jarstein',59.9,3.8,210],['Normand Sentinel',56.4,1.9,35],['Normand Navigator',53.6,4.0,95],['Normand Pacific',43.2,-9.6,190],['Normand Australis',-25.3,154.6,45],['Normand Carioca',-22.9,-41,120],['Normand Mermaid',7.0,-54.1,14],['Normand Frontier',-4.1,7.8,275],['Normand Ocean',-34.5,19.5,70],['Normand Commander',24.7,55.8,106],['Normand Sapphire',5.0,103.5,60],['Normand Drott',29.6,-89.2,125]
@@ -1228,9 +1271,93 @@ fleetFile.onchange=async()=>{if(exporting||fleetBusy||!fleetFile.files?.[0])retu
  const file=fleetFile.files[0];if(file.size>1000000)throw Error('Fleet JSON is too large.');
  acceptFleet(JSON.parse(await file.text()))
  }catch(e){alert('AIS import: '+e.message)}finally{fleetBusy=false;refreshFleetUI()}};
+function readFachaSetting(key){try{return Number(localStorage.getItem(key))||0}catch{return 0}}
+function writeFachaSetting(key,value){try{localStorage.setItem(key,String(value))}catch{}}
+function fachaBlockedUntil(){return Math.max(fachaCooldown,readFachaSetting(FACHA_COOLDOWN_KEY))}
+function registerFachaLimit(response){
+ // Retry-After may not be exposed by CORS. The observed provider response
+ // used one hour, so default to that conservative backoff when absent.
+ const value=response?.headers?.get?.('Retry-After');
+ const wait=value?(Number.isFinite(Number(value))?Number(value)*1000:Date.parse(value)-Date.now()):3600000;
+ fachaCooldown=Date.now()+Math.max(60000,Number.isFinite(wait)?wait:3600000);
+ writeFachaSetting(FACHA_COOLDOWN_KEY,fachaCooldown);
+ return 'Facha rate limit · retry after '+formatFleetTime(fachaCooldown);
+}
+function fachaWait(ms,signal){
+ if(signal.aborted)return Promise.reject(Error('AIS update stopped.'));
+ return new Promise((resolve,reject)=>{
+  const stop=()=>{clearTimeout(timer);signal.removeEventListener('abort',stop);reject(Error('AIS update stopped.'))};
+  const timer=setTimeout(()=>{signal.removeEventListener('abort',stop);resolve()},Math.max(0,ms));
+  signal.addEventListener('abort',stop,{once:true})
+ })
+}
+function parseFachaVessel(raw,entry,now=Date.now()){
+ const [name,imo]=entry;
+ if(!raw||Number(raw.imoNumber)!==imo||typeof raw.name!=='string'||raw.name.trim().replace(/\s+/g,' ').toUpperCase()!==name.toUpperCase())return null;
+ const v=normalizeFleet([{name,lat:raw.latitude,lon:raw.longitude,timestamp:raw.timestamp,cog:raw.courseOverGround}],now)[0];
+ if(!v||now-Date.parse(v.timestamp)>MAX_FLEET_AGE)return null;
+ return v
+}
+async function requestFachaVessel(entry,signal){
+ // A second tab shares the stored pacing and cooldown. No retries.
+ const blocked=fachaBlockedUntil();if(blocked>Date.now())throw Error('Facha rate limit · retry after '+formatFleetTime(blocked));
+ while(true){
+  const gap=FACHA_SPACING-(Date.now()-Math.max(fachaLastCall,readFachaSetting(FACHA_LAST_CALL_KEY)));
+  if(gap<=0)break;
+  await fachaWait(gap,signal);
+ }
+ if(signal.aborted)throw Error('AIS update stopped.');
+ if(fachaBlockedUntil()>Date.now())throw Error('Facha rate limit · retry after '+formatFleetTime(fachaBlockedUntil()));
+ fachaLastCall=Date.now();writeFachaSetting(FACHA_LAST_CALL_KEY,fachaLastCall);
+ const req=new AbortController(),stop=()=>req.abort(),timer=setTimeout(stop,12000);
+ signal.addEventListener('abort',stop,{once:true});
+ try{
+  const response=await fetch('https://api.facha.dev/v1/ship/imo/'+entry[1],{signal:req.signal,credentials:'omit'});
+  if(response.status===429)throw Error(registerFachaLimit(response));
+  if(response.status===404||response.status===410)return null;
+  if(!response.ok)throw Error('Facha HTTP '+response.status+' · update stopped');
+  const raw=await response.json();
+  if(/too many requests/i.test(String(raw?.error||'')))throw Error(registerFachaLimit(response));
+  return parseFachaVessel(raw,entry)
+ }catch(e){if(signal.aborted)throw Error('AIS update stopped.');if(e.name==='AbortError')throw Error('Facha request timed out · update stopped');throw e}
+ finally{clearTimeout(timer);signal.removeEventListener('abort',stop)}
+}
+function saveFachaReport(v){
+ const previous=fleetSnapshot?.source==='facha'?recentFleet(fleetSnapshot):[];
+ const vessels=normalizeFleet([...previous,v]);
+ fleetSnapshot={fetchedAt:Date.now(),vessels,source:'facha'};fleetPreview=false;
+ try{localStorage.setItem(FLEET_KEY,JSON.stringify(fleetSnapshot))}catch{}
+ repaintFleet()
+}
+async function fetchFachaFleet(){
+ if(exporting||fleetBusy)return;
+ const blocked=fachaBlockedUntil();
+ if(blocked>Date.now()){fleetStatus.textContent='Facha rate limit · retry after '+formatFleetTime(blocked);return}
+ const run=new AbortController();fachaController=run;fleetBusy=true;
+ let checked=0,found=0,error='';fleetProgress='Facha AIS · starting '+SOLSTAD_ROSTER.length+' vessel checks…';refreshFleetUI();
+ try{
+  const load=async()=>{
+   for(const entry of SOLSTAD_ROSTER){
+    if(run.signal.aborted)throw Error('AIS update stopped.');
+    fleetProgress='Facha AIS · '+(checked+1)+'/'+SOLSTAD_ROSTER.length+' · '+entry[0]+' · '+found+' recent';refreshFleetUI();
+    const vessel=await requestFachaVessel(entry,run.signal);checked++;
+    if(vessel){found++;saveFachaReport(vessel)}
+   }
+  };
+  // Where supported, prevent simultaneous refreshes in multiple tabs.
+  if(navigator.locks?.request)await navigator.locks.request('voyageview-facha-fleet',{ifAvailable:true},async lock=>{if(!lock)throw Error('Another tab is updating the fleet.');await load()});
+  else await load();
+ }catch(e){error=e.message||'Facha request failed';if(/failed to fetch|networkerror|load failed/i.test(error))error='Facha unavailable or browser access blocked · update stopped'}
+ finally{
+  fachaController=null;fleetBusy=false;fleetProgress='';refreshFleetUI();
+  const recent=recentFleet(fleetSnapshot).length;
+  fleetStatus.textContent=(error?error+' · ':'Facha AIS · ')+checked+'/'+SOLSTAD_ROSTER.length+' checked · '+found+' recent reports received · '+recent+' cached positions';
+ }
+}
+fleetCancel.onclick=()=>{fachaController?.abort()};
 fleetGet.onclick=async()=>{
  if(exporting||fleetBusy)return;
- if(!fleetURL.value.trim()){fleetSource.open=true;fleetURL.focus();fleetStatus.textContent='Add an approved AIS endpoint first, or select Preview fleet.';return}
+ if(!fleetURL.value.trim()){try{localStorage.removeItem(FLEET_ENDPOINT_KEY)}catch{}return fetchFachaFleet()}
  let url;
  try{url=new URL(fleetURL.value.trim());if(url.protocol!=='https:'||url.username||url.password||url.search||url.hash)throw Error()}catch{fleetStatus.textContent='Enter an HTTPS endpoint without credentials, query parameters or fragments.';fleetSource.open=true;return}
  fleetBusy=true;refreshFleetUI();
@@ -1240,7 +1367,7 @@ fleetGet.onclick=async()=>{
   const response=await fetch(url.href,{signal:controller.signal,credentials:'omit',cache:'no-store',redirect:'error'});
   if(!response.ok)throw Error(response.status===429?'Rate limit reached; wait before trying again.':'HTTP '+response.status);
   const body=await response.text();if(body.length>1000000)throw Error('Fleet response is too large.');
-  acceptFleet(JSON.parse(body));
+  acceptFleet(JSON.parse(body),'custom');
   try{localStorage.setItem(FLEET_ENDPOINT_KEY,url.href)}catch{}
  }catch(e){error=e.name==='AbortError'?'AIS request timed out.':(e.message||'AIS request failed.')}
  finally{clearTimeout(timeout);fleetBusy=false;refreshFleetUI();if(error)fleetStatus.textContent=error+' Previous snapshot retained.'}
@@ -1600,7 +1727,8 @@ function drawSolstadFleet(own){
  }
  g.restore();
  // Snapshot provenance sits in the chart, including a permanent demo label.
- const label=preview?'SOLSTAD FLEET · DEMO — SIMULATED POSITIONS':'SOLSTAD FLEET · AIS SNAPSHOT';
+ const source=exporting?fleetExportSource:fleetSnapshot?.source;
+ const label=preview?'SOLSTAD FLEET · DEMO — SIMULATED POSITIONS':source==='facha'?'SOLSTAD FLEET · FACHA AIS':'SOLSTAD FLEET · AIS SNAPSHOT';
  g.save();g.globalAlpha=alpha;g.font='600 17px Arial';g.textBaseline='middle';g.textAlign='left';
  const bw=g.measureText(label).width+44,bx=1885-bw,by=28;
  g.fillStyle=preview?'rgba(255,244,215,.94)':'rgba(242,251,255,.87)';g.beginPath();g.roundRect(bx,by,bw,36,10);g.fill();
@@ -1877,7 +2005,7 @@ record.onclick=async()=>{
   applyForm();
   state.isRecording=true;exporting=true;
   fleetExport=fleetPreview||!fleetRecord.checked?null:recentFleet(fleetSnapshot);
-  fleetExportGlobe=fleetGlobe.checked;
+  fleetExportGlobe=fleetGlobe.checked;fleetExportSource=fleetSnapshot?.source||'';
   const pace=prefs.pace,duration=AUTO_DURATION/pace,mime=selectVideoMime(),ext=videoExtensionForMime(mime);
   locked=[...new Set([...panel.querySelectorAll('button,select,input'),...tabs.querySelectorAll('button')])].map(control=>[control,control.disabled]);
   locked.forEach(([control])=>control.disabled=true);
@@ -1923,7 +2051,7 @@ record.onclick=async()=>{
   previous=performance.now();
  }
 };
-function hide(){if(exporting)return;cancelAnimationFrame(raf);map?.stop();manualFlight=null;panel.hidden=true;tab.classList.remove('active');tab.setAttribute('aria-pressed','false')}
+function hide(){if(exporting)return;fachaController?.abort();cancelAnimationFrame(raf);map?.stop();manualFlight=null;panel.hidden=true;tab.classList.remove('active');tab.setAttribute('aria-pressed','false')}
 tab.onclick=()=>{if(!panel.hidden||state.isRecording||recording||busy)return;
 switchTab(false);applyForm();header.classList.add('vw-hidden');voyage.classList.add('vw-hidden');$('voyage').classList.remove('active');$('voyage').setAttribute('aria-pressed','false');panel.hidden=false;refreshFleetUI();flushTileUsage();tab.classList.add('active');tab.setAttribute('aria-pressed','true');seconds=0;mode=4;paused=false;manualFlight=null;zoomEffective=requestedZooms();zoomTween=null;buttons();init();refresh();if(ready)transitionToGlobe();previous=performance.now();raf=requestAnimationFrame(tick)};
 for(const id of ['voyage','weather'])$(id).addEventListener('click',hide,true)
