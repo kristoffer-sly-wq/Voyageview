@@ -62,7 +62,7 @@ page.innerHTML=`<div class="topbar vw-toolbar"><h1 id="vw-title">NORMAND MAXIMUS
 <table class="vw-table"><thead><tr><th>Time LT</th><th id="vw-position-heading">Route position</th><th>NM from update</th></tr></thead><tbody id="vw-positions"></tbody></table>
 <p id="vw-past-note" class="small" hidden>* Earlier route position estimated from the latest update, not an observed position.</p>
 <details><summary>Manual forecast (licensed bridge source)</summary><p class="small">Enter six JSON objects in order ${CARD_HOURS.map(h=>hourLabel(h).slice(0,2)).join("/")}, or ${HOURLY_HOURS.length} hourly objects from ${hourLabel(0)} through ${hourLabel(FORECAST_END_OFFSET)} (the following midnight). Six-point manual forecasts use interpolated animation between supplied values. Required keys: temp (°C), wind (kn), gust (kn), direction (degrees true, from), wave (m), period (s), code (WMO weather code), cloud (%), day (1 or 0). Optional swell (m), pressure (mean sea-level air pressure, hPa) and seaLevel (modelled water level in metres relative to MSL). Values may be null if unavailable. Source and validity must be checked before export.</p><label>Source<input id="vw-source" placeholder="Forecast provider / issue time"></label><label>Forecast data<textarea id="vw-manual" rows="6" placeholder='[{"temp":15,"wind":12,"gust":18,"direction":315,"wave":0.9,"period":6,"code":2,"cloud":50,"day":1,"pressure":1017}, ...]'></textarea></label><button id="vw-manual-apply">Apply manual forecast</button></details>
-<p class="small">In transit, forecasts follow the imported RTZ at constant SOG. Earlier hours on the position update date use back-estimated route positions, not recorded track or observed weather. ON DP and Docked use a single fixed position for the whole forecast. Docked shows a stationary vessel with calm water and deck floodlights. When available, modelled water level replaces wave data (metres relative to global MSL, including tides and weather effects; not a harbour tide table or chart datum). Six selected times are shown in the bottom cards. Ship time offset is held constant during this forecast. Crew information only — not for navigation or operational decisions. Data: <a href="https://open-meteo.com/" target="_blank" rel="noopener">Open-Meteo</a> (when using API). Animation is illustrative, not a prediction of ship motion.</p></aside></div>`;
+<p class="small">In transit, forecasts follow the imported RTZ at constant SOG. Earlier hours on the position update date use back-estimated route positions, not recorded track or observed weather. ON DP and Docked use a single fixed position for the whole forecast. Docked shows a fixed quay, shore buildings, calm water and deck floodlights. A complete modelled water-level forecast gently raises and lowers the vessel and sea together (illustrative vertical scale); incomplete or missing forecasts leave both still. When available, modelled water level replaces wave data (metres relative to global MSL, including tides and weather effects; not a harbour tide table or chart datum). Six selected times are shown in the bottom cards. Ship time offset is held constant during this forecast. Crew information only — not for navigation or operational decisions. Data: <a href="https://open-meteo.com/" target="_blank" rel="noopener">Open-Meteo</a> (when using API). Animation is illustrative, not a prediction of ship motion.</p></aside></div>`;
 shell.append(page);
 const $=id=>document.getElementById("vw-"+id);
 const canvas=$("canvas"), c=canvas.getContext("2d");
@@ -324,7 +324,7 @@ $("generate").onclick=async()=>{
   }
  }
  accept(result,fixed?"Open-Meteo • hourly fixed-position forecast":"Open-Meteo • hourly route forecast",key,"api");
- status(result.length+" hourly forecasts retrieved"+(fixed?" at one fixed position":" along the route")+". Six selected times displayed. "+(docked?(result.some(s=>s.seaLevel===null)?"Some modelled water levels unavailable; missing values omitted. ":""):(result.some(s=>s.wave===null||s.period===null)?"Some marine data unavailable; shown as N/A. ":""))+warning);
+ status(result.length+" hourly forecasts retrieved"+(fixed?" at one fixed position":" along the route")+". Six selected times displayed. "+(docked?(result.some(s=>s.seaLevel===null)?"Some modelled water levels unavailable; missing values omitted and tide animation disabled. ":""):(result.some(s=>s.wave===null||s.period===null)?"Some marine data unavailable; shown as N/A. ":""))+warning);
  }catch(e){forecastKey="";status("Forecast not updated: "+(e.message||e)+". Existing preview retained; regenerate before export.");}
  finally{busy=false;setButtons();}
 };
@@ -1217,6 +1217,108 @@ function waterLevelTrend(rows,s,b){
  const rate=(next.seaLevel-a.seaLevel)/(next.hourOffset-a.hourOffset);
  return Math.abs(rate)<.015?"Steady":rate>0?"Rising":"Falling";
 }
+// Fixed shore geometry with illustrative, vertically exaggerated water levels.
+// Never invent/interpolate across missing observations: freeze the entire berth
+// at its neutral waterline if the forecast series is incomplete.
+function dockedTideOffset(rows,s,b,f){
+ if(!rows.length||!rows.every(row=>Number.isFinite(row.seaLevel)))return 0;
+ const level=s.seaLevel+(b.seaLevel-s.seaLevel)*clampV(f,0,1);
+ return -clampV(level*7,-14,14);
+}
+// A quiet industrial quay in the background, completely separate from the
+// vessel artwork. Every building, bollard and wall joint stays shore-fixed.
+function drawDockedHarbour(night,tide){
+ const shade=(day,dark)=>mix(day,dark,clampV(night,0,1));
+ const lit=clampV((night-.08)/.82,0,1);
+ const land=shade("#b5bfc0","#3e4c59");
+ const edge=shade("#d1d2c8","#65717a");
+ const wall=shade("#879a9e","#344c5c");
+ const joints=shade("#6d858b","#263d4b");
+ const waterline=267+tide;
+ c.save();
+ // Wide paved apron bounded by an angled end and a straight retaining wall.
+ fill("M382 211L900 211L900 238L354 238Z",land);
+ fill("M354 238H900V310H354Z",wall);
+ fill("M354 238L382 211V281L354 310Z",shade("#758a8e","#314754"));
+ // A small curb and fixed joints, visible as the water recedes.
+ rect(354,237,546,4,edge);
+ for(let x=385;x<900;x+=47)rect(x,241,1.3,69,joints);
+ rect(354,246,546,2,shade("#a0abad","#536770"));
+ // Low shore warehouses, with side walls and simple pitched roofs.
+ function warehouse(x,w,h,body,roof,bays){
+  const y=212-h,depth=9;
+  const front=shade(body,"#46586a"),side=shade("#89999f","#354656"),roofColor=shade(roof,"#2c3c4e");
+  fill("M"+(x+w)+" "+y+"l"+depth+" -6v"+h+"l-"+depth+" 6Z",side);
+  rect(x,y,w,h,front);
+  fill("M"+(x-4)+" "+y+"L"+(x+w*.48)+" "+(y-14)+"L"+(x+w+5)+" "+y+"Z",roofColor);
+  fill("M"+(x+w*.48)+" "+(y-14)+"l"+depth+" -5L"+(x+w+depth+5)+" "+(y-6)+"L"+(x+w+5)+" "+y+"Z",shade("#677a86","#344657"));
+  rect(x-3,y,w+6,3,shade("#647782","#304252"));
+  rect(x+2,208,w-4,4,shade("#87999e","#3a4b56"));
+  for(let i=0;i<bays;i++){
+   const k=x+9+i*(w-14)/bays,ww=Math.min(13,(w-14)/bays-5);
+   const wy=y+10,wh=7,on=i%4!==2;
+   rect(k-1,wy-1,ww+2,wh+2,shade("#6d828c","#273746"),1);
+   if(lit>0&&on){
+    const glow=c.createRadialGradient(k+ww/2,wy+wh/2,0,k+ww/2,wy+wh/2,13);
+    glow.addColorStop(0,"rgba(255,209,127,"+(lit*.35)+")");glow.addColorStop(1,"rgba(255,209,127,0)");
+    circle(k+ww/2,wy+wh/2,13,glow);
+   }
+   rect(k,wy,ww,wh,shade("#476c7c",on?"#ffd58a":"#263d4c"),.7);
+   rect(k+ww*.48,wy,.8,wh,shade("#a4b0b0","#7f7361"));
+  }
+  // Loading door, clearly part of the building and not the ship.
+  const doorW=Math.max(16,Math.min(26,w*.24)),doorX=x+w*.53;
+  rect(doorX,191,doorW,21,shade("#81969d","#344654"),1);
+  for(let z=195;z<211;z+=4)rect(doorX+1,z,doorW-2,.65,shade("#65808d","#293b4a"));
+ }
+ warehouse(378,95,34,"#c0c6c3","#748792",4);
+ warehouse(495,126,45,"#aebfbd","#637c8a",5);
+ warehouse(647,111,34,"#b6c0c6","#72838f",4);
+ warehouse(785,105,47,"#bac0b5","#71818a",4);
+ // The apron lane, fixed quay bollards and rubber fenders mark the berth.
+ rect(371,228,529,1,shade("#e5d7a1","#756e53"));
+ for(const x of [362,425,489,553,617,681,745,809,889]){
+  rect(x-3,233,6,5,shade("#59686e","#283d4b"),1);
+  rect(x-4,232,8,2,shade("#c8a74e","#88713d"),1);
+ }
+ for(const x of [376,452,528,604,680,756,832,890]){
+  rect(x,241,6,24,shade("#394e55","#1c2f3b"),1);
+  rect(x+1,242,1,22,shade("#546970","#2c414d"));
+ }
+ // A few modest apron lights; their glow and window lighting follow dusk.
+ for(const x of [481,634,771,898]){
+  rect(x,183,1.6,48,shade("#63747b","#2c3e4c"));
+  rect(x-6,181,9,2.4,shade("#687d85","#364955"),1);
+  if(lit>0){
+   const g=c.createRadialGradient(x-3,184,0,x-3,184,18);
+   g.addColorStop(0,"rgba(255,223,164,"+(lit*.63)+")");g.addColorStop(1,"rgba(255,223,164,0)");
+   circle(x-3,184,18,g);
+   const pool=c.createRadialGradient(x-4,228,0,x-4,228,20);
+   pool.addColorStop(0,"rgba(255,211,135,"+(lit*.23)+")");pool.addColorStop(1,"rgba(255,211,135,0)");
+   c.save();c.translate(x-4,228);c.scale(1,.27);circle(0,0,20,pool);c.restore();
+  }
+  rect(x-6,183,8,1.7,shade("#dfded1","#ffde9e"),.6);
+ }
+ // Calm water covers the submerged wall; no moving wave phase or pitch.
+ rect(0,waterline,900,Math.max(0,315-waterline),shade("#418ea8","#1e435a"));
+ rect(354,waterline,546,.7,shade("#87b6bd","#496b7a"));
+ // Lines from the fixed shore bollards flex with the vessel's elevation.
+ stroke("M362 234Q373 "+(238+tide*.45)+" 391 "+(249+tide),shade("#465457","#24333c"),1.2);
+ stroke("M889 234Q877 "+(239+tide*.4)+" 859 "+(250+tide),shade("#465457","#24333c"),1.2);
+ c.restore();
+}
+function drawDockedWaterForeground(night,tide){
+ // Flat, stable layers, shifted only by the water-level forecast.
+ rect(0,272+tide,900,Math.max(0,315-272-tide),mix("#358eae","#173d58",night));
+ rect(0,296+tide,900,Math.max(0,315-296-tide),mix("#237a9e","#102b44",night));
+ c.save();c.globalAlpha=.16;
+ for(let j=0;j<12;j++){
+  const y=278+tide+particleSeed(j,35)*22;
+  const x=370+particleSeed(j,36)*515;
+  rect(x,y,10+particleSeed(j,37)*25,.8,mix("#a6d9df","#6e9aaf",night),.4);
+ }
+ c.restore();
+}
 function draw(ms){
 const duration=Number($("duration").value)*1000,t=ms/1000;
 const {s,b,f,cardIndex,clock,hold}=timelineSample(data,ms/duration);
@@ -1235,6 +1337,7 @@ const period=Number.isFinite(s.period)&&s.period>0
 const docked=dockedEnabled();
 const sea=docked?{amp:.65,wavelength:250,foam:0,heave:0,pitch:0}:seaStyle(height,wind,period), motion=motionAt(data,ms,duration);
 const amp=sea.amp,phase=docked?0:motion.wavePhase,night=weather.night;
+const tide=docked?dockedTideOffset(data,s,b,f):0;
 c.setTransform(1920/900,0,0,1080/506.25,0,0);
 // Full-bleed animated scene: no outer frame, no weather over the cards.
 rect(0,0,900,506.25,"#edf3f7");
@@ -1275,9 +1378,10 @@ for(let j=0;j<12;j++){
 drawChristmasFlyby(clock,night,t,data[0]?.date||$("date").value||navSnapshot?.dateLT);
 if(weather.night<1&&weather.rain<1){c.save();c.globalAlpha=(1-weather.night)*(1-weather.rain)*(1-weather.snow);c.translate(Math.sin(t*.25)*35,Math.sin(t*.5)*4);stroke("M490 113Q500 108 509 117Q518 108 528 113M535 132Q542 128 548 134Q554 127 561 132","#eaf4f5",2);c.restore();}
 rect(0,214,900,101,colorGradient(214,101,colors[2],colors[3]));
-wave(230,amp*.68,phase,mix("#57a9c2","#25485f",night),sea.wavelength,sea.foam*.46,night);
+if(docked)drawDockedHarbour(night,tide);
+else wave(230,amp*.68,phase,mix("#57a9c2","#25485f",night),sea.wavelength,sea.foam*.46,night);
 // Subtle moving golden reflections on the sea, behind the vessel.
-if(warm>.01&&sunAlpha>.01){
+if(!docked&&warm>.01&&sunAlpha>.01){
  c.save();c.beginPath();c.rect(0,214,900,101);c.clip();
  for(let j=0;j<20;j++){
    const y=215+j*3.1, width=5+j*3.1+particleSeed(j,31)*14;
@@ -1287,9 +1391,12 @@ if(warm>.01&&sunAlpha>.01){
  }
  c.restore();
 }
-c.save();c.translate(371,74+Math.sin(phase)*sea.heave);c.scale(.79,.79);c.translate(310,225);c.rotate(Math.sin(phase+.7)*sea.pitch);c.translate(-310,-225);ship(night,activeCrane(ms/duration),dpSceneEnabled()?ms/duration:null,docked);c.restore();
-wave(271,amp*.90,phase+1.9,mix("#358eae","#173d58",night),sea.wavelength*.91,sea.foam*.82,night);
-wave(296,amp*.74,phase+3.8,mix("#237a9e","#102b44",night),sea.wavelength*.83,sea.foam*.56,night);
+c.save();c.translate(371,74+tide+Math.sin(phase)*sea.heave);c.scale(.79,.79);c.translate(310,225);c.rotate(Math.sin(phase+.7)*sea.pitch);c.translate(-310,-225);ship(night,activeCrane(ms/duration),dpSceneEnabled()?ms/duration:null,docked);c.restore();
+if(docked)drawDockedWaterForeground(night,tide);
+else{
+ wave(271,amp*.90,phase+1.9,mix("#358eae","#173d58",night),sea.wavelength*.91,sea.foam*.82,night);
+ wave(296,amp*.74,phase+3.8,mix("#237a9e","#102b44",night),sea.wavelength*.83,sea.foam*.56,night);
+}
 // Separate layers allow precipitation types to crossfade without a sudden switch.
 if(weather.rain>0){
  c.save();c.beginPath();c.rect(0,-44,900,359);c.clip();
