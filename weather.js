@@ -1073,7 +1073,7 @@ panel.innerHTML=`<style>#vv2{background:#0b1c2d;padding:8px;border-radius:12px}#
 <div class="progress" id="vv2-record-progress"><div class="progress-top"><span id="vv2-record-text" role="status">Preparing video…</span><span id="vv2-record-time"></span></div><div class="bar"><span id="vv2-record-bar"></span></div></div>
 <div class="vv2-camera" aria-label="Camera settings">
  <label>Flyover speed<select id="vv2-camera-speed"><option value="0.5">Very slow · 0.5×</option><option value="0.75">Slow · 0.75×</option><option value="1">Normal · 1×</option><option value="1.25">Faster · 1.25×</option><option value="1.5">Fast · 1.5×</option></select></label>
- <label>Globe spin speed<select id="vv2-globe-speed"><option value="0.25">Extra slow · 0.25×</option><option value="0.5" selected>Very slow · 0.5×</option><option value="0.75">Slow · 0.75×</option><option value="1">Normal · 1×</option><option value="1.25">Faster · 1.25×</option><option value="1.5">Fast · 1.5×</option></select></label>
+ <label title="Automatically speeds up to 2× the selected rate when no fetched AIS vessel is in view.">Globe spin speed<select id="vv2-globe-speed"><option value="0.25">Extra slow · 0.25×</option><option value="0.5" selected>Very slow · 0.5×</option><option value="0.75">Slow · 0.75×</option><option value="1">Normal · 1×</option><option value="1.25">Faster · 1.25×</option><option value="1.5">Fast · 1.5×</option></select></label>
  <label>Position zoom<select id="vv2-position-zoom"><option value="-1.5">Very wide</option><option value="-0.75">Wide</option><option value="0">Balanced</option><option value="0.75">Close</option><option value="1.5">Extra close</option><option value="3.5">Super close</option></select></label>
  <label>Destination zoom<select id="vv2-destination-zoom"><option value="-1.5">Very wide</option><option value="-0.75">Wide</option><option value="0">Balanced</option><option value="0.75">Close</option><option value="1.5">Extra close</option><option value="3.5">Super close</option></select></label>
  <output id="vv2-auto-duration"></output><button type="button" id="vv2-reset-camera">Reset camera</button>
@@ -1179,6 +1179,8 @@ const requestedZooms=()=>[prefs.positionZoom,prefs.destinationZoom];
 let zoomEffective=requestedZooms(),zoomTween=null;
 let map,ready=false,loading=false,msg='',raf,previous,seconds=0,mode=4,paused=false,routeRef,views,manualFlight=null;
 let needsPaint=false,exporting=false,exportRun=null,lastPaint=0,lastCameraChange=-Infinity,depthDirty=true;
+let fleetInView=null,globeBoost=1,globeEmptyFor=0;
+function resetAdaptiveSpin(){fleetInView=null;globeBoost=1;globeEmptyFor=0}
 let mapErrorSerial=0,mapRateLimitUntil=0,preparingMap=false;
 // Fleet snapshots are requested only by the operator. Example data are kept
 // separate from authorized AIS data and can never be included in an export.
@@ -1407,7 +1409,7 @@ function selectCameraTimeline(){
 function updateCameraControls(){
  speedSelect.value=String(prefs.pace);globeSpeedSelect.value=String(prefs.globePace);positionZoomSelect.value=String(prefs.positionZoom);destinationZoomSelect.value=String(prefs.destinationZoom);
  const duration=Math.round(AUTO_DURATION/prefs.pace),mins=Math.floor(duration/60),secs=duration%60;
- loopOutput.textContent='Auto loop · '+mins+'m '+String(secs).padStart(2,'0')+'s';
+ loopOutput.textContent='Auto loop · up to '+mins+'m '+String(secs).padStart(2,'0')+'s';
 }
 function updateZoomViews(){
  if(!views)return;
@@ -1501,7 +1503,7 @@ const controls=['Globe','Full route','Current position','Destination','Auto','Pa
  b.onclick=()=>{
   if(i===5)paused=!paused;
   else{
-   mode=i;paused=false;seconds=0;manualFlight=null;
+   mode=i;paused=false;seconds=0;manualFlight=null;resetAdaptiveSpin();
    zoomEffective=requestedZooms();zoomTween=null;updateZoomViews();
    if(ready){if(i>0&&i<4)transitionToView(i);else transitionToGlobe()}
   }
@@ -1608,6 +1610,27 @@ function orbitProgress(t){
  if(t<ramp)return ramp*integral(t/ramp)/(1-ramp);
  if(t>1-ramp)return 1-ramp*integral((1-t)/ramp)/(1-ramp);
  return (t-ramp/2)/(1-ramp)
+}
+// Integrate the rotation clock rather than changing the camera angle directly.
+// This keeps the two full turns intact and leaves every later flyover unchanged.
+function advanceGlobeClock(realDt,rate,automatic){
+ if(realDt<=0)return;
+ const phase=automatic?seconds%AUTO_DURATION:0,introEnd=CAMERA_TIMELINE[0][0];
+ const inSpin=!automatic||phase<introEnd;
+ if(!inSpin){globeBoost=1;globeEmptyFor=0;seconds+=realDt*rate;return}
+ // Only accelerate when a real, non-empty snapshot is being shown. Briefly
+ // wait for a stable zero count, then ease up; slow down promptly on a ship.
+ if(fleetInView===0)globeEmptyFor+=realDt;else globeEmptyFor=0;
+ const empty=globeEmptyFor>=0.35;
+ const taper=automatic?clamp((introEnd-phase)/(rate*2.5),0,1):1;
+ const target=1+(empty?1:0)*taper;
+ globeBoost+=(target-globeBoost)*(1-Math.exp(-realDt/(target>globeBoost?.65:.22)));
+ const multiplier=automatic?1+(globeBoost-1)*taper:globeBoost;
+ const delta=realDt*rate*multiplier;
+ if(automatic&&delta>introEnd-phase){
+  const untilIntroEnd=(introEnd-phase)/(rate*multiplier);
+  seconds+=introEnd-phase+(realDt-untilIntroEnd)*rate;globeBoost=1;globeEmptyFor=0;
+ }else seconds+=delta;
 }
 function camera(){
  if(!views)return;
@@ -1724,6 +1747,7 @@ function fleetLabelPlacement(x,y,width,size,markers,labels,own){
  return null;
 }
 function drawSolstadFleet(own){
+ fleetInView=null;
  const preview=!exporting&&fleetPreview,snapshot=exporting?fleetExport:(preview?demoFleet:recentFleet(fleetSnapshot));
  if(!snapshot?.length)return;
  const zoom=map.getZoom(),globeOnly=exporting?fleetExportGlobe:fleetGlobe.checked;
@@ -1738,6 +1762,7 @@ function drawSolstadFleet(own){
   const age=preview?0:Math.max(0,now-Date.parse(v.timestamp));
   markers.push({...pose,v,opacity:fleetAgeOpacity(age),nameLabel:fleetPositionLabel(v,age)});
  }
+ if(!preview)fleetInView=markers.length;
  // Newer reports are painted over older ones at identical locations.
  markers.sort((a,b)=>a.opacity-b.opacity||a.v.name.localeCompare(b.v.name));
  g.save();g.font='600 15px Arial';g.textAlign='left';g.textBaseline='middle';g.lineJoin='round';
@@ -1968,11 +1993,11 @@ function tick(now){if(panel.hidden)return;
    if(exportRun){
     if(Date.now()<mapRateLimitUntil){const run=exportRun;exportRun=null;run.reject(Error('Map provider rate limit reached. Wait before exporting again.'));}
     else{
-    const run=exportRun,elapsed=Math.max(0,(now-run.start)/1000);
-    seconds=Math.min(AUTO_DURATION,elapsed*run.pace);camera();
+    const run=exportRun,elapsed=Math.max(0,(now-run.last)/1000);
+    run.last=now;advanceGlobeClock(elapsed,run.pace,true);seconds=Math.min(AUTO_DURATION,seconds);camera();
     const progress=clamp(seconds/AUTO_DURATION,0,1);
     recordBar.style.width=Math.round(progress*100)+'%';
-    recordTime.textContent=Math.max(0,Math.ceil(run.duration-elapsed))+'s';
+    recordTime.textContent=Math.max(0,Math.ceil((AUTO_DURATION-seconds)/run.pace))+'s max';
     run.end=progress>=1;
     }
    }
@@ -1981,7 +2006,7 @@ function tick(now){if(panel.hidden)return;
    if(manualFlight){
     manualFlight.elapsed+=dt;const t=clamp(manualFlight.elapsed/manualFlight.duration,0,1);
     jumpCamera(flightPose(manualFlight.from,manualFlight.to,t));if(t>=1){manualFlight=null;seconds=0}
-   }else if(mode===0||mode===4){seconds+=mode===0?realDt*prefs.globePace:dt;camera()}
+   }else if(mode===0||mode===4){advanceGlobeClock(realDt,mode===0?prefs.globePace:prefs.pace,mode===4);camera()}
   }
   if(!exporting&&routeRef!==state.data.route)refresh();
   if(ready){
@@ -2059,9 +2084,9 @@ record.onclick=async()=>{
   record.textContent='Preparing…';recordProgress.classList.add('show');
   recordText.textContent='Preparing map…';recordTime.textContent='';recordBar.style.width='0%';
   // Always start at the beginning of Auto, regardless of the previous view or Pause.
-  map.stop();mode=4;paused=false;seconds=0;manualFlight=null;zoomTween=null;zoomEffective=requestedZooms();refresh();buttons();camera();
+  map.stop();mode=4;paused=false;seconds=0;manualFlight=null;zoomTween=null;resetAdaptiveSpin();zoomEffective=requestedZooms();refresh();buttons();camera();
   await prepareExportMap();
-  record.textContent='Recording…';recordTime.textContent=Math.ceil(duration)+'s';recordBar.style.width='0%';
+  record.textContent='Recording…';recordTime.textContent=Math.ceil(duration)+'s max';recordBar.style.width='0%';
   stream=c.captureStream(30);
   const chunks=[];
   rec=new MediaRecorder(stream,mime?{mimeType:mime,videoBitsPerSecond:12000000}:{videoBitsPerSecond:12000000});
@@ -2073,7 +2098,8 @@ record.onclick=async()=>{
   finished.catch(()=>{});
   recordText.textContent='Recording '+ext.toUpperCase()+' video…';
   rec.start(250);
-  const done=new Promise((resolve,reject)=>{exportRun={start:performance.now(),pace,duration,resolve,reject,end:false}});
+  const recordingStarted=performance.now();
+  const done=new Promise((resolve,reject)=>{exportRun={last:recordingStarted,pace,resolve,reject,end:false}});
   await Promise.race([done,finished.then(()=>{throw Error('Recording stopped early.')})]);
   // Hold the final rendered globe long enough for the canvas capture track to receive it.
   stream.getVideoTracks()[0]?.requestFrame?.();
@@ -2082,7 +2108,7 @@ record.onclick=async()=>{
   const blob=await finished;
   if(!blob.size)throw Error('The browser produced an empty video file.');
   const url=URL.createObjectURL(blob),a=document.createElement('a'),actualExt=videoExtensionForMime(blob.type||mime);
-  a.href=url;a.download='Voyage_View_2_'+safe(state.data.vessel)+'_'+state.data.dateLT+'_'+Math.round(duration)+'s.'+actualExt;
+  a.href=url;a.download='Voyage_View_2_'+safe(state.data.vessel)+'_'+state.data.dateLT+'_'+Math.round((performance.now()-recordingStarted)/1000)+'s.'+actualExt;
   document.body.append(a);a.click();setTimeout(()=>{URL.revokeObjectURL(url);a.remove()},1500);
   recordText.textContent=actualExt==='mp4'?'MP4 export complete.':'WebM export complete · this browser does not support MP4 recording.';
   recordTime.textContent='';recordBar.style.width='100%';
@@ -2094,7 +2120,7 @@ record.onclick=async()=>{
   if(stream)stream.getTracks().forEach(track=>track.stop());
   exporting=false;fleetExport=null;state.isRecording=false;locked.forEach(([control,disabled])=>control.disabled=disabled);
   record.textContent='Export Video';refreshFleetUI();
-  if(ready){mode=4;paused=Date.now()<mapRateLimitUntil;seconds=0;manualFlight=null;buttons();if(!paused)camera();needsPaint=true;map.triggerRepaint()}
+  if(ready){mode=4;paused=Date.now()<mapRateLimitUntil;seconds=0;manualFlight=null;resetAdaptiveSpin();buttons();if(!paused)camera();needsPaint=true;map.triggerRepaint()}
   previous=performance.now();
  }
 };
