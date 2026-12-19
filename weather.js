@@ -888,7 +888,7 @@ if(weather.night>0){
  c.save();c.globalAlpha=weather.night*(1-weather.cloud*.9);
  // Gentle, deterministic eastward star-field drift, tied to the forecast clock.
  // Wrap eight pixels outside the scene so stars never visibly jump at an edge.
- const starDrift=clock*1.8;
+ const starDrift=clock*2.1;
  for(let j=0;j<85;j++){
   const x=(particleSeed(j,7)*900+8+starDrift)%916-8;
   const y=-40+particleSeed(j,8)*245;
