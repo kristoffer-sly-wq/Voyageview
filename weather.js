@@ -672,6 +672,11 @@ function deckGear(night,progress,toX,toY,scale){
  // Continue the moving yellow cable across the guide's roller only during DP.
  if(onDP){c.beginPath();c.moveTo(1430,552);c.quadraticCurveTo(1412,547,1402,542);
  c.quadraticCurveTo(1378,532,1357,501);strokeDpCable(travel+65);}
+ // Permanent low green hatch coaming in the near deck layer. Render after
+ // deck equipment but before the original white railing and red hull.
+ rect(1358,602,240,23,"#42692e");
+ rect(1358,602,240,3,"#628442");
+ rect(1358,622,240,3,"#365527");
  c.restore();
 }
 function strokeDpCable(travel){
