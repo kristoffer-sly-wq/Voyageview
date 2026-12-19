@@ -471,14 +471,28 @@ function ship(night){
  c.save();
  c.imageSmoothingEnabled=true;c.imageSmoothingQuality="high";
  c.filter="brightness("+(1-.32*clampV(night,0,1))+")";
- // Hide only the two requested small domes on the bridge roof and tower.
- // Clip the artwork layer rather than erase the scene, so the sky/weather
- // remains visible and the original vessel geometry and light anchors stay intact.
+ // Clip only the two small domes and the short diagonal wire between
+ // the stern crane's sheave and upper cap. Keep the three long wires.
+ const wireMask=[[1862,177],[1873,177],[1873,180],[1869,188],[1864,198],[1857.5,205.5],[1853.5,210],[1806,264.2],[1803,264.7],[1798,263.5],[1789,262.7],[1790,259],[1843,199],[1855,185]];
+ const outline=pts=>{c.moveTo(toX(pts[0][0]),toY(pts[0][1]));for(const [x,y] of pts.slice(1))c.lineTo(toX(x),toY(y));c.closePath();};
  c.beginPath();c.rect(dx,dy,sw*scale,sh*scale);
  c.rect(toX(521),toY(285),49*scale,39*scale);
  c.rect(toX(1121),toY(85),50*scale,39*scale);
+ outline(wireMask);
  c.clip("evenodd");
  c.drawImage(shipArt.image,sx,sy,sw,sh,dx,dy,sw*scale,sh*scale);
+ // Cover the marked aft hull grille with the same adjacent red hull paint.
+ // Sample at the same vertical level so the original waterline and shading remain.
+ c.drawImage(shipArt.image,1900,633,38,39,toX(1940),toY(633),90*scale,39*scale);
+ c.restore();
+ // Restore the small gold portion of the crane cap that the removed cable
+ // formerly crossed; only the intersection of these paths receives paint.
+ c.save();
+ c.imageSmoothingEnabled=true;c.imageSmoothingQuality="high";
+ c.filter="brightness("+(1-.32*clampV(night,0,1))+")";
+ c.beginPath();outline(wireMask);c.clip();
+ c.beginPath();outline([[1860,177],[1875,177],[1869,191],[1862,201],[1857,205.5],[1855,205.5],[1864,185],[1859,184.5]]);c.clip();
+ c.drawImage(shipArt.image,1884,177,4,30,toX(1855),toY(177),20*scale,30*scale);
  c.restore();
  const alpha=clampV((night-.08)/.82,0,1);
  if(alpha<=0)return;
