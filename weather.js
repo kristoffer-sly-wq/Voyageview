@@ -14,6 +14,8 @@ css.textContent=`
 #vw-page .vw-side{display:grid;gap:12px}#vw-page .vw-side label{gap:6px}
 #vw-page input[type=checkbox]{width:auto}#vw-page .vw-check{display:flex;flex-direction:row;align-items:flex-start;gap:9px;line-height:1.5}
 #vw-page .vw-check input{flex:none;margin-top:3px}
+#vw-page .vw-mode-checks{display:flex;gap:18px;align-items:center;flex-wrap:wrap}
+#vw-page .vw-dp-fields [hidden]{display:none!important}
 #vw-page .vw-dp-fields{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:8px;padding:10px;border:1px solid var(--border);border-radius:8px;background:#10283a}
 #vw-page .vw-dp-fields[hidden]{display:none}
 #vw-page .vw-dp-fields input{min-width:0;width:100%;box-sizing:border-box}
@@ -44,13 +46,13 @@ page.innerHTML=`<div class="topbar vw-toolbar"><h1 id="vw-title">NORMAND MAXIMUS
 <div class="vw-grid"><section class="canvas-card"><canvas id="vw-canvas" width="1920" height="1080" aria-label="Animated marine weather forecast"></canvas><div class="vw-progress"><div id="vw-bar"></div></div><div class="vw-scenes">${CARD_HOURS.map(h=>`<button data-scene="${h}">${hourLabel(h)}</button>`).join("")}<button id="vw-pause">Pause</button></div></section>
 <aside class="panel vw-side"><div class="panel-title"><h2>Weather Settings</h2><span id="vw-input-mode" class="small">Shared voyage inputs</span></div>
 <div id="vw-inputs" class="vw-status"></div>
-<label class="vw-check"><input id="vw-dp" type="checkbox" aria-controls="vw-dp-fields"><span><strong>ON DP</strong> — Stationary forecast (DP, offshore field or alongside)</span></label>
+<div class="vw-mode-checks"><label class="vw-check"><input id="vw-dp" type="checkbox" aria-controls="vw-dp-fields"><strong>ON DP</strong></label><label class="vw-check"><input id="vw-docked" type="checkbox" aria-controls="vw-dp-fields"><strong>Docked</strong></label></div>
 <div id="vw-dp-fields" class="vw-dp-fields" hidden>
 <label>Latitude<input id="vw-dp-lat" type="text" autocomplete="off" placeholder="N36°22.1 or 36.36833"></label>
 <label>Longitude<input id="vw-dp-lon" type="text" autocomplete="off" placeholder="E017°30.2 or 17.50333"></label>
 <button id="vw-dp-copy" type="button">Use Voyage Position</button>
-<label>Crane boom angle (°)<input id="vw-crane-angle" type="number" min="25" max="55" step="5" value="55"></label>
-<p class="small" style="grid-column:1/-1;margin:0">Illustrative DP scene: cable lay, crane cycle, day shapes and red-white-red lights; not actual vessel status.</p>
+<label id="vw-crane-setting">Crane boom angle (°)<input id="vw-crane-angle" type="number" min="25" max="55" step="5" value="55"></label>
+<p id="vw-dp-note" class="small" style="grid-column:1/-1;margin:0">Illustrative DP scene: cable lay, crane cycle, day shapes and red-white-red lights; not actual vessel status.</p>
 </div>
 <label>Vessel time zone (UTC offset in hours, e.g. +2 or -3.5)<input id="vw-offset" type="number" step="0.25" min="-12" max="14" placeholder="Confirm vessel UTC offset"></label>
 <label>Forecast day (vessel local date)<input id="vw-date" type="date"></label>
@@ -61,7 +63,7 @@ page.innerHTML=`<div class="topbar vw-toolbar"><h1 id="vw-title">NORMAND MAXIMUS
 <table class="vw-table"><thead><tr><th>Time LT</th><th id="vw-position-heading">Route position</th><th>NM from update</th></tr></thead><tbody id="vw-positions"></tbody></table>
 <p id="vw-past-note" class="small" hidden>* Earlier route position estimated from the latest update, not an observed position.</p>
 <details><summary>Manual forecast (licensed bridge source)</summary><p class="small">Enter six JSON objects in order ${CARD_HOURS.map(h=>hourLabel(h).slice(0,2)).join("/")}, or ${HOURLY_HOURS.length} hourly objects from ${hourLabel(0)} through ${hourLabel(FORECAST_END_OFFSET)} (the following midnight). Six-point manual forecasts use interpolated animation between supplied values. Required keys: temp (°C), wind (kn), gust (kn), direction (degrees true, from), wave (m), period (s), code (WMO weather code), cloud (%), day (1 or 0). Optional swell (m) and pressure (mean sea-level air pressure, hPa). Values may be null if unavailable. Source and validity must be checked before export.</p><label>Source<input id="vw-source" placeholder="Forecast provider / issue time"></label><label>Forecast data<textarea id="vw-manual" rows="6" placeholder='[{"temp":15,"wind":12,"gust":18,"direction":315,"wave":0.9,"period":6,"code":2,"cloud":50,"day":1,"pressure":1017}, ...]'></textarea></label><button id="vw-manual-apply">Apply manual forecast</button></details>
-<p class="small">In transit, forecasts follow the imported RTZ at constant SOG. Earlier hours on the position update date use back-estimated route positions, not recorded track or observed weather. ON DP uses a single fixed position for the whole forecast. Six selected times are shown in the bottom cards. Ship time offset is held constant during this forecast. Crew information only — not for navigation or operational decisions. Data: <a href="https://open-meteo.com/" target="_blank" rel="noopener">Open-Meteo</a> (when using API). Animation is illustrative, not a prediction of ship motion.</p></aside></div>`;
+<p class="small">In transit, forecasts follow the imported RTZ at constant SOG. Earlier hours on the position update date use back-estimated route positions, not recorded track or observed weather. ON DP and Docked use a single fixed position for the whole forecast. Docked shows a stationary vessel with calm water and illustrative night-time deck floodlights. Six selected times are shown in the bottom cards. Ship time offset is held constant during this forecast. Crew information only — not for navigation or operational decisions. Data: <a href="https://open-meteo.com/" target="_blank" rel="noopener">Open-Meteo</a> (when using API). Animation is illustrative, not a prediction of ship motion.</p></aside></div>`;
 shell.append(page);
 const $=id=>document.getElementById("vw-"+id);
 const canvas=$("canvas"), c=canvas.getContext("2d");
@@ -118,7 +120,10 @@ function snapshot(){
 const d=state.data;
 return {vessel:d.vessel,dateLT:d.dateLT,timeLT:d.timeLT,position:{...d.position},sog:Number(d.navigation.sog),pts:routePts().filter(p=>p.every(Number.isFinite))};
 }
-function dpEnabled(){return $("dp").checked===true;}
+function dockedEnabled(){return $("docked").checked===true;}
+function dpEnabled(){return $("dp").checked===true&&!dockedEnabled();}
+function fixedEnabled(){return dpEnabled()||dockedEnabled();}
+function weatherOperatingMode(){return dockedEnabled()?"docked":dpEnabled()?"dp":"transit";}
 function parseFixedCoord(value,axis){
  const limit=axis==="lat"?90:180, hemis=axis==="lat"?["N","S"]:["E","W"];
  let v=String(value).trim().toUpperCase().replace(/,/g,".").replace(/[′’]/g,"'");
@@ -144,12 +149,12 @@ function parseFixedCoord(value,axis){
 }
 function fixedPosition(){
  const lat=parseFixedCoord($("dp-lat").value,"lat"),lon=parseFixedCoord($("dp-lon").value,"lon");
- if(!Number.isFinite(lat)||!Number.isFinite(lon))throw Error("Enter a valid fixed latitude and longitude for ON DP.");
+ if(!Number.isFinite(lat)||!Number.isFinite(lon))throw Error("Enter a valid fixed latitude and longitude for the stationary forecast.");
  return {lat,lon};
 }
 function signature(n){
- const input=dpEnabled()?{vessel:n.vessel,position:[parseFixedCoord($("dp-lat").value,"lat"),parseFixedCoord($("dp-lon").value,"lon")]}:n;
- return JSON.stringify([dpEnabled(),input,$("offset").value,$("date").value]);
+ const input=fixedEnabled()?{vessel:n.vessel,position:[parseFixedCoord($("dp-lat").value,"lat"),parseFixedCoord($("dp-lon").value,"lon")]}:n;
+ return JSON.stringify([weatherOperatingMode(),input,$("offset").value,$("date").value]);
 }
 function status(s){$("status").textContent=s;}
 function copyVoyagePosition(n){
@@ -163,15 +168,16 @@ function updateAutoDate(n){
   const today=dateString(Date.now()+(Number.isFinite(off)?off:0)*3600000);
   // Default to the current vessel-local day, without rolling over at 04:00.
   // Never default to a day before the voyage update in transit.
-  $("date").value=dpEnabled()?today:upcomingDate(n,Number.isFinite(off)?today:n.dateLT);
+  $("date").value=fixedEnabled()?today:upcomingDate(n,Number.isFinite(off)?today:n.dateLT);
   $("date").dataset.auto="1";
  }
 }
 function updateModeSummary(n){
- $("dp-fields").hidden=!dpEnabled();
- $("input-mode").textContent=dpEnabled()?"Fixed-position forecast":"Shared voyage inputs";
- $("position-heading").textContent=dpEnabled()?"Fixed position":"Route position";
- $("inputs").textContent=n.vessel+"\n"+(dpEnabled()?"ON DP • One position for all forecast times":n.dateLT+" "+n.timeLT+" LT • "+fmtLat(n.position.lat)+" "+fmtLon(n.position.lon)+"\nSOG "+n.sog.toFixed(1)+" kn • "+n.pts.length+" route points");
+ $("dp-fields").hidden=!fixedEnabled();
+ $("crane-setting").hidden=!dpEnabled();$("dp-note").hidden=!dpEnabled();
+ $("input-mode").textContent=fixedEnabled()?"Fixed-position forecast":"Shared voyage inputs";
+ $("position-heading").textContent=fixedEnabled()?"Fixed position":"Route position";
+ $("inputs").textContent=n.vessel+"\n"+(fixedEnabled()?(dockedEnabled()?"DOCKED":"ON DP")+" • One position for all forecast times":n.dateLT+" "+n.timeLT+" LT • "+fmtLat(n.position.lat)+" "+fmtLon(n.position.lon)+"\nSOG "+n.sog.toFixed(1)+" kn • "+n.pts.length+" route points");
 }
 function sync(){
  navSnapshot=snapshot();
@@ -196,7 +202,7 @@ if(!Number.isFinite(off)||off<-12||off>14)throw Error("Enter and confirm the ves
 if(!date)throw Error("Select the forecast day.");
 const first=localMs(date,hourLabel(0));
 if(!Number.isFinite(first))throw Error("Select a valid forecast day.");
-if(dpEnabled()){
+if(fixedEnabled()){
  const pos=fixedPosition();
  return {plan:hours.map(h=>{
   const lt=first+h*3600000;
@@ -248,14 +254,17 @@ function invalidatePosition(){
  forecastKey="";
  $("positions").replaceChildren();
  $("past-note").hidden=true;
- if(mode!=="demo")invalidate();else status(dpEnabled()?"Enter or confirm the fixed position, then generate the forecast.":"Generate a route forecast or use manual weather data.");
+ if(mode!=="demo")invalidate();else status(fixedEnabled()?"Enter or confirm the fixed position, then generate the forecast.":"Generate a route forecast or use manual weather data.");
 }
-$("dp").onchange=()=>{
+function changeOperatingMode(id,other){
+ if($(id).checked)$(other).checked=false;
  const n=navSnapshot||snapshot();
- if(dpEnabled()&&!$("dp-lat").value&&!$("dp-lon").value)copyVoyagePosition(n);
+ if(fixedEnabled()&&!$("dp-lat").value&&!$("dp-lon").value)copyVoyagePosition(n);
  updateModeSummary(n);updateAutoDate(n);invalidatePosition();
- if(dpEnabled()){elapsed=0;playing=true;last=performance.now();$("pause").textContent="Pause";}
-};
+ if(fixedEnabled()){elapsed=0;playing=true;last=performance.now();$("pause").textContent="Pause";}
+}
+$("dp").onchange=()=>changeOperatingMode("dp","docked");
+$("docked").onchange=()=>changeOperatingMode("docked","dp");
 $("dp-copy").onclick=()=>{copyVoyagePosition(navSnapshot||snapshot());invalidatePosition();};
 for(const id of ["dp-lat","dp-lon"])$(id).oninput=invalidatePosition;
 $("offset").onchange=()=>{localStorage.setItem("voyage-weather-offset-v1",$("offset").value);updateAutoDate(navSnapshot||snapshot());invalidate();};
@@ -281,7 +290,7 @@ try{
 }
 async function request(host,path,p,fields,weather){return (await requestSeries(host,path,[p],fields,weather))[0];}
 function setButtons(){
-for(const id of ["generate","manual-apply","play","png","video","pause","offset","date","duration","license","christmas","dp","dp-lat","dp-lon","dp-copy","crane-angle"])$(id).disabled=busy||recording;
+for(const id of ["generate","manual-apply","play","png","video","pause","offset","date","duration","license","christmas","dp","docked","dp-lat","dp-lon","dp-copy","crane-angle"])$(id).disabled=busy||recording;
 for(const b of page.querySelectorAll("[data-scene]"))b.disabled=busy||recording;
 }
 function accept(d,src,key,kind){data=d;source=src;forecastKey=key;mode=kind;stamp=new Date().toISOString();elapsed=0;playing=true;$("pause").textContent="Pause";last=performance.now();}
@@ -292,7 +301,7 @@ $("generate").onclick=async()=>{
  try{
  const n=snapshot(),key=signature(n),{plan,warning}=getPlan(n);showPlan(plan);
  const fixed=plan[0].stationary===true;
- status(fixed?"Retrieving hourly atmospheric and marine forecasts at the fixed ON DP position…":"Retrieving hourly atmospheric and marine forecasts at "+plan.length+" route positions…");
+ status(fixed?"Retrieving hourly atmospheric and marine forecasts at the fixed position…":"Retrieving hourly atmospheric and marine forecasts at "+plan.length+" route positions…");
  const combine=(p,a,m)=>{
  if(a.temperature_2m===null||a.weather_code===null||a.is_day===null||a.wind_speed_10m===null)throw Error("Atmospheric forecast incomplete for "+p.label+".");
  return {...p,temp:a.temperature_2m,pressure:a.pressure_msl??null,code:a.weather_code,wind:a.wind_speed_10m,gust:a.wind_gusts_10m,direction:a.wind_direction_10m,cloud:a.cloud_cover,day:a.is_day,wave:m?.wave_height??null,period:m?.wave_period??null,swell:m?.swell_wave_height??null};
@@ -428,7 +437,7 @@ function particleSeed(j,salt){
  n=Math.imul(n^(n>>>16),0x7feb352d);n=Math.imul(n^(n>>>15),0x846ca68b);
  return ((n^(n>>>16))>>>0)/4294967296;
 }
-function fallbackShip(night){
+function fallbackShip(night,docked=false){
 fill("M22 190L86 178L229 166L265 190H320L321 205H612V230Q611 242 590 244H65Q45 240 35 218Z","#ee4826");
 fill("M35 228H612L605 239Q600 244 581 244H65Q45 241 35 228Z","#a82f2b");
 fill("M22 190L67 185L112 167L139 150L150 113H244L256 143L266 190V205L22 201Z","#f3f5ef");
@@ -469,6 +478,7 @@ function lantern(x,y,core,halo,r=13){
  c.fillStyle=g;c.beginPath();c.arc(x,y,r,0,Math.PI*2);c.fill();
  circle(x,y,2.6,core);c.restore();
 }
+if(docked)return;
 lantern(13,163,"#ffe9a8","#ffd36b",13);
 lantern(218,44,"#ffe9a8","#ffd36b",15);
 lantern(148,179,"#ff4247","#ff2838",14);
@@ -549,9 +559,6 @@ function movingCrane(night,pose,toX,toY,scale){
  c.fillStyle="#b9840c";c.beginPath();c.ellipse(wheel[0],wheel[1],rx,ry,0,0,Math.PI*2);c.fill();
  c.strokeStyle="#ffc322";c.lineWidth=8;c.stroke();
  for(let j=0;j<8;j++){const a=j*Math.PI/4+wheelAngle;line(wheel,[wheel[0]+rx*Math.cos(a),wheel[1]+ry*Math.sin(a)],"#ffc322",6);}
- const mark=wheelAngle-.6;
- line([wheel[0]+rx*.68*Math.cos(mark),wheel[1]+ry*.68*Math.sin(mark)],
-  [wheel[0]+rx*.93*Math.cos(mark),wheel[1]+ry*.93*Math.sin(mark)],"#273238",7);
  const anchor=B(1084,386),tip=B(939,552);
  for(const [x,y,w] of [[1871,146,6.8],[1871,166,6.8],[1767,267,7.2]])line(P(x,y),anchor,"#39434c",w);
  // Hoist cable is vertical in the ship-relative view. The hook passes
@@ -694,7 +701,7 @@ function dpDaySignal(night,toX,toY,scale){
  const raised=dpDaySignalProgress(night);
  if(raised<=0)return;
  c.save();c.translate(toX(552),toY(324));c.scale(scale,scale);
- c.rotate(-Math.PI/2*(1-raised));c.globalAlpha=Math.min(1,raised*3);
+ c.rotate(Math.PI/2*(1-raised));c.globalAlpha=Math.min(1,raised*3);
  c.strokeStyle="#20252a";c.lineWidth=4;c.lineCap="round";
  c.beginPath();c.moveTo(0,0);c.lineTo(0,-106);c.stroke();
  // Two equal black balls, separated by the black diamond.
@@ -704,8 +711,68 @@ function dpDaySignal(night,toX,toY,scale){
  circle(0,-88,11,"#20252a");
  c.restore();
 }
-function ship(night,crane=null,dpProgress=null){
- if(!assetAvailable(shipArt)){fallbackShip(night);return;}
+// Docked night: directed white work lights, with small red aviation beacons.
+// Positions are anchored to the original artwork, not the canvas viewport.
+function dockLighting(night,toX,toY,scale){
+ const intensity=clampV((night-.08)/.82,0,1);
+ if(intensity<=0)return;
+ c.save();c.translate(toX(0),toY(0));c.scale(scale,scale);
+ c.globalAlpha=intensity;
+ function glow(x,y,r,color,core=5){
+  const g=c.createRadialGradient(x,y,0,x,y,r);
+  g.addColorStop(0,color+"d0");g.addColorStop(.24,color+"69");g.addColorStop(.6,color+"22");g.addColorStop(1,color+"00");
+  circle(x,y,r,g);
+  circle(x,y,core,color);
+ }
+ function flood(x,y,tx,ty,width,power=1){
+  const dx=tx-x,dy=ty-y,len=Math.hypot(dx,dy),nx=-dy/len,ny=dx/len;
+  c.save();
+  // Broad faint outer cone, plus an inner soft white beam. Each fades at
+  // the target; the near edge stays attached to the physical fixture.
+  for(let i=0;i<12;i++){
+   const spread=1.29-i*.1,a=.023+(i/11)*.006;
+   const g=c.createLinearGradient(x,y,tx,ty);
+   g.addColorStop(0,"rgba(245,253,255,"+(a*power)+")");
+   g.addColorStop(.45,"rgba(244,251,255,"+(a*.75*power)+")");
+   g.addColorStop(1,"rgba(244,251,255,0)");
+   c.fillStyle=g;c.beginPath();c.moveTo(x-nx*3,y-ny*3);
+   c.lineTo(tx-nx*width*spread,ty-ny*width*spread);
+   c.lineTo(tx+nx*width*spread,ty+ny*width*spread);
+   c.lineTo(x+nx*3,y+ny*3);c.closePath();c.fill();
+  }
+  c.restore();
+ }
+ // Floodlights below the horizontal lattice boom light the working deck.
+ const deck=[
+  [902,485,1100,608,90],[1076,445,1175,610,83],
+  [1322,452,1365,613,82],[1539,451,1515,613,87],
+  [1768,451,1658,608,83],[1870,489,2035,603,80]
+ ];
+ // Upward work lamps wash the IMECA structure and the lattice boom.
+ const structure=[
+  [1142,590,1232,350,55],[1117,481,1232,225,60],
+  [1109,350,1239,122,50],[1122,250,1231,43,38],
+  [1350,590,1360,408,53],[1597,593,1617,409,55],
+  [1840,585,1879,276,51]
+ ];
+ for(const [x,y,tx,ty,w] of deck)flood(x,y,tx,ty,w,1);
+ for(const [x,y,tx,ty,w] of structure)flood(x,y,tx,ty,w,.9);
+ // A restrained diffuse spill at the decks, platforms and truss.
+ for(const [x,y,r] of [[1130,596,94],[1360,597,90],[1530,597,88],[1660,597,90],[2030,602,85],[1237,300,88],[1230,125,61],[1360,419,65],[1615,420,65]]){
+  const g=c.createRadialGradient(x,y,0,x,y,r);
+  g.addColorStop(0,"#ecfaff33");g.addColorStop(1,"#ecfaff00");circle(x,y,r,g);
+ }
+ for(const [x,y] of [...deck,...structure]){
+  rect(x-6,y-3,12,6,"#dce7ec",2);glow(x,y,34,"#f4fcff",5);
+ }
+ // Single steady red aircraft-warning lights on the two highest structures.
+ glow(1236,13,39,"#ff343b",6);
+ glow(1891,130,38,"#ff343b",6);
+ c.restore();
+}
+function ship(night,crane=null,dpProgress=null,docked=false){
+ if(!assetAvailable(shipArt)){fallbackShip(night,docked);return;}
+ if(docked){crane=null;dpProgress=null;}
  const {x:sx,y:sy,w:sw,h:sh}=SHIP_ART_CROP;
  const scale=SHIP_ART_SCALE,dx=SHIP_ART_LEFT,dy=SHIP_ART_BOTTOM-sh*scale;
  const toX=x=>dx+(x-sx)*scale,toY=y=>dy+(y-sy)*scale;
@@ -794,6 +861,7 @@ function ship(night,crane=null,dpProgress=null){
   c.fillStyle="#d8bd76";c.fill();
  }
  c.restore();
+ if(docked){dockLighting(night,toX,toY,scale);return;}
  // Only the retained white masthead / helideck and red port-side lights.
  function lantern(px,py,core,halo,r){
   const x=toX(px),y=toY(py);
@@ -1139,8 +1207,9 @@ const height=blend(s.wave,b.wave,transition), wind=blend(s.wind,b.wind,transitio
 const period=Number.isFinite(s.period)&&s.period>0
  ? (Number.isFinite(b.period)&&b.period>0?blend(s.period,b.period,transition):s.period)
  : Number.isFinite(b.period)&&b.period>0?b.period:8;
-const sea=seaStyle(height,wind,period), motion=motionAt(data,ms,duration);
-const amp=sea.amp,phase=motion.wavePhase,night=weather.night;
+const docked=dockedEnabled();
+const sea=docked?{amp:.65,wavelength:250,foam:0,heave:0,pitch:0}:seaStyle(height,wind,period), motion=motionAt(data,ms,duration);
+const amp=sea.amp,phase=docked?0:motion.wavePhase,night=weather.night;
 c.setTransform(1920/900,0,0,1080/506.25,0,0);
 // Full-bleed animated scene: no outer frame, no weather over the cards.
 rect(0,0,900,506.25,"#edf3f7");
@@ -1187,13 +1256,13 @@ if(warm>.01&&sunAlpha>.01){
  c.save();c.beginPath();c.rect(0,214,900,101);c.clip();
  for(let j=0;j<20;j++){
    const y=215+j*3.1, width=5+j*3.1+particleSeed(j,31)*14;
-   const x=solar.sunX+Math.sin(t*1.3+j*1.7)*(3+j*.65);
+   const x=solar.sunX+Math.sin((docked?0:t)*1.3+j*1.7)*(3+j*.65);
    c.globalAlpha=warm*sunAlpha*(.25+.22*particleSeed(j,32))*(1-j/24);
    rect(x-width/2,y,width,1.6,"#ffcf91",.8);
  }
  c.restore();
 }
-c.save();c.translate(371,74+Math.sin(phase)*sea.heave);c.scale(.79,.79);c.translate(310,225);c.rotate(Math.sin(phase+.7)*sea.pitch);c.translate(-310,-225);ship(night,activeCrane(ms/duration),dpSceneEnabled()?ms/duration:null);c.restore();
+c.save();c.translate(371,74+Math.sin(phase)*sea.heave);c.scale(.79,.79);c.translate(310,225);c.rotate(Math.sin(phase+.7)*sea.pitch);c.translate(-310,-225);ship(night,activeCrane(ms/duration),dpSceneEnabled()?ms/duration:null,docked);c.restore();
 wave(271,amp*.90,phase+1.9,mix("#358eae","#173d58",night),sea.wavelength*.91,sea.foam*.82,night);
 wave(296,amp*.74,phase+3.8,mix("#237a9e","#102b44",night),sea.wavelength*.83,sea.foam*.56,night);
 // Separate layers allow precipitation types to crossfade without a sudden switch.
