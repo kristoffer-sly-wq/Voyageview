@@ -565,9 +565,8 @@ function cranePose(progress,docked=false){
  return {lift,angle:55*Math.PI/180*lift,yaw:0,lower,docked,wheelAngle:-lower*Math.PI*4*(docked?.82:1),
   hookOpacity:smooth(.29,.34)*(1-smooth(.74,.79))};
 }
-function dpSceneEnabled(){return dpEnabled()&&(mode==="demo"||data[0]?.stationary===true);}
 function activeCrane(progress){
- if(!dpSceneEnabled()&&!dockedEnabled())return null;
+ if(!dpEnabled()&&!dockedEnabled())return null;
  return cranePose(progress,dockedEnabled());
 }
 // Avoid a separate canvas filter pass for every spoke, cable and fitting.
@@ -1528,7 +1527,7 @@ if(weather.thunder>.05&&flashPhase<.65){
  stroke("M0 0L-21 36L-7 32L-32 74L-19 69L-42 107M-21 36L-39 54L-36 71","#fff0bd",3.1);
  c.restore();
 }
-c.save();c.translate(371,74+tide+Math.sin(phase)*sea.heave);c.scale(.79,.79);c.translate(310,225);c.rotate(Math.sin(phase+.7)*sea.pitch);c.translate(-310,-225);ship(night,activeCrane(ms/duration),dpSceneEnabled()?ms/duration:null,docked);c.restore();
+c.save();c.translate(371,74+tide+Math.sin(phase)*sea.heave);c.scale(.79,.79);c.translate(310,225);c.rotate(Math.sin(phase+.7)*sea.pitch);c.translate(-310,-225);ship(night,activeCrane(ms/duration),dpEnabled()?ms/duration:null,docked);c.restore();
 if(docked)drawDockedWaterForeground(night,tide);
 else{
  wave(271,amp*.90,phase+1.9,mix("#358eae","#173d58",night),sea.wavelength*.91,sea.foam*.82,night);
