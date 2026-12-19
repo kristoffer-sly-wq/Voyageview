@@ -1153,11 +1153,11 @@ full.onclick=()=>screen.requestFullscreen();
 const CAMERA_PREF_KEY='voyageview-v2-camera-v1';
 let globeIntroTurns=1;
 const GLOBE_TURN_DURATION=20,GLOBE_PERIOD=GLOBE_TURN_DURATION,DEFAULT_GLOBE_SPEED=0.5;
-const STANDARD_TIMELINE=[[20,0],[32,1],[46,1],[57,2],[69,2],[77,1],[87,3],[95,3],[105,0]];
+const STANDARD_TIMELINE=[[20,0],[32,1],[46,1],[57,2],[69,2],[77,1],[87,3],[95,3],[105,0],[109,0]];
 // Allocate longer Super close approaches and departures independently.
 const CAMERA_TIMELINES=[STANDARD_TIMELINE];
 for(let mask=1;mask<4;mask++){
- const extra=[0,0,0,mask&1?11:0,0,mask&1?10:0,mask&2?12:0,0,mask&2?12:0];
+ const extra=[0,0,0,mask&1?11:0,0,mask&1?10:0,mask&2?12:0,0,mask&2?12:0,0];
  let added=0;
  CAMERA_TIMELINES.push(STANDARD_TIMELINE.map(([end,view],i)=>{added+=extra[i];return [end+added,view]}));
 }
@@ -1180,7 +1180,7 @@ const requestedZooms=()=>[prefs.positionZoom,prefs.destinationZoom];
 let zoomEffective=requestedZooms(),zoomTween=null;
 let map,ready=false,loading=false,msg='',raf,previous,seconds=0,mode=4,paused=false,routeRef,views,manualFlight=null;
 let needsPaint=false,exporting=false,exportRun=null,lastPaint=0,lastCameraChange=-Infinity,depthDirty=true;
-let fleetInView=null,globeBoost=1,globeEmptyFor=0;
+let fleetInView=null,globeBoost=1,globeEmptyFor=0,fleetClosingPainted=false;
 function resetAdaptiveSpin(){fleetInView=null;globeBoost=1;globeEmptyFor=0}
 let mapErrorSerial=0,mapRateLimitUntil=0,preparingMap=false;
 // Fleet snapshots are requested only by the operator. Example data are kept
@@ -1646,7 +1646,7 @@ function advanceGlobeClock(realDt,rate,automatic){
 }
 function camera(){
  if(!views)return;
- const t=seconds%AUTO_DURATION,center=maplibregl.LngLat.convert(views[0].center);
+ const t=exporting?Math.min(seconds,AUTO_DURATION):seconds%AUTO_DURATION,center=maplibregl.LngLat.convert(views[0].center);
  if(mode===0){
   const ramp=2.5,u=clamp(seconds/ramp,0,1);
   const orbitTime=seconds<ramp?ramp*u*u*u*(1-u/2):seconds-ramp/2;
@@ -1758,11 +1758,15 @@ function fleetLabelPlacement(x,y,width,size,markers,labels,own){
  }}
  return null;
 }
-function drawSolstadFleet(own){
- fleetInView=null;
- // The closing destination-to-globe flight is reserved for the Maximus route.
+function closingGlobePhase(){
+ if(!exporting&&mode!==4)return false;
  const phase=exporting?Math.min(seconds,AUTO_DURATION):seconds%AUTO_DURATION;
- if((exporting||mode===4)&&phase>=CAMERA_TIMELINE.at(-2)[0])return;
+ // Hide every AIS element from the start of the final zoom-out through the globe hold.
+ return phase>=CAMERA_TIMELINE.at(-3)[0];
+}
+function drawSolstadFleet(own){
+ fleetInView=null;fleetClosingPainted=closingGlobePhase();
+ if(fleetClosingPainted)return;
  const preview=!exporting&&fleetPreview,snapshot=exporting?fleetExport:(preview?demoFleet:recentFleet(fleetSnapshot));
  if(!snapshot?.length)return;
  const zoom=map.getZoom(),globeOnly=exporting?fleetExportGlobe:fleetGlobe.checked;
@@ -2030,7 +2034,7 @@ function tick(now){if(panel.hidden)return;
    // Redraw when delayed depth labels are ready or the final export frame is due.
    const settled=now-lastCameraChange>=450;
    if(!preparingMap&&depthDirty&&settled&&map.getZoom()>=4&&now-depthLast>=1200&&(map.areTilesLoaded()||now-lastCameraChange>=2200)){needsPaint=true;map.triggerRepaint()}
-   if(exportRun?.end){needsPaint=true;map.triggerRepaint()}
+   if(fleetClosingPainted!==closingGlobePhase()||exportRun?.end){needsPaint=true;map.triggerRepaint()}
    if(!needsPaint)drawAnimationProgress();
   }else if(now-lastPaint>=150){lastPaint=now;paint()}
   previous=now;
