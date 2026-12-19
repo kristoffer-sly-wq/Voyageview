@@ -50,7 +50,7 @@ page.innerHTML=`<div class="topbar vw-toolbar"><h1 id="vw-title">NORMAND MAXIMUS
 <label>Longitude<input id="vw-dp-lon" type="text" autocomplete="off" placeholder="E017°30.2 or 17.50333"></label>
 <button id="vw-dp-copy" type="button">Use Voyage Position</button>
 <label>Crane boom angle (°)<input id="vw-crane-angle" type="number" min="25" max="55" step="5" value="55"></label>
-<p class="small" style="grid-column:1/-1;margin:0">Illustrative DP scene: cable lay, crane cycle and red-white-red lights; not actual vessel status.</p>
+<p class="small" style="grid-column:1/-1;margin:0">Illustrative DP scene: cable lay, crane cycle, day shapes and red-white-red lights; not actual vessel status.</p>
 </div>
 <label>Vessel time zone (UTC offset in hours, e.g. +2 or -3.5)<input id="vw-offset" type="number" step="0.25" min="-12" max="14" placeholder="Confirm vessel UTC offset"></label>
 <label>Forecast day (vessel local date)<input id="vw-date" type="date"></label>
@@ -586,6 +586,8 @@ function deckGear(night,progress,toX,toY,scale){
  // The smaller starboard pedestal crane is a permanent far-side feature.
  // Its parked, solid boom points forward below the larger lattice crane.
  // Muted golden/orange shadows convey depth without changing the cartoon style.
+ // Shift its pedestal forward to the marked deck position.
+ c.save();c.translate(-70,0);
  poly([[1460,619],[1468,587],[1533,587],[1541,619]],"#94611c");
  rect(1471,480,56,120,"#b27c23",3);
  rect(1471,480,19,120,"#d49c32",2);
@@ -595,9 +597,6 @@ function deckGear(night,progress,toX,toY,scale){
  // Main body / pivot housing with restrained dark-gold side and cap.
  poly([[1444,447],[1470,429],[1525,429],[1553,453],[1553,478],[1440,478]],"#a87524");
  poly([[1455,445],[1476,434],[1521,434],[1545,454],[1545,463],[1450,463]],"#c99535");
- circle(1504,449,25,"#80571c");circle(1504,449,19,"#bc8b2f");
- for(let j=0;j<6;j++){const a=j*Math.PI/3;line([1504,449],[1504+17*Math.cos(a),449+17*Math.sin(a)],"#8d5e1b",4);}
- circle(1504,449,5,"#604a29");
  // Parked forward-reaching hydraulic boom and supporting arm.
  poly([[1285,449],[1472,442],[1481,466],[1300,479],[1285,470]],"#b68329");
  poly([[1285,449],[1472,442],[1477,451],[1293,458]],"#d09a35");
@@ -608,6 +607,14 @@ function deckGear(night,progress,toX,toY,scale){
  rect(1532,450,23,20,"#946525",3);rect(1535,453,16,10,"#48535a",2);
  line([1450,474],[1554,474],"#d0a954",5);
  for(const x of [1455,1477,1536,1550])line([x,474],[x,462],"#d0a954",3);
+ c.restore();
+ // Aft-facing "backpack" winch, separate from the pedestal and mounted
+ // behind the crane cab at the marked position under the main boom.
+ poly([[1466,443],[1548,435],[1583,438],[1595,454],[1583,477],[1468,477]],"#94641d");
+ poly([[1466,443],[1548,435],[1583,438],[1590,448],[1470,453]],"#c39234");
+ circle(1572,452,25,"#80571c");circle(1572,452,19,"#bc8b2f");
+ for(let j=0;j<6;j++){const a=j*Math.PI/3;line([1572,452],[1572+17*Math.cos(a),452+17*Math.sin(a)],"#8d5e1b",4);}
+ circle(1572,452,5,"#604a29");
  if(onDP){
  // Draw all three reels BEFORE the ship and the crane: the crane pedestal,
  // boom and original railing therefore occlude them, never the reverse.
@@ -677,6 +684,26 @@ function dpCableExit(night,progress,toX,toY,scale){
  strokeDpCable(travel+113);
  c.restore();
 }
+// The day signal erects only once the night lanterns are fully extinguished.
+ // At dusk it folds back down before the lanterns fade in.
+function dpDaySignalProgress(night){
+ const t=clampV((.08-night)/.08,0,1);
+ return t*t*(3-2*t);
+}
+function dpDaySignal(night,toX,toY,scale){
+ const raised=dpDaySignalProgress(night);
+ if(raised<=0)return;
+ c.save();c.translate(toX(552),toY(324));c.scale(scale,scale);
+ c.rotate(-Math.PI/2*(1-raised));c.globalAlpha=Math.min(1,raised*3);
+ c.strokeStyle="#20252a";c.lineWidth=4;c.lineCap="round";
+ c.beginPath();c.moveTo(0,0);c.lineTo(0,-106);c.stroke();
+ // Two equal black balls, separated by the black diamond.
+ circle(0,-24,11,"#20252a");
+ c.fillStyle="#20252a";c.beginPath();c.moveTo(0,-74);c.lineTo(12,-56);
+ c.lineTo(0,-38);c.lineTo(-12,-56);c.closePath();c.fill();
+ circle(0,-88,11,"#20252a");
+ c.restore();
+}
 function ship(night,crane=null,dpProgress=null){
  if(!assetAvailable(shipArt)){fallbackShip(night);return;}
  const {x:sx,y:sy,w:sw,h:sh}=SHIP_ART_CROP;
@@ -705,6 +732,9 @@ function ship(night,crane=null,dpProgress=null){
  }
  c.beginPath();c.rect(dx,dy,sw*scale,sh*scale);
  c.rect(toX(521),toY(285),49*scale,39*scale);
+ // Remove the two dark rectangular stubs on the wheelhouse roof.
+ c.rect(toX(584),toY(279),25*scale,45*scale);
+ c.rect(toX(755),toY(279),25*scale,45*scale);
  c.rect(toX(1121),toY(85),50*scale,39*scale);
  outline(wireMask);
  for(const mask of oldCableMasks)outline(mask);
@@ -746,7 +776,7 @@ function ship(night,crane=null,dpProgress=null){
  }
  c.restore();
  }else movingCrane(night,crane,toX,toY,scale);
- if(dpProgress!==null)dpCableExit(night,dpProgress,toX,toY,scale);
+ if(dpProgress!==null){dpCableExit(night,dpProgress,toX,toY,scale);dpDaySignal(night,toX,toY,scale);}
  const alpha=clampV((night-.08)/.82,0,1);
  if(alpha<=0)return;
  // Preserve the original warm wheelhouse-window lighting without baking it
