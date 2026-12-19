@@ -244,7 +244,7 @@ applyForm();sync();
 }
 active=weather;header.classList.toggle("vw-hidden",weather);voyage.classList.toggle("vw-hidden",weather);page.hidden=!weather;
 for(const [id,on] of [["voyage",!weather],["weather",weather]]){$(id).classList.toggle("active",on);$(id).setAttribute("aria-pressed",String(on));}
-if(!weather)render();else{last=performance.now();draw(elapsed);}
+if(!weather)render();else{last=VVClock.now();draw(elapsed);}
 }
 $("voyage").onclick=()=>switchTab(false);$("weather").onclick=()=>switchTab(true);
 function getPlan(n,hours=HOURLY_HOURS,now=Date.now()){
@@ -313,7 +313,7 @@ function changeOperatingMode(id,other){
  if($(id).checked)$(other).checked=false;
  const n=navSnapshot||snapshot();
  updateModeSummary(n);updateAutoDate(n);invalidatePosition();
- if(fixedEnabled()){elapsed=0;playing=true;last=performance.now();$("pause").textContent="Pause";}
+ if(fixedEnabled()){elapsed=0;playing=true;last=VVClock.now();$("pause").textContent="Pause";}
 }
 $("dp").onchange=()=>changeOperatingMode("dp","docked");
 $("docked").onchange=()=>changeOperatingMode("docked","dp");
@@ -368,7 +368,7 @@ function updateSceneButtons(rows){
   button.title=row.date?displayDate(row.date):"";
  }
 }
-function accept(d,src,key,kind){data=d;updateSceneButtons(d);source=src;forecastKey=key;mode=kind;stamp=new Date().toISOString();elapsed=0;playing=true;$("pause").textContent="Pause";last=performance.now();}
+function accept(d,src,key,kind){data=d;updateSceneButtons(d);source=src;forecastKey=key;mode=kind;stamp=new Date().toISOString();elapsed=0;playing=true;$("pause").textContent="Pause";last=VVClock.now();}
 $("generate").onclick=async()=>{
  if(busy||recording)return;
  if(!$("license").checked){status("Confirm eligibility for free non-commercial API testing.");return;}
@@ -1429,6 +1429,8 @@ function drawDockedWaterForeground(night,tide){
  }
  c.restore();
 }
+// Seconds between lightning flashes during thunderstorms (each flash lasts 0.65 s).
+const LIGHTNING_INTERVAL=3.4;
 function draw(ms){
  if(canvas.width!==1920||canvas.height!==1080){canvas.width=1920;canvas.height=1080;}
 const duration=Number($("duration").value)*1000,t=ms/1000;
@@ -1508,9 +1510,9 @@ if(!docked&&warm>.01&&sunAlpha>.01){
 }
 // Vary the strike location for each flash, behind the ship and foreground weather.
 const stormTime=t+1.4;
-const flashPhase=stormTime%6.8;
+const flashPhase=stormTime%LIGHTNING_INTERVAL;
 if(weather.thunder>.05&&flashPhase<.65){
- const strike=Math.floor(stormTime/6.8);
+ const strike=Math.floor(stormTime/LIGHTNING_INTERVAL);
  const zone=(strike*2+2)%5;
  const x=100+zone*175+(particleSeed(strike,41)-.5)*65;
  const y=30+particleSeed(strike,42)*90;
@@ -1639,8 +1641,8 @@ if(s.date)text((s.stationary?"Fixed position ":s.earlier?"Estimated earlier posi
 $("bar").style.width=(progress*100)+"%";page.querySelectorAll("[data-scene]").forEach(el=>el.classList.toggle("active",Number(el.dataset.scene)===CARD_HOURS[cardIndex]));
 }
 function tick(now){const dt=Math.min(100,Math.max(0,now-last));last=now;if(active&&!recording){if(playing)elapsed=(elapsed+dt)%(Number($("duration").value)*1000);draw(elapsed);}requestAnimationFrame(tick);}
-$("play").onclick=()=>{elapsed=0;playing=true;last=performance.now();$("pause").textContent="Pause";};
-$("pause").onclick=()=>{playing=!playing;$("pause").textContent=playing?"Pause":"Play";last=performance.now();};
+$("play").onclick=()=>{elapsed=0;playing=true;last=VVClock.now();$("pause").textContent="Pause";};
+$("pause").onclick=()=>{playing=!playing;$("pause").textContent=playing?"Pause":"Play";last=VVClock.now();};
 page.querySelectorAll("[data-scene]").forEach(btn=>btn.onclick=()=>{elapsed=Number(btn.dataset.scene)/TIMELINE_HOURS*Number($("duration").value)*1000;playing=false;$("pause").textContent="Play";draw(elapsed);});
 $("duration").onchange=()=>{elapsed=0;};
 function ready(){
@@ -1651,7 +1653,8 @@ if(Date.now()-Date.parse(stamp)>6*3600000)throw Error("Forecast was retrieved mo
 }
 function save(blob,ext){const url=URL.createObjectURL(blob),a=document.createElement("a");a.href=url;a.download="VoyageWeather_"+safe(navSnapshot.vessel)+"_"+forecastDate()+"."+ext;document.body.append(a);a.click();setTimeout(()=>{URL.revokeObjectURL(url);a.remove();},1500);}
 $("png").onclick=async()=>{try{ready();await requireArtwork();ready();draw(elapsed);canvas.toBlob(b=>{if(b)save(b,"png");else status("PNG export failed.");});}catch(e){status(e.message);}};
-$("video").onclick=async()=>{
+// Unchanged real-time MediaRecorder export, used when WebCodecs H.264 is unavailable.
+async function recordWeatherRealtime(){
  let stream,rec;
  try{
  ready();await requireArtwork();ready();if(!canvas.captureStream||!window.MediaRecorder)throw Error("Canvas video export is not supported in this browser.");
@@ -1663,6 +1666,31 @@ $("video").onclick=async()=>{
  if(rec.state==="recording")rec.stop();const blob=await finished;if(!blob.size)throw Error("Empty recording.");const ext=videoExtensionForMime(blob.type);save(blob,ext);status("Weather video exported ("+ext.toUpperCase()+"). "+(ext==="webm"?"Check TV compatibility; convert to H.264 MP4 if needed.":""));
  }catch(e){status(e.message||"Video export failed.");}
  finally{if(rec&&rec.state==="recording")rec.stop();if(stream)stream.getTracks().forEach(t=>t.stop());recording=false;setButtons();elapsed=0;playing=true;last=performance.now();}
+}
+// Frame-by-frame export: draw frame n at n/30 s, encode it, repeat. No real-time capture.
+$("video").onclick=async()=>{
+ if(recording)return;
+ let session=null;
+ try{
+ ready();await requireArtwork();ready();
+ const duration=Number($("duration").value)*1000,fps=VVExport.FPS,total=Math.round(duration/1000*fps);
+ recording=true;setButtons();
+ session=await VVExport.createSession({canvas,bitrate:VVExport.WEATHER_BITRATE,totalFrames:total,title:"Exporting weather video"});
+ if(!session){
+  console.warn("Weather export: "+(await VVExport.unsupportedReason(VVExport.WEATHER_BITRATE)||"frame export unavailable")+". Using real-time recording.");
+  recording=false;setButtons();return await recordWeatherRealtime();
+ }
+ status("Exporting weather video frame by frame…");
+ const base=VVExport.realNow();
+ for(let n=0;n<total;n++){VVClock.setFrame(base,n);draw(n*1000/fps);await session.addFrame();}
+ VVClock.release();
+ const result=await session.finish();session=null;
+ save(result.blob,"mp4");status("Weather video exported (H.264 MP4). "+VVExport.describeResult(result)+".");
+ }catch(e){
+ if(session)await session.abort();
+ if(e instanceof VVExport.CancelError)status("Weather video export cancelled.");else{console.error(e);status(e.message||"Video export failed.");}
+ }
+ finally{VVClock.release();recording=false;setButtons();elapsed=0;playing=true;last=VVClock.now();}
 };
 requestAnimationFrame(tick);
 

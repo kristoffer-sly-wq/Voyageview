@@ -278,6 +278,7 @@ input:focus, textarea:focus { border-color: rgba(112,223,255,.6); }
   </main>
 </div>
 
+<script src="export.js?v=20261219-frame-export"></script>
 <script>
 const DEFAULT_DATA = {"vessel":"NORMAND MAXIMUS","title":"VOYAGE UPDATE","from":"Uaru Field, Guyana","to":"Las Palmas, Gran Canaria","dateLT":"2026-06-11","timeLT":"00:00","position":{"lat":10.013333333333334,"lon":-53.00333333333333},"navigation":{"cog":68,"sog":12.0,"hdg":70,"avgSog":12.0},"manual":{"etaEnabled":false,"eta":"","metricsEnabled":false,"sailed":null,"toGo":null,"total":null,"progress":null},"route":{"name":"Uaru Field Guyana - Las Palmas","waypoints":[{"seq":1,"id":"2","name":"","lat":7.956464,"lon":-56.916364},{"seq":2,"id":"11","name":"","lat":7.968903,"lon":-56.896033},{"seq":3,"id":"12","name":"","lat":8.123021,"lon":-56.840899},{"seq":4,"id":"13","name":"Buoy","lat":11.936551,"lon":-49.065186},{"seq":5,"id":"1","name":"Las Palmas Coast","lat":27.699771,"lon":-15.30229},{"seq":6,"id":"5","name":"","lat":27.790994,"lon":-15.263451},{"seq":7,"id":"3","name":"","lat":27.99901,"lon":-15.272485},{"seq":8,"id":"4","name":"","lat":28.095538,"lon":-15.353137},{"seq":9,"id":"6","name":"Pilot","lat":28.113942,"lon":-15.383892},{"seq":10,"id":"7","name":"","lat":28.11415,"lon":-15.405577},{"seq":11,"id":"8","name":"","lat":28.116801,"lon":-15.409253},{"seq":12,"id":"9","name":"","lat":28.123519,"lon":-15.409863},{"seq":13,"id":"10","name":"","lat":28.130027,"lon":-15.410924}]},"summary":"Proceeding from Uaru Field, Guyana to Las Palmas, Gran Canaria. Route and ETA are updated from RTZ, current position and average SOG.","chart":{"customName":"Marine Map (Worldwide)","customUrl":"","customMaxZoom":14},"appVersion":"v56","animation":{"cameraEnabled":true,"overviewZoom":-0.75,"routeZoom":1.25,"currentZoom":1.75,"finalZoom":-0.25,"stationarySeconds":12,"totalFlyoverSeconds":36,"closeZoomEnabled":true,"closeZoomLevel":1.75,"flyoverZoomAmount":1.25,"closeHoldSeconds":12,"startZoom":0.25,"endHoldSeconds":6}};
 
@@ -324,7 +325,8 @@ function init() {
   fitRoute();
   bindEvents();
   render();
-  setInterval(() => render(), 800);
+  // Refresh only while the route map is on screen; switching back to this tab redraws it at once.
+  setInterval(() => { if (el.dashCanvas.offsetParent) render(); }, 800);
 }
 
 
@@ -706,6 +708,8 @@ function drawTileLayer(a, style, tileZ, scale, tileSize, topLeftX, topLeftY, n) 
     for (let tx=minTx; tx<=maxTx; tx++) {
       const wx = ((tx % n) + n) % n;
       const img = getTile(style, tileZ, wx, ty);
+      // Frame export waits for tiles that this frame still needs.
+      if (state.frameTiles && img && !img.complete) state.frameTiles.add(img);
       const dx = a.x + (tx*256 - topLeftX)*scale;
       const dy = a.y + (ty*256 - topLeftY)*scale;
       if (img && img.complete && img.naturalWidth) {
@@ -1027,7 +1031,7 @@ function drawRouteLines(a, routeT) {
   ctx.beginPath(); ctx.arc(routePoint.x,routePoint.y,6.5,0,Math.PI*2); ctx.fill(); ctx.stroke();
   ctx.restore();
 
-  const pulse = 1 + Math.sin(Date.now()/340)*.12;
+  const pulse = 1 + Math.sin(VVClock.now()/340)*.12;
 
   // Stronger current-position marker for daylight.
   ctx.save();
@@ -1607,7 +1611,8 @@ function assertCanvasExportReady() {
   }
 }
 
-async function recordVideo() {
+// Unchanged real-time MediaRecorder export, used when WebCodecs H.264 is unavailable.
+async function recordVideoRealtime() {
   if (state.isRecording) return;
   const originalView = cloneView(state.view);
   const originalRouteDraw = state.routeDraw;
@@ -1671,6 +1676,105 @@ async function recordVideo() {
     alert(e?.message || "Video export failed.");
   } finally {
     if (stream) stream.getTracks().forEach(track => track.stop());
+    state.view = originalView;
+    state.routeDraw = originalRouteDraw ?? 1;
+    state.isRecording = false;
+    el.recordProgress.classList.remove("show");
+    el.videoBtn.disabled = false;
+    el.recordBar.style.width = "0%";
+    render(state.routeDraw);
+  }
+}
+
+// Resolves true when every listed tile has loaded or failed, false on timeout.
+function waitForFrameTiles(tiles, timeoutMs) {
+  const pending = [...tiles].filter(img => !img.complete);
+  if (!pending.length) return Promise.resolve(true);
+  return new Promise(resolve => {
+    let left = pending.length, done = false;
+    const finish = ok => { if (done) return; done = true; clearTimeout(timer); resolve(ok); };
+    const timer = setTimeout(() => finish(false), timeoutMs);
+    const one = () => { if (--left <= 0) finish(true); };
+    for (const img of pending) {
+      img.addEventListener("load", one, { once: true });
+      img.addEventListener("error", one, { once: true });
+    }
+  });
+}
+
+// Frame-by-frame export: frame n shows the animation at n / 30 s, drawn only
+// after the map tiles it needs have arrived (or timed out).
+async function recordVideo() {
+  if (state.isRecording) return;
+  const unsupported = await VVExport.unsupportedReason(VVExport.VOYAGE_BITRATE);
+  if (unsupported) {
+    console.warn(`Voyage View export: ${unsupported}. Using real-time recording.`);
+    return recordVideoRealtime();
+  }
+  if (state.isRecording) return;
+  const originalView = cloneView(state.view);
+  const originalRouteDraw = state.routeDraw;
+  let session = null;
+
+  try {
+    applyForm();
+    render(state.routeDraw);
+    try {
+      // Throws if any previously drawn map tile has tainted the canvas.
+      ctx.getImageData(0, 0, 1, 1);
+    } catch (e) {
+      throw new Error("Video export is blocked by a map tile that does not allow browser recording. Switch to Dark Map or Light Map and try again.");
+    }
+
+    state.isRecording = true;
+    el.videoBtn.disabled = true;
+    el.recordProgress.classList.add("show");
+
+    const duration = Math.max(1, cameraTiming().totalVideo);
+    const fps = VVExport.FPS;
+    const total = Math.round(duration * fps);
+    session = await VVExport.createSession({ canvas: el.dashCanvas, bitrate: VVExport.VOYAGE_BITRATE, totalFrames: total, title: "Exporting Voyage View video" });
+    if (!session) throw new Error("Frame-by-frame export is not available in this browser.");
+
+    const base = VVExport.realNow();
+    let tileWait = VVExport.TILE_TIMEOUT_MS, incomplete = 0;
+    for (let n = 0; n < total; n++) {
+      VVClock.setFrame(base, n);
+      const elapsed = n / fps;
+      setAnimatedView(elapsed);
+      state.routeDraw = routeDrawAtElapsed(elapsed);
+      const tiles = state.frameTiles = new Set();
+      render(state.routeDraw);
+      state.frameTiles = null;
+      if (tiles.size) {
+        const complete = await waitForFrameTiles(tiles, tileWait);
+        session.check();
+        if (complete) tileWait = VVExport.TILE_TIMEOUT_MS;
+        else {
+          incomplete++;
+          tileWait = VVExport.TILE_RETRY_TIMEOUT_MS;
+          session.setNote(`${incomplete} frame${incomplete === 1 ? "" : "s"} recorded before all map tiles loaded`);
+        }
+        render(state.routeDraw);
+      }
+      el.recordTime.textContent = `${n + 1} / ${total}`;
+      el.recordBar.style.width = `${Math.round((n + 1) / total * 100)}%`;
+      await session.addFrame();
+    }
+    VVClock.release();
+    const result = await session.finish();
+    session = null;
+    VVExport.download(result.blob, `Voyage_View_${safe(state.data.vessel)}_${state.data.dateLT}_${Math.round(duration)}s.mp4`);
+    console.info(`Voyage View export: ${VVExport.describeResult(result)}${incomplete ? ` · ${incomplete} frames without all tiles` : ""}`);
+  } catch (e) {
+    if (session) await session.abort();
+    if (!(e instanceof VVExport.CancelError)) {
+      console.error(e);
+      alert(e?.message || "Video export failed.");
+    }
+  } finally {
+    VVClock.release();
+    state.frameTiles = null;
     state.view = originalView;
     state.routeDraw = originalRouteDraw ?? 1;
     state.isRecording = false;
