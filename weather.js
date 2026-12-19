@@ -51,7 +51,7 @@ page.innerHTML=`<div class="topbar vw-toolbar"><h1 id="vw-title">NORMAND MAXIMUS
 <label>Latitude<input id="vw-dp-lat" type="text" autocomplete="off" placeholder="N36°22.1 or 36.36833"></label>
 <label>Longitude<input id="vw-dp-lon" type="text" autocomplete="off" placeholder="E017°30.2 or 17.50333"></label>
 <button id="vw-dp-copy" type="button">Use Voyage Position</button>
-<p id="vw-dp-note" class="small" style="grid-column:1/-1;margin:0">Illustrative DP scene: cable lay, crane cycle, day shapes and red-white-red lights; not actual vessel status.</p>
+<p id="vw-dp-note" class="small" style="grid-column:1/-1;margin:0">Illustrative DP scene: cable lay, crane cycle, day shapes, red-white-red lights and work lights; not actual vessel status.</p>
 </div>
 <label>Vessel time zone (UTC offset in hours, e.g. +2 or -3.5)<input id="vw-offset" type="number" step="0.25" min="-12" max="14" placeholder="Confirm vessel UTC offset"></label>
 <label>Forecast day (vessel local date)<input id="vw-date" type="date"></label>
@@ -714,9 +714,9 @@ function dpDaySignal(night,toX,toY,scale){
  circle(0,-88,11,"#20252a");
  c.restore();
 }
-// Docked night: directed white work lights, with small red aviation beacons.
+// Docked and ON DP night: directed white work lights and red aviation beacons.
 // Positions are anchored to the original artwork, not the canvas viewport.
-function dockLighting(night,toX,toY,scale,crane=null){
+function workLighting(night,toX,toY,scale,crane=null){
  const intensity=clampV((night-.08)/.82,0,1);
  if(intensity<=0)return;
  c.save();c.translate(toX(0),toY(0));c.scale(scale,scale);
@@ -873,7 +873,10 @@ function ship(night,crane=null,dpProgress=null,docked=false){
   c.fillStyle="#d8bd76";c.fill();
  }
  c.restore();
- if(docked){dockLighting(night,toX,toY,scale,crane);return;}
+ // In DP, draw the same working lights before the navigation signals, so
+ // the existing lantern cores remain clearly visible above their glow.
+ if(docked||dpProgress!==null)workLighting(night,toX,toY,scale,crane);
+ if(docked)return;
  // Only the retained white masthead / helideck and red port-side lights.
  function lantern(px,py,core,halo,r){
   const x=toX(px),y=toY(py);
