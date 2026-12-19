@@ -561,12 +561,42 @@ function activeCrane(progress){
  if(!dpSceneEnabled()&&!dockedEnabled())return null;
  return cranePose(progress,dockedEnabled());
 }
+// Avoid a separate canvas filter pass for every spoke, cable and fitting.
+// Cache only the current twilight shade, shared across the whole ship.
+const gearPalette=new Map();
+let gearShade=-1, shadedArt=null, artShade=-1;
+function gearColor(hex,night){
+ const shade=Math.round(clampV(night,0,1)*82);
+ if(!shade)return hex;
+ if(gearShade!==shade){gearPalette.clear();gearShade=shade;}
+ if(!gearPalette.has(hex))gearPalette.set(hex,mix(hex,"#000000",shade/256));
+ return gearPalette.get(hex);
+}
+function vesselArtwork(night){
+ const shade=Math.round(clampV(night,0,1)*82);
+ if(!shade)return shipArt.image;
+ if(!shadedArt){
+  shadedArt=document.createElement("canvas");
+  shadedArt.width=shipArt.image.naturalWidth;
+  shadedArt.height=shipArt.image.naturalHeight;
+ }
+ if(artShade!==shade){
+  const ctx=shadedArt.getContext("2d");
+  ctx.globalCompositeOperation="copy";
+  ctx.drawImage(shipArt.image,0,0);
+  ctx.globalCompositeOperation="source-atop";
+  ctx.fillStyle="rgba(0,0,0,"+(shade/256)+")";
+  ctx.fillRect(0,0,shadedArt.width,shadedArt.height);
+  ctx.globalCompositeOperation="source-over";
+  artShade=shade;
+ }
+ return shadedArt;
+}
 // Reuse the original lattice-boom artwork. Its pivot and the new cable
 // anchors are projected in ship coordinates; the IMECA tower never rotates.
 function movingCrane(night,pose,toX,toY,scale){
  const {angle,yaw,lower,hookOpacity,wheelAngle}=pose;
  c.save();c.translate(toX(0),toY(0));c.scale(scale,scale);
- const shade=1-.32*clampV(night,0,1);c.filter="brightness("+shade+")";
  const px=1830,py=438, cs=Math.cos(yaw),sn=Math.sin(yaw);
  const k=cs, v=.12*sn;
  const P=(x,y)=>[px+(x-px)*k, y-(x-px)*v];
@@ -577,26 +607,26 @@ function movingCrane(night,pose,toX,toY,scale){
  const poly=(pts,color)=>{c.beginPath();c.moveTo(...pts[0]);for(const pt of pts.slice(1))c.lineTo(...pt);c.closePath();c.fillStyle=color;c.fill();};
  const line=(a,b,color,width)=>{c.strokeStyle=color;c.lineWidth=width;c.lineCap="round";c.beginPath();c.moveTo(...a);c.lineTo(...b);c.stroke();};
  // Restore the portion of the fixed tower previously obscured by the parked boom.
- c.drawImage(shipArt.image,1263,332,35,12,1263,350,35,39);
- poly([[1197,385],[1264,385],[1264,455],[1197,455]],"#ffbe06");
- poly([[1264,385],[1297,385],[1297,455],[1264,455]],"#b97b08");
- poly([[1127,385],[1197,385],[1197,455],[1127,455]],"#404a53");
+ c.drawImage(vesselArtwork(night),1263,332,35,12,1263,350,35,39);
+ poly([[1197,385],[1264,385],[1264,455],[1197,455]],gearColor("#ffbe06",night));
+ poly([[1264,385],[1297,385],[1297,455],[1264,455]],gearColor("#b97b08",night));
+ poly([[1127,385],[1197,385],[1197,455],[1127,455]],gearColor("#404a53",night));
  // Upper A-frame and winch rotate about the fixed pedestal.
  const mast=[[1765,438],[1804,348],[1869,147],[1920,147],[1877,438]];
  const depth=12*Math.abs(sn);
- poly(mast.map(([x,y])=>{const p=P(x,y);return [p[0]+depth,p[1]+4*Math.abs(sn)];}),"#b5810e");
- poly(mast.map(([x,y])=>P(x,y)),"#ffc019");
- poly([[1869,136],[1918,136],[1924,150],[1864,150]].map(([x,y])=>P(x,y)),"#303a40");
+ poly(mast.map(([x,y])=>{const p=P(x,y);return [p[0]+depth,p[1]+4*Math.abs(sn)];}),gearColor("#b5810e",night));
+ poly(mast.map(([x,y])=>P(x,y)),gearColor("#ffc019",night));
+ poly([[1869,136],[1918,136],[1924,150],[1864,150]].map(([x,y])=>P(x,y)),gearColor("#303a40",night));
  for(const [y,x1,x2] of [[255,1837,1910],[343,1804,1891],[438,1760,1890]]){
-  poly([[x1,y],[x2,y],[x2,y+12],[x1,y+12]].map(([x,y])=>P(x,y)),"#d49608");
-  poly([[x1,y-6],[x2,y-6],[x2,y+2],[x1,y+2]].map(([x,y])=>P(x,y)),"#ffd04a");
+  poly([[x1,y],[x2,y],[x2,y+12],[x1,y+12]].map(([x,y])=>P(x,y)),gearColor("#d49608",night));
+  poly([[x1,y-6],[x2,y-6],[x2,y+2],[x1,y+2]].map(([x,y])=>P(x,y)),gearColor("#ffd04a",night));
  }
  // Draw the rotating winch behind the lattice boom. The boom occludes
  // the wheel naturally wherever their silhouettes intersect, in every pose.
  const wheel=P(1788,309),rx=Math.max(15,44*Math.abs(k)),ry=44;
- c.fillStyle="#b9840c";c.beginPath();c.ellipse(wheel[0],wheel[1],rx,ry,0,0,Math.PI*2);c.fill();
- c.strokeStyle="#ffc322";c.lineWidth=8;c.stroke();
- for(let j=0;j<8;j++){const a=j*Math.PI/4+wheelAngle;line(wheel,[wheel[0]+rx*Math.cos(a),wheel[1]+ry*Math.sin(a)],"#ffc322",6);}
+ c.fillStyle=gearColor("#b9840c",night);c.beginPath();c.ellipse(wheel[0],wheel[1],rx,ry,0,0,Math.PI*2);c.fill();
+ c.strokeStyle=gearColor("#ffc322",night);c.lineWidth=8;c.stroke();
+ for(let j=0;j<8;j++){const a=j*Math.PI/4+wheelAngle;line(wheel,[wheel[0]+rx*Math.cos(a),wheel[1]+ry*Math.sin(a)],gearColor("#ffc322",night),6);}
  // Draw the same truss image with an affine luff/slew transform, excluding
  // the fixed tower and supporting structure outside the yellow boom polygon.
  c.save();c.translate(px,py);
@@ -605,31 +635,31 @@ function movingCrane(night,pose,toX,toY,scale){
  // The solid fly-jib is part of the rotating boom, not the ship.
  // Its lower end is reconstructed from the artwork silhouette to avoid
  // copying adjacent red hull pixels into the moving crane.
- poly([[1065,389],[1082,415],[1058,452],[939,566],[939,521],[1012,445]],"#ffc31b");
- poly([[1058,452],[939,566],[951,553],[1065,439]],"#d2960d");
+ poly([[1065,389],[1082,415],[1058,452],[939,566],[939,521],[1012,445]],gearColor("#ffc31b",night));
+ poly([[1058,452],[939,566],[951,553],[1065,439]],gearColor("#d2960d",night));
  c.beginPath();c.moveTo(1013,427);c.lineTo(1065,389);c.lineTo(1732,389);
  c.lineTo(1817,430);c.lineTo(1817,451);c.lineTo(1013,451);c.closePath();c.clip();
- c.drawImage(shipArt.image,1009,384,815,72,1009,384,815,72);
+ c.drawImage(vesselArtwork(night),1009,384,815,72,1009,384,815,72);
  c.restore();
  // Edge-on silhouette remains visible even as the side projection narrows.
  if(Math.abs(k)<.32){
   const a=B(1035,420),b=B(1817,438);
-  line([a[0]-depth,a[1]+3],[b[0]-depth,b[1]+3],"#b67b09",17);
-  line(a,b,"#ffc21c",12);
+  line([a[0]-depth,a[1]+3],[b[0]-depth,b[1]+3],gearColor("#b67b09",night),17);
+  line(a,b,gearColor("#ffc21c",night),12);
  }
  const anchor=B(1084,386),tip=B(939,552);
- for(const [x,y,w] of [[1871,146,6.8],[1871,166,6.8],[1767,267,7.2]])line(P(x,y),anchor,"#39434c",w);
+ for(const [x,y,w] of [[1871,146,6.8],[1871,166,6.8],[1767,267,7.2]])line(P(x,y),anchor,gearColor("#39434c",night),w);
  // Hoist cable is vertical in the ship-relative view. In Docked the hook
  // stops at deck level; in DP it passes below the waterline and is clipped.
  if(hookOpacity>0){
   c.globalAlpha=hookOpacity;
   const water=705,deckY=619,targetY=pose.docked?deckY-24:water+74, hookY=tip[1]+30+(targetY-tip[1]-30)*lower;
   c.save();c.beginPath();c.rect(-500,-1200,3500,water+1200);c.clip();
-  line(tip,[tip[0],hookY],"#39434c",3.5);
+  line(tip,[tip[0],hookY],gearColor("#39434c",night),3.5);
   const x=tip[0],y=hookY;
-  poly([[x-12,y-17],[x+12,y-17],[x+15,y+4],[x-15,y+4]],"#f9b914");
-  line([x,y+4],[x,y+13],"#42494b",5);
-  c.beginPath();c.arc(x+5,y+15,7,0,Math.PI*1.35);c.strokeStyle="#42494b";c.lineWidth=5;c.stroke();
+  poly([[x-12,y-17],[x+12,y-17],[x+15,y+4],[x-15,y+4]],gearColor("#f9b914",night));
+  line([x,y+4],[x,y+13],gearColor("#42494b",night),5);
+  c.beginPath();c.arc(x+5,y+15,7,0,Math.PI*1.35);c.strokeStyle=gearColor("#42494b",night);c.lineWidth=5;c.stroke();
   c.restore();
  }
  c.restore();
@@ -645,7 +675,6 @@ function deckGear(night,progress,toX,toY,scale){
  const onDP=progress!==null;
  const {rotation,travel}=dpCableMotion(onDP?progress:0);
  c.save();c.translate(toX(0),toY(0));c.scale(scale,scale);
- c.filter="brightness("+(1-.32*clampV(night,0,1))+")";
  const poly=(pts,color)=>{c.beginPath();c.moveTo(...pts[0]);for(const pt of pts.slice(1))c.lineTo(...pt);c.closePath();c.fillStyle=color;c.fill();};
  const line=(a,b,color,width)=>{c.strokeStyle=color;c.lineWidth=width;c.lineCap="round";c.beginPath();c.moveTo(...a);c.lineTo(...b);c.stroke();};
  // The smaller starboard pedestal crane is a permanent far-side feature.
@@ -653,71 +682,71 @@ function deckGear(night,progress,toX,toY,scale){
  // Muted golden/orange shadows convey depth without changing the cartoon style.
  // Shift its pedestal forward to the marked deck position.
  c.save();c.translate(-70,0);
- poly([[1460,619],[1468,587],[1533,587],[1541,619]],"#94611c");
- rect(1471,480,56,120,"#b27c23",3);
- rect(1471,480,19,120,"#d49c32",2);
- rect(1463,561,72,9,"#8d5f1c",2);
- rect(1458,488,83,12,"#8d5f1b",3);
- rect(1460,478,79,12,"#d3a13b",3);
+ poly([[1460,619],[1468,587],[1533,587],[1541,619]],gearColor("#94611c",night));
+ rect(1471,480,56,120,gearColor("#b27c23",night),3);
+ rect(1471,480,19,120,gearColor("#d49c32",night),2);
+ rect(1463,561,72,9,gearColor("#8d5f1c",night),2);
+ rect(1458,488,83,12,gearColor("#8d5f1b",night),3);
+ rect(1460,478,79,12,gearColor("#d3a13b",night),3);
  // Main body / pivot housing with restrained dark-gold side and cap.
- poly([[1444,447],[1470,429],[1525,429],[1553,453],[1553,478],[1440,478]],"#a87524");
- poly([[1455,445],[1476,434],[1521,434],[1545,454],[1545,463],[1450,463]],"#c99535");
+ poly([[1444,447],[1470,429],[1525,429],[1553,453],[1553,478],[1440,478]],gearColor("#a87524",night));
+ poly([[1455,445],[1476,434],[1521,434],[1545,454],[1545,463],[1450,463]],gearColor("#c99535",night));
  // Parked forward-reaching hydraulic boom and supporting arm.
- poly([[1285,449],[1472,442],[1481,466],[1300,479],[1285,470]],"#b68329");
- poly([[1285,449],[1472,442],[1477,451],[1293,458]],"#d09a35");
- poly([[1310,478],[1468,461],[1439,486],[1354,499]],"#8d621d");
- line([1355,487],[1475,470],"#d3a13b",7);
- rect(1289,472,31,9,"#8e601f",2);
+ poly([[1285,449],[1472,442],[1481,466],[1300,479],[1285,470]],gearColor("#b68329",night));
+ poly([[1285,449],[1472,442],[1477,451],[1293,458]],gearColor("#d09a35",night));
+ poly([[1310,478],[1468,461],[1439,486],[1354,499]],gearColor("#8d621d",night));
+ line([1355,487],[1475,470],gearColor("#d3a13b",night),7);
+ rect(1289,472,31,9,gearColor("#8e601f",night),2);
  // A compact rail/cab silhouette set behind the nearer deck equipment.
- rect(1532,450,23,20,"#946525",3);rect(1535,453,16,10,"#48535a",2);
- line([1450,474],[1554,474],"#d0a954",5);
- for(const x of [1455,1477,1536,1550])line([x,474],[x,462],"#d0a954",3);
+ rect(1532,450,23,20,gearColor("#946525",night),3);rect(1535,453,16,10,gearColor("#48535a",night),2);
+ line([1450,474],[1554,474],gearColor("#d0a954",night),5);
+ for(const x of [1455,1477,1536,1550])line([x,474],[x,462],gearColor("#d0a954",night),3);
  c.restore();
  // Aft-facing "backpack" winch, separate from the pedestal and mounted
  // behind the crane cab at the marked position under the main boom.
- poly([[1466,443],[1470,435],[1505,438],[1517,454],[1505,477],[1468,477]],"#94641d");
- poly([[1466,443],[1470,435],[1505,438],[1512,448],[1470,453]],"#c39234");
+ poly([[1466,443],[1470,435],[1505,438],[1517,454],[1505,477],[1468,477]],gearColor("#94641d",night));
+ poly([[1466,443],[1470,435],[1505,438],[1512,448],[1470,453]],gearColor("#c39234",night));
  const backpackX=1494,backpackY=452;
- circle(backpackX,backpackY,25,"#80571c");circle(backpackX,backpackY,19,"#bc8b2f");
- for(let j=0;j<6;j++){const a=j*Math.PI/3;line([backpackX,backpackY],[backpackX+17*Math.cos(a),backpackY+17*Math.sin(a)],"#8d5e1b",4);}
- circle(backpackX,backpackY,5,"#604a29");
+ circle(backpackX,backpackY,25,gearColor("#80571c",night));circle(backpackX,backpackY,19,gearColor("#bc8b2f",night));
+ for(let j=0;j<6;j++){const a=j*Math.PI/3;line([backpackX,backpackY],[backpackX+17*Math.cos(a),backpackY+17*Math.sin(a)],gearColor("#8d5e1b",night),4);}
+ circle(backpackX,backpackY,5,gearColor("#604a29",night));
  if(onDP){
  // Draw all three reels BEFORE the ship and the crane: the crane pedestal,
  // boom and original railing therefore occlude them, never the reverse.
  for(const [i,x] of [1550,1770,1990].entries()){
   const y=510,r=96;
-  poly([[x-100,619],[x-75,582],[x+75,582],[x+100,619]],"#204d78");
-  rect(x-105,614,210,8,"#183c59",2);
-  circle(x+12,y-5,r,"#163f69");
-  circle(x,y,r,"#125d9e");
+  poly([[x-100,619],[x-75,582],[x+75,582],[x+100,619]],gearColor("#204d78",night));
+  rect(x-105,614,210,8,gearColor("#183c59",night),2);
+  circle(x+12,y-5,r,gearColor("#163f69",night));
+  circle(x,y,r,gearColor("#125d9e",night));
   c.save();c.translate(x,y);c.rotate(i===0?rotation:0);
-  circle(0,0,r-5,"#0879cf");
+  circle(0,0,r-5,gearColor("#0879cf",night));
   for(let j=0;j<12;j++){
    const a=j*Math.PI/6,ux=Math.cos(a),uy=Math.sin(a);
-   line([ux*32,uy*32],[ux*83,uy*83],"#07528e",8);
-   line([ux*77,uy*77],[ux*89,uy*89],"#172d41",8);
+   line([ux*32,uy*32],[ux*83,uy*83],gearColor("#07528e",night),8);
+   line([ux*77,uy*77],[ux*89,uy*89],gearColor("#172d41",night),8);
   }
   // Two non-symmetric dark blocks distinguish motion from a repeating spoke pattern.
-  c.save();c.rotate(.24);rect(53,-7,31,14,"#19252e",2);c.restore();
-  c.save();c.rotate(2.48);rect(62,-5,19,10,"#19252e",2);c.restore();
-  circle(0,0,30,"#194b78");circle(0,0,19,"#142c3c");circle(0,0,8,"#5a829b");
+  c.save();c.rotate(.24);rect(53,-7,31,14,gearColor("#19252e",night),2);c.restore();
+  c.save();c.rotate(2.48);rect(62,-5,19,10,gearColor("#19252e",night),2);c.restore();
+  circle(0,0,30,gearColor("#194b78",night));circle(0,0,19,gearColor("#142c3c",night));circle(0,0,8,gearColor("#5a829b",night));
   c.restore();
  }
  }
  // Orange inclined cable-handling unit: lower the guide head while keeping
  // its pedestal and foot planted on the deck.
  const guideDrop=24;
- poly([[1338,619],[1338,522+guideDrop],[1378,507+guideDrop],[1394,619]],"#c6541b");
- poly([[1338,541+guideDrop],[1370,529+guideDrop],[1370,605],[1338,605]],"#ef7725");
- rect(1329,609,74,13,"#af4015",2);
+ poly([[1338,619],[1338,522+guideDrop],[1378,507+guideDrop],[1394,619]],gearColor("#c6541b",night));
+ poly([[1338,541+guideDrop],[1370,529+guideDrop],[1370,605],[1338,605]],gearColor("#ef7725",night));
+ rect(1329,609,74,13,gearColor("#af4015",night),2);
  c.save();c.translate(0,guideDrop);
- poly([[1315,458],[1328,449],[1408,525],[1418,552],[1395,559],[1310,479]],"#a6471c");
- poly([[1320,449],[1415,531],[1400,547],[1308,468]],"#f78a29");
- line([1321,461],[1401,536],"#ffbf57",8);
+ poly([[1315,458],[1328,449],[1408,525],[1418,552],[1395,559],[1310,479]],gearColor("#a6471c",night));
+ poly([[1320,449],[1415,531],[1400,547],[1308,468]],gearColor("#f78a29",night));
+ line([1321,461],[1401,536],gearColor("#ffbf57",night),8);
  for(const [x,y] of [[1328,469],[1346,488],[1367,507],[1386,525],[1400,537]]){
-  circle(x,y,6,"#733e2c");
+  circle(x,y,6,gearColor("#733e2c",night));
  }
- circle(1402,542,11,"#944016");circle(1402,542,5,"#2c363c");
+ circle(1402,542,11,gearColor("#944016",night));circle(1402,542,5,gearColor("#2c363c",night));
  c.restore();
  // One continuous yellow cable from reel to the lowered guide roller and
  // up the tower, rendered in front of the guide with uninterrupted markings.
@@ -729,19 +758,19 @@ function deckGear(night,progress,toX,toY,scale){
   c.bezierCurveTo(1325,469+guideDrop,1312,388+guideDrop*.4,1323,346);
   c.bezierCurveTo(1331,297,1358,245,1370,194);
   c.quadraticCurveTo(1377,163,1367,138);
-  strokeDpCable(travel);
+  strokeDpCable(travel,night);
  }
  // Permanent low green hatch coaming in the near deck layer. Render after
  // deck equipment but before the original white railing and red hull.
- rect(1358,602,240,23,"#42692e");
- rect(1358,602,240,3,"#628442");
- rect(1358,622,240,3,"#365527");
+ rect(1358,602,240,23,gearColor("#42692e",night));
+ rect(1358,602,240,3,gearColor("#628442",night));
+ rect(1358,622,240,3,gearColor("#365527",night));
  c.restore();
 }
-function strokeDpCable(travel){
- c.strokeStyle="#735320";c.lineWidth=10;c.stroke();
- c.strokeStyle="#ffe12c";c.lineWidth=7;c.stroke();
- c.save();c.strokeStyle="#252b2b";c.lineWidth=5;
+function strokeDpCable(travel,night){
+ c.strokeStyle=gearColor("#735320",night);c.lineWidth=10;c.stroke();
+ c.strokeStyle=gearColor("#ffe12c",night);c.lineWidth=7;c.stroke();
+ c.save();c.strokeStyle=gearColor("#252b2b",night);c.lineWidth=5;
  // Twelve equally spaced marks per turn: the cable and reel loop seamlessly.
  const spacing=2*Math.PI*96/12;
  c.setLineDash([14,spacing-14]);c.lineDashOffset=-travel;c.stroke();c.restore();
@@ -749,13 +778,12 @@ function strokeDpCable(travel){
 function dpCableExit(night,progress,toX,toY,scale){
  const {travel}=dpCableMotion(progress);
  c.save();c.translate(toX(0),toY(0));c.scale(scale,scale);
- c.filter="brightness("+(1-.32*clampV(night,0,1))+")";
  // Product reappears below the tower and enters the moonpool in the deck.
  // Clip at the top edge of the railing so no cable passes over the hull.
  c.beginPath();c.rect(0,0,2172,598);c.clip();
  c.lineCap="round";c.beginPath();c.moveTo(1171,523);
  c.quadraticCurveTo(1173,581,1175,598);
- strokeDpCable(travel+113);
+ strokeDpCable(travel+113,night);
  c.restore();
 }
 // The day signal erects only once the night lanterns are fully extinguished.
@@ -778,6 +806,24 @@ function dpDaySignal(night,toX,toY,scale){
  circle(0,-88,11,"#20252a");
  c.restore();
 }
+// Rasterize the soft-edged beam once. Each lamp only needs a scaled sprite.
+let beamTexture;
+function workBeam(){
+ if(beamTexture)return beamTexture;
+ const surface=document.createElement("canvas");
+ surface.width=256;surface.height=384;
+ const g=surface.getContext("2d");
+ for(let i=0;i<12;i++){
+  const spread=(1.29-i*.1)*98,a=.023+(i/11)*.006;
+  const fade=g.createLinearGradient(0,0,0,384);
+  fade.addColorStop(0,"rgba(245,253,255,"+a+")");
+  fade.addColorStop(.45,"rgba(244,251,255,"+(a*.75)+")");
+  fade.addColorStop(1,"rgba(244,251,255,0)");
+  g.fillStyle=fade;g.beginPath();g.moveTo(124,0);g.lineTo(128-spread,384);
+  g.lineTo(128+spread,384);g.lineTo(132,0);g.closePath();g.fill();
+ }
+ beamTexture=surface;return surface;
+}
 // Docked and ON DP night: directed white work lights and red aviation beacons.
 // Positions are anchored to the original artwork, not the canvas viewport.
 function workLighting(night,toX,toY,scale,crane=null){
@@ -792,21 +838,11 @@ function workLighting(night,toX,toY,scale,crane=null){
   circle(x,y,core,color);
  }
  function flood(x,y,tx,ty,width,power=1){
-  const dx=tx-x,dy=ty-y,len=Math.hypot(dx,dy),nx=-dy/len,ny=dx/len;
+  const dx=tx-x,dy=ty-y;
   c.save();
-  // Broad faint outer cone, plus an inner soft white beam. Each fades at
-  // the target; the near edge stays attached to the physical fixture.
-  for(let i=0;i<12;i++){
-   const spread=1.29-i*.1,a=.023+(i/11)*.006;
-   const g=c.createLinearGradient(x,y,tx,ty);
-   g.addColorStop(0,"rgba(245,253,255,"+(a*power)+")");
-   g.addColorStop(.45,"rgba(244,251,255,"+(a*.75*power)+")");
-   g.addColorStop(1,"rgba(244,251,255,0)");
-   c.fillStyle=g;c.beginPath();c.moveTo(x-nx*3,y-ny*3);
-   c.lineTo(tx-nx*width*spread,ty-ny*width*spread);
-   c.lineTo(tx+nx*width*spread,ty+ny*width*spread);
-   c.lineTo(x+nx*3,y+ny*3);c.closePath();c.fill();
-  }
+  c.translate(x,y);c.rotate(Math.atan2(dy,dx)-Math.PI/2);
+  c.globalAlpha*=power;
+  c.drawImage(workBeam(),-width*1.3,0,width*2.6,Math.hypot(dx,dy));
   c.restore();
  }
  // The lights attached to the lattice boom must move with it during luffing.
@@ -854,8 +890,7 @@ function ship(night,crane=null,dpProgress=null,docked=false){
  const toX=x=>dx+(x-sx)*scale,toY=y=>dy+(y-sy)*scale;
  deckGear(night,dpProgress,toX,toY,scale);
  c.save();
- c.imageSmoothingEnabled=true;c.imageSmoothingQuality="high";
- c.filter="brightness("+(1-.32*clampV(night,0,1))+")";
+ c.imageSmoothingEnabled=true;c.imageSmoothingQuality=canvas.width===1280?"low":"high";
  // Remove the original cable paths from the artwork before drawing the
  // three new cables; leave the crane, wheel and tower geometry in place.
  // One continuous sky mask also clears the original anti-aliased edges
@@ -882,27 +917,25 @@ function ship(night,crane=null,dpProgress=null,docked=false){
  outline(wireMask);
  for(const mask of oldCableMasks)outline(mask);
  c.clip("evenodd");
- c.drawImage(shipArt.image,sx,sy,sw,sh,dx,dy,sw*scale,sh*scale);
+ c.drawImage(vesselArtwork(night),sx,sy,sw,sh,dx,dy,sw*scale,sh*scale);
  // Cover the marked aft hull grille with the same adjacent red hull paint.
  // Sample at the same vertical level so the original waterline and shading remain.
- c.drawImage(shipArt.image,1900,633,38,39,toX(1940),toY(633),90*scale,39*scale);
+ c.drawImage(vesselArtwork(night),1900,633,38,39,toX(1940),toY(633),90*scale,39*scale);
  c.restore();
  if(!crane){
  // Restore the small gold portion of the crane cap that the removed cable
  // formerly crossed; only the intersection of these paths receives paint.
  c.save();
- c.imageSmoothingEnabled=true;c.imageSmoothingQuality="high";
- c.filter="brightness("+(1-.32*clampV(night,0,1))+")";
+ c.imageSmoothingEnabled=true;c.imageSmoothingQuality=canvas.width===1280?"low":"high";
  c.beginPath();outline(wireMask);c.clip();
  c.beginPath();outline([[1860,177],[1875,177],[1869,191],[1862,201],[1857,205.5],[1855,205.5],[1864,185],[1859,184.5]]);c.clip();
- c.drawImage(shipArt.image,1884,177,4,30,toX(1855),toY(177),20*scale,30*scale);
+ c.drawImage(vesselArtwork(night),1884,177,4,30,toX(1855),toY(177),20*scale,30*scale);
  c.restore();
  // Restore the original gold finish behind the old cables where they
  // crossed the side of the tower, and leave the adjacent sky transparent.
  c.save();
- c.imageSmoothingEnabled=true;c.imageSmoothingQuality="high";
- c.filter="brightness("+(1-.32*clampV(night,0,1))+")";
- c.drawImage(shipArt.image,1263,332,35,12,toX(1263),toY(350),35*scale,39*scale);
+ c.imageSmoothingEnabled=true;c.imageSmoothingQuality=canvas.width===1280?"low":"high";
+ c.drawImage(vesselArtwork(night),1263,332,35,12,toX(1263),toY(350),35*scale,39*scale);
  c.restore();
  // Three taut, individually attached cables meet on the marked forward
  // end of the truss. The single sheave wire now leaves its upper-left rim.
@@ -1388,7 +1421,10 @@ function drawDockedWaterForeground(night,tide){
  }
  c.restore();
 }
-function draw(ms){
+function draw(ms,fullResolution=recording){
+ // Reduce the live DP preview only. Exports and paused inspection use 1080p.
+ const renderWidth=dpEnabled()&&playing&&!fullResolution?1280:1920;
+ if(canvas.width!==renderWidth){canvas.width=renderWidth;canvas.height=renderWidth*9/16;}
 const duration=Number($("duration").value)*1000,t=ms/1000;
 const {s,b,f,cardIndex,clock,hold}=timelineSample(data,ms/duration);
 const progress=cardProgress(clock,cardIndex);
@@ -1407,7 +1443,7 @@ const docked=dockedEnabled();
 const sea=docked?{amp:.65,wavelength:250,foam:0,heave:0,pitch:0}:seaStyle(height,wind,period), motion=motionAt(data,ms,duration);
 const amp=sea.amp,phase=docked?0:motion.wavePhase,night=weather.night;
 const tide=docked?dockedTideOffset(data,s,b,f):0;
-c.setTransform(1920/900,0,0,1080/506.25,0,0);
+c.setTransform(renderWidth/900,0,0,renderWidth/900,0,0);
 // Full-bleed animated scene: no outer frame, no weather over the cards.
 rect(0,0,900,506.25,"#edf3f7");
 c.save();c.beginPath();c.rect(0,0,900,359);c.clip();c.translate(0,44);
@@ -1589,7 +1625,7 @@ if(mode==="api"&&!$("license").checked)throw Error("Confirm eligible API use bef
 if(Date.now()-Date.parse(stamp)>6*3600000)throw Error("Forecast was retrieved more than six hours ago. Refresh before exporting.");
 }
 function save(blob,ext){const url=URL.createObjectURL(blob),a=document.createElement("a");a.href=url;a.download="VoyageWeather_"+safe(navSnapshot.vessel)+"_"+forecastDate()+"."+ext;document.body.append(a);a.click();setTimeout(()=>{URL.revokeObjectURL(url);a.remove();},1500);}
-$("png").onclick=async()=>{try{ready();await requireArtwork();ready();draw(elapsed);canvas.toBlob(b=>{if(b)save(b,"png");else status("PNG export failed.");});}catch(e){status(e.message);}};
+$("png").onclick=async()=>{try{ready();await requireArtwork();ready();draw(elapsed,true);canvas.toBlob(b=>{if(b)save(b,"png");else status("PNG export failed.");});}catch(e){status(e.message);}};
 $("video").onclick=async()=>{
  let stream,rec;
  try{
