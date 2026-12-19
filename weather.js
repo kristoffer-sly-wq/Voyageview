@@ -890,7 +890,7 @@ function ship(night,crane=null,dpProgress=null,docked=false){
  const toX=x=>dx+(x-sx)*scale,toY=y=>dy+(y-sy)*scale;
  deckGear(night,dpProgress,toX,toY,scale);
  c.save();
- c.imageSmoothingEnabled=true;c.imageSmoothingQuality=canvas.width===1280?"low":"high";
+ c.imageSmoothingEnabled=true;c.imageSmoothingQuality="high";
  // Remove the original cable paths from the artwork before drawing the
  // three new cables; leave the crane, wheel and tower geometry in place.
  // One continuous sky mask also clears the original anti-aliased edges
@@ -926,7 +926,7 @@ function ship(night,crane=null,dpProgress=null,docked=false){
  // Restore the small gold portion of the crane cap that the removed cable
  // formerly crossed; only the intersection of these paths receives paint.
  c.save();
- c.imageSmoothingEnabled=true;c.imageSmoothingQuality=canvas.width===1280?"low":"high";
+ c.imageSmoothingEnabled=true;c.imageSmoothingQuality="high";
  c.beginPath();outline(wireMask);c.clip();
  c.beginPath();outline([[1860,177],[1875,177],[1869,191],[1862,201],[1857,205.5],[1855,205.5],[1864,185],[1859,184.5]]);c.clip();
  c.drawImage(vesselArtwork(night),1884,177,4,30,toX(1855),toY(177),20*scale,30*scale);
@@ -934,7 +934,7 @@ function ship(night,crane=null,dpProgress=null,docked=false){
  // Restore the original gold finish behind the old cables where they
  // crossed the side of the tower, and leave the adjacent sky transparent.
  c.save();
- c.imageSmoothingEnabled=true;c.imageSmoothingQuality=canvas.width===1280?"low":"high";
+ c.imageSmoothingEnabled=true;c.imageSmoothingQuality="high";
  c.drawImage(vesselArtwork(night),1263,332,35,12,toX(1263),toY(350),35*scale,39*scale);
  c.restore();
  // Three taut, individually attached cables meet on the marked forward
@@ -1421,10 +1421,8 @@ function drawDockedWaterForeground(night,tide){
  }
  c.restore();
 }
-function draw(ms,fullResolution=recording){
- // Reduce the live DP preview only. Exports and paused inspection use 1080p.
- const renderWidth=dpEnabled()&&playing&&!fullResolution?1280:1920;
- if(canvas.width!==renderWidth){canvas.width=renderWidth;canvas.height=renderWidth*9/16;}
+function draw(ms){
+ if(canvas.width!==1920||canvas.height!==1080){canvas.width=1920;canvas.height=1080;}
 const duration=Number($("duration").value)*1000,t=ms/1000;
 const {s,b,f,cardIndex,clock,hold}=timelineSample(data,ms/duration);
 const progress=cardProgress(clock,cardIndex);
@@ -1443,7 +1441,7 @@ const docked=dockedEnabled();
 const sea=docked?{amp:.65,wavelength:250,foam:0,heave:0,pitch:0}:seaStyle(height,wind,period), motion=motionAt(data,ms,duration);
 const amp=sea.amp,phase=docked?0:motion.wavePhase,night=weather.night;
 const tide=docked?dockedTideOffset(data,s,b,f):0;
-c.setTransform(renderWidth/900,0,0,renderWidth/900,0,0);
+c.setTransform(1920/900,0,0,1920/900,0,0);
 // Full-bleed animated scene: no outer frame, no weather over the cards.
 rect(0,0,900,506.25,"#edf3f7");
 c.save();c.beginPath();c.rect(0,0,900,359);c.clip();c.translate(0,44);
@@ -1625,7 +1623,7 @@ if(mode==="api"&&!$("license").checked)throw Error("Confirm eligible API use bef
 if(Date.now()-Date.parse(stamp)>6*3600000)throw Error("Forecast was retrieved more than six hours ago. Refresh before exporting.");
 }
 function save(blob,ext){const url=URL.createObjectURL(blob),a=document.createElement("a");a.href=url;a.download="VoyageWeather_"+safe(navSnapshot.vessel)+"_"+forecastDate()+"."+ext;document.body.append(a);a.click();setTimeout(()=>{URL.revokeObjectURL(url);a.remove();},1500);}
-$("png").onclick=async()=>{try{ready();await requireArtwork();ready();draw(elapsed,true);canvas.toBlob(b=>{if(b)save(b,"png");else status("PNG export failed.");});}catch(e){status(e.message);}};
+$("png").onclick=async()=>{try{ready();await requireArtwork();ready();draw(elapsed);canvas.toBlob(b=>{if(b)save(b,"png");else status("PNG export failed.");});}catch(e){status(e.message);}};
 $("video").onclick=async()=>{
  let stream,rec;
  try{
