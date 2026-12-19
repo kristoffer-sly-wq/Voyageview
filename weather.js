@@ -1088,6 +1088,7 @@ panel.innerHTML=`<style>#vv2{background:#0b1c2d;padding:8px;border-radius:12px}#
   <small>Older reports are faded and labelled with their age. Choose a maximum age, then Get Solstad AIS to fetch any additional reports. Preview uses simulated positions and is never exported.</small>
   <small>Personal use only. <a href="https://openwaters.io/ais/faq/license/" target="_blank" rel="noopener" style="color:inherit">AIS source terms and attribution</a>.</small>
  </div></details>
+ <details id="vv2-fleet-list" style="margin-top:8px"><summary id="vv2-fleet-list-summary">Fetched vessels</summary><div id="vv2-fleet-list-rows" style="display:grid;grid-template-columns:repeat(auto-fit,minmax(210px,1fr));gap:4px 16px;font-size:12px;color:#a6bbcc;margin-top:8px"></div></details>
  <div id="vv2-fleet-credits" style="font-size:11px;color:#a6bbcc;line-height:1.55;margin-top:8px" hidden></div>
 </section>
 <p id="vv2-tile-usage" style="font-size:12px;color:#a6bbcc;margin:12px 0 4px" title="Browser-local count of tile requests initiated by this map, including cached responses. Not a provider quota or billing count."></p>
@@ -1149,7 +1150,8 @@ fields.forEach((id,i)=>el[id].value=inputs[i].value);el.etaEnabled.checked=!!inp
 upload.onclick=()=>{el.rtzInput.value='';el.rtzInput.click()};
 full.onclick=()=>screen.requestFullscreen();
 const CAMERA_PREF_KEY='voyageview-v2-camera-v1',GLOBE_PERIOD=25;
-const STANDARD_TIMELINE=[[20,0],[32,1],[46,1],[57,2],[69,2],[77,1],[87,3],[95,3],[105,0]];
+const GLOBE_INTRO_TURNS=2,GLOBE_TURN_DURATION=20;
+const STANDARD_TIMELINE=[[20,0],[32,1],[46,1],[57,2],[69,2],[77,1],[87,3],[95,3],[105,0]].map(([end,view])=>[end+(GLOBE_INTRO_TURNS-1)*GLOBE_TURN_DURATION,view]);
 // Allocate longer Super close approaches and departures independently.
 const CAMERA_TIMELINES=[STANDARD_TIMELINE];
 for(let mask=1;mask<4;mask++){
@@ -1157,7 +1159,7 @@ for(let mask=1;mask<4;mask++){
  let added=0;
  CAMERA_TIMELINES.push(STANDARD_TIMELINE.map(([end,view],i)=>{added+=extra[i];return [end+added,view]}));
 }
-let CAMERA_TIMELINE=STANDARD_TIMELINE,AUTO_DURATION=105;
+let CAMERA_TIMELINE=STANDARD_TIMELINE,AUTO_DURATION=STANDARD_TIMELINE.at(-1)[0];
 const speedSelect=panel.querySelector('#vv2-camera-speed'),positionZoomSelect=panel.querySelector('#vv2-position-zoom'),destinationZoomSelect=panel.querySelector('#vv2-destination-zoom'),loopOutput=panel.querySelector('#vv2-auto-duration');
 const allowedSpeed=[0.5,0.75,1,1.25,1.5],allowedZoom=[-1.5,-0.75,0,0.75,1.5,3.5];
 let prefs={pace:1,positionZoom:0,destinationZoom:0};
@@ -1224,7 +1226,7 @@ const OW_AIS_URL='https://ais.openwaters.io/v1/vessels?q=Normand&kind=vessel&max
 const FLEET_AGE_KEY='voyageview-v2-fleet-age-hours-v1',FLEET_AGE_OPTIONS=[12,24,48,72,168],HOUR_MS=3600000;
 let fleetAgeHours=48,fleetExportTime=0;
 let owAISController=null,owAISCooldown=0,fleetProgress='',fleetExportSource='',fleetExportCredits=[];
-const fleetStatus=panel.querySelector('#vv2-fleet-status'),fleetGet=panel.querySelector('#vv2-get-ais'),fleetCancel=panel.querySelector('#vv2-cancel-ais'),fleetDemo=panel.querySelector('#vv2-preview-ais'),fleetClear=panel.querySelector('#vv2-clear-ais'),fleetGlobe=panel.querySelector('#vv2-fleet-globe'),fleetRecord=panel.querySelector('#vv2-fleet-record'),fleetSource=panel.querySelector('#vv2-fleet-source'),fleetURL=panel.querySelector('#vv2-fleet-url'),fleetFile=panel.querySelector('#vv2-fleet-file'),fleetImport=panel.querySelector('#vv2-fleet-import'),fleetCredits=panel.querySelector('#vv2-fleet-credits'),fleetAge=panel.querySelector('#vv2-fleet-age');
+const fleetStatus=panel.querySelector('#vv2-fleet-status'),fleetGet=panel.querySelector('#vv2-get-ais'),fleetCancel=panel.querySelector('#vv2-cancel-ais'),fleetDemo=panel.querySelector('#vv2-preview-ais'),fleetClear=panel.querySelector('#vv2-clear-ais'),fleetGlobe=panel.querySelector('#vv2-fleet-globe'),fleetRecord=panel.querySelector('#vv2-fleet-record'),fleetSource=panel.querySelector('#vv2-fleet-source'),fleetURL=panel.querySelector('#vv2-fleet-url'),fleetFile=panel.querySelector('#vv2-fleet-file'),fleetImport=panel.querySelector('#vv2-fleet-import'),fleetCredits=panel.querySelector('#vv2-fleet-credits'),fleetAge=panel.querySelector('#vv2-fleet-age'),fleetListSummary=panel.querySelector('#vv2-fleet-list-summary'),fleetListRows=panel.querySelector('#vv2-fleet-list-rows');
 let fleetSnapshot=null,fleetPreview=false,fleetBusy=false,fleetExport=null;
 try{const savedAge=Number(localStorage.getItem(FLEET_AGE_KEY));if(FLEET_AGE_OPTIONS.includes(savedAge))fleetAgeHours=savedAge}catch{}
 fleetAge.value=String(fleetAgeHours);
@@ -1256,9 +1258,13 @@ function refreshFleetUI(){
  fleetGet.disabled=fleetBusy||exporting;fleetAge.disabled=fleetBusy||exporting;fleetCancel.hidden=!owAISController;fleetCancel.disabled=!owAISController||exporting;fleetDemo.textContent=fleetPreview?'Hide preview':'Preview fleet';fleetDemo.disabled=fleetBusy||exporting;fleetClear.disabled=fleetBusy||exporting;fleetImport.disabled=fleetBusy||exporting;fleetFile.disabled=fleetBusy||exporting;fleetRecord.disabled=fleetPreview||exporting;
  if(fleetBusy)fleetStatus.textContent=fleetProgress||'Fetching fleet snapshot…';
  else if(fleetPreview)fleetStatus.textContent='DEMO · simulated positions · excluded from video';
- else if(fleetSnapshot){const active=recentFleet(fleetSnapshot).length;fleetStatus.textContent=active+'/'+SOLSTAD_ROSTER.length+' shown · ≤'+fleetAgeHours+'h · '+(fleetSnapshot.source==='openwaters'?'Open Waters AIS · ':'')+formatFleetTime(fleetSnapshot.fetchedAt)}
+ else if(fleetSnapshot){const active=recentFleet(fleetSnapshot).length;fleetStatus.textContent=active+'/'+SOLSTAD_ROSTER.length+' reports · ≤'+fleetAgeHours+'h · '+(fleetSnapshot.source==='openwaters'?'Open Waters AIS · ':'')+formatFleetTime(fleetSnapshot.fetchedAt)}
  else fleetStatus.textContent='No AIS snapshot · Get Solstad AIS or preview';
- const credits=!fleetPreview&&fleetSnapshot?.source==='openwaters'?getFleetCredits(recentFleet(fleetSnapshot)):[];
+ const current=recentFleet(fleetSnapshot),selectedNames=new Set(current.map(v=>v.name));
+ fleetListSummary.textContent='Fetched vessels · '+(fleetSnapshot?.vessels.length||0)+' ('+current.length+' within age limit)';
+ fleetListRows.textContent='';
+ for(const v of [...(fleetSnapshot?.vessels||[])].sort((a,b)=>a.name.localeCompare(b.name))){const row=document.createElement('div'),age=Math.max(0,Date.now()-Date.parse(v.timestamp));row.textContent=v.name+' · '+(age<HOUR_MS?Math.floor(age/60000)+'m':Math.floor(age/HOUR_MS)+'h')+' ago'+(selectedNames.has(v.name)?'':' · outside age limit');fleetListRows.append(row)}
+ const credits=!fleetPreview&&fleetSnapshot?.source==='openwaters'?getFleetCredits(current):[];
  fleetCredits.hidden=!credits.length;fleetCredits.textContent='';
  if(credits.length){
   // Render the provider's source credit with its official links, never raw HTML.
@@ -1605,7 +1611,7 @@ function camera(){
   jumpCamera({center:[center.lng+(orbitTime%GLOBE_PERIOD)*360/GLOBE_PERIOD,center.lat],zoom:views[0].zoom,pitch:0});return
  }
  if(t<CAMERA_TIMELINE[0][0]){
-  jumpCamera({center:[center.lng+360*orbitProgress(t/CAMERA_TIMELINE[0][0]),center.lat],zoom:views[0].zoom,pitch:0});return
+  jumpCamera({center:[center.lng+360*GLOBE_INTRO_TURNS*orbitProgress(t/CAMERA_TIMELINE[0][0]),center.lat],zoom:views[0].zoom,pitch:0});return
  }
  for(let i=1;i<CAMERA_TIMELINE.length;i++){
   const [end,j]=CAMERA_TIMELINE[i],[start,k]=CAMERA_TIMELINE[i-1];
@@ -1696,41 +1702,59 @@ function vesselMarkerPose(ll,cog,fleetLength){
  if(!Number.isFinite(angle)||Math.hypot(dx,dy)<0.001)angle=cog;
  return {x,y,length,angle};
 }
-// The same projection and occlusion guard as Maximus keeps fleet markers
-// on the front hemisphere. No extra map layers, requests, or per-frame scans.
+// Keep every front-facing fleet position, even when ships are close together.
+// Resolve label collisions by moving text rather than deleting vessel markers.
+function fleetLabelPlacement(x,y,width,size,markers,labels,own){
+ const h=17,offsets=[0,-20,20,-40,40,-60,60,-80,80,-100,100,-120,120,-140,140,-160,160];
+ const overlap=(a,b)=>a.x<b.x+b.w+3&&a.x+a.w+3>b.x&&a.y<b.y+b.h+2&&a.y+a.h+2>b.y;
+ for(const dy of offsets){for(const side of [1,-1]){
+  const left=side===1?x+size/2+6:x-size/2-6-width,top=y+dy-h/2,rect={x:left,y:top,w:width,h};
+  if(left<775||left+width>1885||top<72||top+h>MAP_HEIGHT-70)continue;
+  if(labels.some(b=>overlap(rect,b))||markers.some(m=>overlap(rect,{x:m.x-m.length/2-1,y:m.y-m.length/2-1,w:m.length+2,h:m.length+2})))continue;
+  if(own&&overlap(rect,{x:own.x-own.length/2-3,y:own.y-own.length/2-3,w:own.length+6,h:own.length+6}))continue;
+  return {...rect,side,dy};
+ }}
+ return null;
+}
 function drawSolstadFleet(own){
  const preview=!exporting&&fleetPreview,snapshot=exporting?fleetExport:(preview?demoFleet:recentFleet(fleetSnapshot));
  if(!snapshot?.length)return;
  const zoom=map.getZoom(),globeOnly=exporting?fleetExportGlobe:fleetGlobe.checked;
  const alpha=globeOnly?clamp((3.45-zoom)/0.42,0,1):clamp((8-zoom)/0.8,0,1);
  if(alpha<=0)return;
- const size=clamp(13+(zoom-2.46)*1.8,12,22),occupied=[];
- // Labels remain uncluttered on the globe; regional views can show more.
- const maxLabels=zoom<3.4?4:8;let labels=0;
- g.save();g.font='600 15px Arial';g.textAlign='left';g.textBaseline='middle';g.lineJoin='round';
+ const size=clamp(13+(zoom-2.46)*1.8,12,22),markers=[],labels=[];
+ const ownName=String(state.data.vessel||'').trim().toUpperCase(),now=exporting?fleetExportTime:Date.now();
  for(const v of snapshot){
-  if(v.name.trim().toUpperCase()===String(state.data.vessel||'').trim().toUpperCase())continue;
+  if(v.name.trim().toUpperCase()===ownName)continue;
   const heading=v.cog==null?0:v.cog*radians,pose=vesselMarkerPose([v.lon,v.lat],heading,size);
   if(!pose)continue;
-  const {x,y,length,angle}=pose;
-  if(y>MAP_HEIGHT-80||x<780||x>1880||y<70||own&&Math.hypot(x-own.x,y-own.y)<own.length/2+20)continue;
-  if(occupied.some(o=>Math.hypot(x-o.x,y-o.y)<size+6))continue;
-  const age=preview?0:Math.max(0,(exporting?fleetExportTime:Date.now())-Date.parse(v.timestamp)),opacity=fleetAgeOpacity(age),nameLabel=fleetPositionLabel(v,age);
+  const age=preview?0:Math.max(0,now-Date.parse(v.timestamp));
+  markers.push({...pose,v,opacity:fleetAgeOpacity(age),nameLabel:fleetPositionLabel(v,age)});
+ }
+ // Newer reports are painted over older ones at identical locations.
+ markers.sort((a,b)=>a.opacity-b.opacity||a.v.name.localeCompare(b.v.name));
+ g.save();g.font='600 15px Arial';g.textAlign='left';g.textBaseline='middle';g.lineJoin='round';
+ for(const {x,y,length,angle,v,opacity} of markers){
   g.globalAlpha=alpha*opacity;
   g.save();g.translate(x,y);
   g.fillStyle='#31576e';g.strokeStyle='#f6fbff';g.lineWidth=1.5;
   if(v.cog==null){g.beginPath();g.arc(0,0,length*.35,0,Math.PI*2);g.fill();g.stroke()}
   else{g.rotate(angle);g.beginPath();g.moveTo(0,-length*.54);g.lineTo(length*.27,length*.13);g.lineTo(length*.22,length*.48);g.lineTo(-length*.22,length*.48);g.lineTo(-length*.27,length*.13);g.closePath();g.fill();g.stroke()}
   g.restore();
-  const width=g.measureText(nameLabel).width,x0=x+size/2+5,y0=y-9;
-  const show=labels<maxLabels&&x0+width<1870&&(!own||Math.abs(x0+width/2-own.x)>width/2+own.length||Math.abs(y-own.y)>30)&&!occupied.some(o=>x0<o.x+o.w+8&&x0+width>o.x-9&&Math.abs(y0-o.y)<27);
-  if(show){g.globalAlpha=alpha*Math.max(.68,opacity);g.strokeStyle='rgba(251,254,255,.92)';g.lineWidth=3.5;g.strokeText(nameLabel,x0,y);g.fillStyle='#25475c';g.fillText(nameLabel,x0,y);labels++}
-  occupied.push({x,y,w:show?width+size:0})
+ }
+ // Place labels independently of ship symbols, without a fixed 4/8-label cap.
+ for(const m of [...markers].sort((a,b)=>b.opacity-a.opacity||a.v.name.localeCompare(b.v.name))){
+  const {x,y,opacity,nameLabel}=m,width=g.measureText(nameLabel).width,rect=fleetLabelPlacement(x,y,width,size,markers,labels,own);
+  if(!rect)continue;
+  labels.push(rect);const ty=rect.y+rect.h/2;
+  g.globalAlpha=alpha*Math.max(.68,opacity);
+  if(rect.dy){g.strokeStyle='rgba(49,87,110,.65)';g.lineWidth=1;g.beginPath();g.moveTo(x,y);g.lineTo(rect.side===1?rect.x-3:rect.x+width+3,ty);g.stroke()}
+  g.strokeStyle='rgba(251,254,255,.92)';g.lineWidth=3.5;g.strokeText(nameLabel,rect.x,ty);g.fillStyle='#25475c';g.fillText(nameLabel,rect.x,ty);
  }
  g.restore();
  // Snapshot provenance sits in the chart, including a permanent demo label.
  const source=exporting?fleetExportSource:fleetSnapshot?.source;
- const label=preview?'SOLSTAD FLEET · DEMO — SIMULATED POSITIONS':source==='openwaters'?'SOLSTAD FLEET · OPEN WATERS AIS':'SOLSTAD FLEET · AIS SNAPSHOT';
+ const label=preview?'SOLSTAD FLEET · DEMO — SIMULATED POSITIONS':(source==='openwaters'?'SOLSTAD FLEET · OPEN WATERS AIS':'SOLSTAD FLEET · AIS SNAPSHOT')+' · '+markers.length+'/'+snapshot.length+' IN VIEW';
  g.save();g.globalAlpha=alpha;g.font='600 17px Arial';g.textBaseline='middle';g.textAlign='left';
  const bw=g.measureText(label).width+44,bx=1885-bw,by=28;
  g.fillStyle=preview?'rgba(255,244,215,.94)':'rgba(242,251,255,.87)';g.beginPath();g.roundRect(bx,by,bw,36,10);g.fill();
