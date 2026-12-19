@@ -1067,7 +1067,7 @@ function installV2(){
 const tab=document.createElement('button'), panel=document.createElement('section');
 tab.textContent='Voyage Veiw 2.0';tab.setAttribute('aria-pressed','false');
 tabs.style.flexWrap='wrap';tabs.append(tab);shell.append(panel);panel.hidden=true;
-panel.innerHTML=`<style>#vv2{background:#0b1c2d;padding:8px;border-radius:12px}#vv2 canvas{width:100%;display:block}#vv2:fullscreen{display:grid;place-content:center;background:#061523}#vv2:fullscreen canvas{width:min(100vw,177.77vh)}#vv2:fullscreen .vbar{display:none}.vbar{display:flex;flex-wrap:wrap;gap:6px;margin-top:8px}.vbar button{flex:auto}.vbar .sel{background:#14516a;border-color:#65dff6}.vv2-camera{display:flex;align-items:end;gap:14px;flex-wrap:wrap;margin:12px 0 2px;padding:12px 14px;border:1px solid var(--border);border-radius:12px;background:#0b1c2d}.vv2-camera label{flex:1;min-width:145px;max-width:250px;font-size:12px;font-weight:650}.vv2-camera select{color:#eaf4ff;background:#122a40;border:1px solid #3b5870;border-radius:8px;padding:9px 10px;font:inherit;font-size:14px;min-height:38px}.vv2-camera output{color:#9fb7d0;font-size:13px;padding:0 3px 11px;flex:1;min-width:160px}.vv2-camera button{margin-left:auto}</style>
+panel.innerHTML=`<style>#vv2{background:#0b1c2d;padding:8px;border-radius:12px}#vv2 canvas{width:100%;display:block}#vv2:fullscreen{display:grid;place-content:center;background:#061523}#vv2:fullscreen canvas{width:min(100vw,177.77vh)}#vv2:fullscreen .vbar{display:none}.vbar{display:flex;flex-wrap:wrap;gap:6px;margin-top:8px}.vbar button{flex:auto}.vbar .sel{background:#14516a;border-color:#65dff6}.vv2-camera{display:flex;align-items:end;gap:14px;flex-wrap:wrap;margin:12px 0 2px;padding:12px 14px;border:1px solid var(--border);border-radius:12px;background:#0b1c2d}.vv2-camera label{flex:1;min-width:145px;max-width:250px;font-size:12px;font-weight:650}.vv2-camera select{color:#eaf4ff;background:#122a40;border:1px solid #3b5870;border-radius:8px;padding:9px 10px;font:inherit;font-size:14px;min-height:38px}.vv2-camera output{color:#9fb7d0;font-size:13px;padding:0 3px 11px;flex:1;min-width:160px}.vv2-camera button{margin-left:auto}#vv2-fleet{margin-top:12px;padding:12px 14px;border:1px solid var(--border);border-radius:12px;background:#0b1c2d;color:#eaf4ff}#vv2-fleet .fleet-row{display:flex;align-items:center;gap:10px;flex-wrap:wrap}#vv2-fleet label{display:flex;align-items:center;gap:7px;font-size:13px;font-weight:600}#vv2-fleet input[type=checkbox]{width:auto;margin:0;accent-color:#00a4c4}#vv2-fleet output,#vv2-fleet small{color:#a6bbcc;font-size:12px}#vv2-fleet details{margin-top:10px;font-size:12px;color:#a6bbcc}#vv2-fleet summary{cursor:pointer}#vv2-fleet input[type=url]{width:min(100%,520px);box-sizing:border-box;background:#122a40;color:#eaf4ff;border:1px solid #3b5870;border-radius:8px;padding:9px}#vv2-fleet .fleet-settings{margin-top:10px;display:grid;gap:8px}</style>
 <div id="vv2"><canvas width="1920" height="1080"></canvas><div class="vbar"></div></div>
 <div class="vbar"><button>Update voyage</button><button>Import RTZ</button><button>Full screen</button><button class="primary">Export Video</button></div>
 <div class="progress" id="vv2-record-progress"><div class="progress-top"><span id="vv2-record-text" role="status">Preparing video…</span><span id="vv2-record-time"></span></div><div class="bar"><span id="vv2-record-bar"></span></div></div>
@@ -1077,6 +1077,16 @@ panel.innerHTML=`<style>#vv2{background:#0b1c2d;padding:8px;border-radius:12px}#
  <label>Destination zoom<select id="vv2-destination-zoom"><option value="-1.5">Very wide</option><option value="-0.75">Wide</option><option value="0">Balanced</option><option value="0.75">Close</option><option value="1.5">Extra close</option><option value="3.5">Super close</option></select></label>
  <output id="vv2-auto-duration"></output><button type="button" id="vv2-reset-camera">Reset camera</button>
 </div>
+<section id="vv2-fleet" aria-label="Solstad fleet">
+ <div class="fleet-row"><strong style="font-size:14px;margin-right:8px">Solstad Fleet</strong><button type="button" class="primary" id="vv2-get-ais">Get Solstad AIS</button><button type="button" id="vv2-preview-ais">Preview fleet</button><button type="button" id="vv2-clear-ais">Clear</button><output id="vv2-fleet-status" role="status"></output></div>
+ <div class="fleet-row" style="margin-top:10px"><label><input id="vv2-fleet-globe" type="checkbox" checked> Globe only</label><label><input id="vv2-fleet-record" type="checkbox" checked> Include AIS in video</label></div>
+ <details id="vv2-fleet-source"><summary>AIS source settings</summary><div class="fleet-settings">
+  <label for="vv2-fleet-url">Approved fleet endpoint (HTTPS)</label><input type="url" id="vv2-fleet-url" placeholder="https://your-approved-proxy.example/fleet" autocomplete="off" spellcheck="false">
+  <small>Use a CORS-enabled, authorized service that returns only Solstad vessels. Keep any provider keys on the server. JSON: an array or {"vessels":[...]} with name, lat, lon, timestamp (UTC ISO 8601), optional MMSI and COG.</small>
+  <div class="fleet-row"><button type="button" id="vv2-fleet-import">Import AIS JSON</button><input id="vv2-fleet-file" type="file" accept=".json,application/json" hidden></div>
+  <small>Positions older than 24 hours are hidden. Preview uses simulated positions and is never exported.</small>
+ </div></details>
+</section>
 <p id="vv2-tile-usage" style="font-size:12px;color:#a6bbcc;margin:12px 0 4px" title="Browser-local count of tile requests initiated by this map, including cached responses. Not a provider quota or billing count."></p>
 <p style="font-size:12px;color:#a6bbcc">Map data © <a href="https://www.openstreetmap.org/copyright" style="color:inherit">OpenStreetMap contributors</a> · <a style="color:inherit" href="https://openwaters.io/">Open Waters Seamap / Seascape</a> · Natural Earth · Crew information only</p>
 <dialog style="color:white;background:#10273c;border:1px solid #54738e;border-radius:16px;max-width:520px"><form><h3>Update voyage</h3><div style="display:grid;grid-template-columns:1fr 1fr;gap:12px"></div><p></p><button>Save update</button> <button type="button">Cancel</button></form></dialog>`;
@@ -1163,6 +1173,79 @@ let zoomEffective=requestedZooms(),zoomTween=null;
 let map,ready=false,loading=false,msg='',raf,previous,seconds=0,mode=4,paused=false,routeRef,views,manualFlight=null;
 let needsPaint=false,exporting=false,exportRun=null,lastPaint=0,lastCameraChange=-Infinity,depthDirty=true;
 let mapErrorSerial=0,mapRateLimitUntil=0,preparingMap=false;
+// Fleet snapshots are requested only by the operator. Example data are kept
+// separate from authorized AIS data and can never be included in an export.
+const FLEET_KEY='voyageview-v2-fleet-v1',FLEET_ENDPOINT_KEY='voyageview-v2-fleet-endpoint-v1';
+const fleetStatus=panel.querySelector('#vv2-fleet-status'),fleetGet=panel.querySelector('#vv2-get-ais'),fleetDemo=panel.querySelector('#vv2-preview-ais'),fleetClear=panel.querySelector('#vv2-clear-ais'),fleetGlobe=panel.querySelector('#vv2-fleet-globe'),fleetRecord=panel.querySelector('#vv2-fleet-record'),fleetSource=panel.querySelector('#vv2-fleet-source'),fleetURL=panel.querySelector('#vv2-fleet-url'),fleetFile=panel.querySelector('#vv2-fleet-file'),fleetImport=panel.querySelector('#vv2-fleet-import');
+let fleetSnapshot=null,fleetPreview=false,fleetBusy=false,fleetExport=null;
+const MAX_FLEET_AGE=86400000;
+function normalizeFleet(raw,now=Date.now()){
+ const rows=Array.isArray(raw)?raw:raw?.vessels;
+ if(!Array.isArray(rows)||rows.length>300)throw Error('Expected a fleet JSON array (maximum 300 vessels).');
+ const byName=new Map();
+ for(const r of rows){
+  if(!r||typeof r.name!=='string')continue;
+  const name=r.name.trim().replace(/\s+/g,' ').slice(0,50);
+  if(!name||name.toUpperCase()==='NORMAND MAXIMUS')continue;
+  if(r.lat===null||r.lon===null||r.lat===''||r.lon==='')continue;
+  const lat=Number(r.lat),lon=Number(r.lon),at=typeof r.timestamp==='string'?Date.parse(r.timestamp):NaN,cog=r.cog==null?NaN:Number(r.cog);
+  if(!Number.isFinite(lat)||Math.abs(lat)>90||!Number.isFinite(lon)||Math.abs(lon)>180||!Number.isFinite(at)||at>now+300000)continue;
+  const key=name.toUpperCase(),v={name,lat,lon,timestamp:new Date(at).toISOString(),cog:Number.isFinite(cog)&&cog>=0&&cog<360?cog:null};
+  if(!byName.has(key)||Date.parse(byName.get(key).timestamp)<at)byName.set(key,v)
+ }
+ return [...byName.values()];
+}
+function recentFleet(snapshot,now=Date.now()){return (snapshot?.vessels||[]).filter(v=>now-Date.parse(v.timestamp)<=MAX_FLEET_AGE)}
+function formatFleetTime(t){return new Date(t).toISOString().slice(0,16).replace('T',' ')+' UTC'}
+function refreshFleetUI(){
+ fleetGet.disabled=fleetBusy||exporting;fleetDemo.textContent=fleetPreview?'Hide preview':'Preview fleet';fleetDemo.disabled=fleetBusy||exporting;fleetClear.disabled=fleetBusy||exporting;fleetImport.disabled=fleetBusy||exporting;fleetFile.disabled=fleetBusy||exporting;fleetRecord.disabled=fleetPreview||exporting;
+ if(fleetBusy)fleetStatus.textContent='Fetching fleet snapshot…';
+ else if(fleetPreview)fleetStatus.textContent='DEMO · simulated positions · excluded from video';
+ else if(fleetSnapshot){const active=recentFleet(fleetSnapshot).length;fleetStatus.textContent=active+' vessels · '+(fleetSnapshot.vessels.length-active)+' stale/hidden · '+formatFleetTime(fleetSnapshot.fetchedAt)}
+ else fleetStatus.textContent='No AIS snapshot · configure source or preview';
+}
+function repaintFleet(){needsPaint=true;if(ready)map.triggerRepaint();refreshFleetUI()}
+function acceptFleet(raw){
+ const vessels=normalizeFleet(raw);
+ if(!vessels.length)throw Error('No valid Solstad vessel reports were returned (excluding Maximus).');
+ fleetSnapshot={fetchedAt:Date.now(),vessels};fleetPreview=false;
+ try{localStorage.setItem(FLEET_KEY,JSON.stringify(fleetSnapshot))}catch{}
+ repaintFleet()
+}
+try{
+ fleetURL.value=localStorage.getItem(FLEET_ENDPOINT_KEY)||'';
+ const saved=JSON.parse(localStorage.getItem(FLEET_KEY)||'null');
+ if(saved&&Number.isFinite(saved.fetchedAt)&&saved.fetchedAt<=Date.now()+300000)fleetSnapshot={fetchedAt:saved.fetchedAt,vessels:normalizeFleet(saved.vessels)}
+}catch{}
+const demoFleet=[
+ ['Normand Jarstein',59.9,3.8,210],['Normand Sentinel',56.4,1.9,35],['Normand Navigator',53.6,4.0,95],['Normand Pacific',43.2,-9.6,190],['Normand Australis',-25.3,154.6,45],['Normand Carioca',-22.9,-41,120],['Normand Mermaid',7.0,-54.1,14],['Normand Frontier',-4.1,7.8,275],['Normand Ocean',-34.5,19.5,70],['Normand Commander',24.7,55.8,106],['Normand Sapphire',5.0,103.5,60],['Normand Drott',29.6,-89.2,125]
+].map(([name,lat,lon,cog])=>({name,lat,lon,cog}));
+fleetDemo.onclick=()=>{if(exporting||fleetBusy)return;fleetPreview=!fleetPreview;repaintFleet()};
+fleetClear.onclick=()=>{if(exporting||fleetBusy)return;fleetPreview=false;fleetSnapshot=null;try{localStorage.removeItem(FLEET_KEY)}catch{}repaintFleet()};
+fleetGlobe.onchange=repaintFleet;fleetRecord.onchange=refreshFleetUI;
+fleetImport.onclick=()=>{if(!exporting&&!fleetBusy){fleetFile.value='';fleetFile.click()}};
+fleetFile.onchange=async()=>{if(exporting||fleetBusy||!fleetFile.files?.[0])return;fleetBusy=true;refreshFleetUI();try{
+ const file=fleetFile.files[0];if(file.size>1000000)throw Error('Fleet JSON is too large.');
+ acceptFleet(JSON.parse(await file.text()))
+ }catch(e){alert('AIS import: '+e.message)}finally{fleetBusy=false;refreshFleetUI()}};
+fleetGet.onclick=async()=>{
+ if(exporting||fleetBusy)return;
+ if(!fleetURL.value.trim()){fleetSource.open=true;fleetURL.focus();fleetStatus.textContent='Add an approved AIS endpoint first, or select Preview fleet.';return}
+ let url;
+ try{url=new URL(fleetURL.value.trim());if(url.protocol!=='https:'||url.username||url.password||url.search||url.hash)throw Error()}catch{fleetStatus.textContent='Enter an HTTPS endpoint without credentials, query parameters or fragments.';fleetSource.open=true;return}
+ fleetBusy=true;refreshFleetUI();
+ const controller=new AbortController(),timeout=setTimeout(()=>controller.abort(),15000);
+ let error='';
+ try{
+  const response=await fetch(url.href,{signal:controller.signal,credentials:'omit',cache:'no-store',redirect:'error'});
+  if(!response.ok)throw Error(response.status===429?'Rate limit reached; wait before trying again.':'HTTP '+response.status);
+  const body=await response.text();if(body.length>1000000)throw Error('Fleet response is too large.');
+  acceptFleet(JSON.parse(body));
+  try{localStorage.setItem(FLEET_ENDPOINT_KEY,url.href)}catch{}
+ }catch(e){error=e.name==='AbortError'?'AIS request timed out.':(e.message||'AIS request failed.')}
+ finally{clearTimeout(timeout);fleetBusy=false;refreshFleetUI();if(error)fleetStatus.textContent=error+' Previous snapshot retained.'}
+};
+refreshFleetUI();
 const smoother=f=>{f=clamp(f,0,1);return f*f*f*(f*(f*6-15)+10)};
 function saveCameraPrefs(){try{localStorage.setItem(CAMERA_PREF_KEY,JSON.stringify(prefs))}catch{}}
 function selectCameraTimeline(){
@@ -1463,11 +1546,11 @@ function drawDepthLabels(){
 }
 
 // MapLibre 5.6.1 exposes the same globe occlusion test used by its own markers.
-function vesselMarkerPose(ll,cog){
+function vesselMarkerPose(ll,cog,fleetLength){
  const transform=map.transform,position=maplibregl.LngLat.convert(ll);
  if(transform?.isLocationOccluded?.(position))return null;
  const v=map.project(ll),p=map.unproject(v),x=590+v.x,y=v.y;
- const length=clamp(28+(map.getZoom()-2.43)*12,26,94);
+ const length=fleetLength??clamp(28+(map.getZoom()-2.43)*12,26,94);
  // Keep the entire small ship clear of the globe limb and map panel edge.
  const pad=length/2+4;
  if(x<754+pad||x>1920-pad||y<pad||y>MAP_HEIGHT-pad||Math.abs(shortLon(p.lng,ll[0]))>0.5||Math.abs(p.lat-ll[1])>0.5)return null;
@@ -1484,6 +1567,46 @@ function vesselMarkerPose(ll,cog){
  if(!Number.isFinite(angle)||Math.hypot(dx,dy)<0.001)angle=cog;
  return {x,y,length,angle};
 }
+// The same projection and occlusion guard as Maximus keeps fleet markers
+// on the front hemisphere. No extra map layers, requests, or per-frame scans.
+function drawSolstadFleet(own){
+ const preview=!exporting&&fleetPreview,snapshot=exporting?fleetExport:(preview?demoFleet:recentFleet(fleetSnapshot));
+ if(!snapshot?.length)return;
+ const zoom=map.getZoom(),globeOnly=exporting?fleetExportGlobe:fleetGlobe.checked;
+ const alpha=globeOnly?clamp((3.45-zoom)/0.42,0,1):clamp((8-zoom)/0.8,0,1);
+ if(alpha<=0)return;
+ const size=clamp(13+(zoom-2.46)*1.8,12,22),occupied=[];
+ // Labels remain uncluttered on the globe; regional views can show more.
+ const maxLabels=zoom<3.4?4:8;let labels=0;
+ g.save();g.font='600 15px Arial';g.textAlign='left';g.textBaseline='middle';g.lineJoin='round';
+ for(const v of snapshot){
+  if(v.name.trim().toUpperCase()===String(state.data.vessel||'').trim().toUpperCase())continue;
+  const heading=v.cog==null?0:v.cog*radians,pose=vesselMarkerPose([v.lon,v.lat],heading,size);
+  if(!pose)continue;
+  const {x,y,length,angle}=pose;
+  if(y>MAP_HEIGHT-80||x<780||x>1880||y<70||own&&Math.hypot(x-own.x,y-own.y)<own.length/2+20)continue;
+  if(occupied.some(o=>Math.hypot(x-o.x,y-o.y)<size+6))continue;
+  const age=preview?0:Date.now()-Date.parse(v.timestamp);
+  g.globalAlpha=alpha*(age>21600000?.42:.76);
+  g.save();g.translate(x,y);
+  g.fillStyle='#31576e';g.strokeStyle='#f6fbff';g.lineWidth=1.5;
+  if(v.cog==null){g.beginPath();g.arc(0,0,length*.35,0,Math.PI*2);g.fill();g.stroke()}
+  else{g.rotate(angle);g.beginPath();g.moveTo(0,-length*.54);g.lineTo(length*.27,length*.13);g.lineTo(length*.22,length*.48);g.lineTo(-length*.22,length*.48);g.lineTo(-length*.27,length*.13);g.closePath();g.fill();g.stroke()}
+  g.restore();
+  const width=g.measureText(v.name).width,x0=x+size/2+5,y0=y-9;
+  const show=labels<maxLabels&&x0+width<1870&&(!own||Math.abs(x0+width/2-own.x)>width/2+own.length||Math.abs(y-own.y)>30)&&!occupied.some(o=>x0<o.x+o.w+8&&x0+width>o.x-9&&Math.abs(y0-o.y)<27);
+  if(show){g.globalAlpha=alpha*(age>21600000?.52:.9);g.strokeStyle='rgba(251,254,255,.92)';g.lineWidth=3.5;g.strokeText(v.name,x0,y);g.fillStyle='#25475c';g.fillText(v.name,x0,y);labels++}
+  occupied.push({x,y,w:show?width+size:0})
+ }
+ g.restore();
+ // Snapshot provenance sits in the chart, including a permanent demo label.
+ const label=preview?'SOLSTAD FLEET · DEMO — SIMULATED POSITIONS':'SOLSTAD FLEET · AIS SNAPSHOT';
+ g.save();g.globalAlpha=alpha;g.font='600 17px Arial';g.textBaseline='middle';g.textAlign='left';
+ const bw=g.measureText(label).width+44,bx=1885-bw,by=28;
+ g.fillStyle=preview?'rgba(255,244,215,.94)':'rgba(242,251,255,.87)';g.beginPath();g.roundRect(bx,by,bw,36,10);g.fill();
+ g.fillStyle=preview?'#795314':'#31576e';g.beginPath();g.arc(bx+15,by+18,4,0,2*Math.PI);g.fill();g.fillText(label,bx+28,by+18);g.restore()
+}
+let fleetExportGlobe=true;
 // A soft atmosphere hugs the actual visible globe limb. Reuse its gradient
 // during the orbit; fade before the globe fills the viewport. No map requests.
 let atmosphere=null;
@@ -1568,6 +1691,7 @@ if(ready){
  drawGlobeAtmosphere();
  drawDepthLabels();
  const marker=vesselMarkerPose([d.position.lon,d.position.lat],(Number(n.cog)||0)*radians);
+ drawSolstadFleet(marker);
  if(marker){
   const {x,y,length,angle}=marker;
   g.save();g.translate(x,y);
@@ -1742,7 +1866,7 @@ async function prepareExportMap(){
  seconds=0;camera();paint();flushTileUsage();
 }
 record.onclick=async()=>{
- if(exporting||state.isRecording||recording||busy)return;
+ if(exporting||state.isRecording||recording||busy||fleetBusy)return;
  if(!ready||!views)return alert('Wait for the map to load before exporting.');
  if(Date.now()<mapRateLimitUntil)return alert('Map provider rate limit reached. Wait before exporting again.');
  if(!c.captureStream||!window.MediaRecorder)return alert('This browser does not support canvas video export.');
@@ -1752,8 +1876,10 @@ record.onclick=async()=>{
   g.getImageData(0,0,1,1);
   applyForm();
   state.isRecording=true;exporting=true;
+  fleetExport=fleetPreview||!fleetRecord.checked?null:recentFleet(fleetSnapshot);
+  fleetExportGlobe=fleetGlobe.checked;
   const pace=prefs.pace,duration=AUTO_DURATION/pace,mime=selectVideoMime(),ext=videoExtensionForMime(mime);
-  locked=[...new Set([...panel.querySelectorAll('button,select'),...tabs.querySelectorAll('button')])].map(control=>[control,control.disabled]);
+  locked=[...new Set([...panel.querySelectorAll('button,select,input'),...tabs.querySelectorAll('button')])].map(control=>[control,control.disabled]);
   locked.forEach(([control])=>control.disabled=true);
   record.textContent='Preparing…';recordProgress.classList.add('show');
   recordText.textContent='Preparing map…';recordTime.textContent='';recordBar.style.width='0%';
@@ -1791,15 +1917,15 @@ record.onclick=async()=>{
   exportRun=null;
   if(rec?.state==='recording')rec.stop();
   if(stream)stream.getTracks().forEach(track=>track.stop());
-  exporting=false;state.isRecording=false;locked.forEach(([control,disabled])=>control.disabled=disabled);
-  record.textContent='Export Video';
+  exporting=false;fleetExport=null;state.isRecording=false;locked.forEach(([control,disabled])=>control.disabled=disabled);
+  record.textContent='Export Video';refreshFleetUI();
   if(ready){mode=4;paused=Date.now()<mapRateLimitUntil;seconds=0;manualFlight=null;buttons();if(!paused)camera();needsPaint=true;map.triggerRepaint()}
   previous=performance.now();
  }
 };
 function hide(){if(exporting)return;cancelAnimationFrame(raf);map?.stop();manualFlight=null;panel.hidden=true;tab.classList.remove('active');tab.setAttribute('aria-pressed','false')}
 tab.onclick=()=>{if(!panel.hidden||state.isRecording||recording||busy)return;
-switchTab(false);applyForm();header.classList.add('vw-hidden');voyage.classList.add('vw-hidden');$('voyage').classList.remove('active');$('voyage').setAttribute('aria-pressed','false');panel.hidden=false;flushTileUsage();tab.classList.add('active');tab.setAttribute('aria-pressed','true');seconds=0;mode=4;paused=false;manualFlight=null;zoomEffective=requestedZooms();zoomTween=null;buttons();init();refresh();if(ready)transitionToGlobe();previous=performance.now();raf=requestAnimationFrame(tick)};
+switchTab(false);applyForm();header.classList.add('vw-hidden');voyage.classList.add('vw-hidden');$('voyage').classList.remove('active');$('voyage').setAttribute('aria-pressed','false');panel.hidden=false;refreshFleetUI();flushTileUsage();tab.classList.add('active');tab.setAttribute('aria-pressed','true');seconds=0;mode=4;paused=false;manualFlight=null;zoomEffective=requestedZooms();zoomTween=null;buttons();init();refresh();if(ready)transitionToGlobe();previous=performance.now();raf=requestAnimationFrame(tick)};
 for(const id of ['voyage','weather'])$(id).addEventListener('click',hide,true)
 }
 installV2();
