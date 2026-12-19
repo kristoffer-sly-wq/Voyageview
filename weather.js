@@ -62,8 +62,8 @@ page.innerHTML=`<div class="topbar vw-toolbar"><h1 id="vw-title">NORMAND MAXIMUS
 <div id="vw-status" role="status" class="vw-status">Demo forecast • illustrative values only.</div>
 <table class="vw-table"><thead><tr><th>Time LT</th><th id="vw-position-heading">Route position</th><th>NM from update</th></tr></thead><tbody id="vw-positions"></tbody></table>
 <p id="vw-past-note" class="small" hidden>* Earlier route position estimated from the latest update, not an observed position.</p>
-<details><summary>Manual forecast (licensed bridge source)</summary><p class="small">Enter six JSON objects in order ${CARD_HOURS.map(h=>hourLabel(h).slice(0,2)).join("/")}, or ${HOURLY_HOURS.length} hourly objects from ${hourLabel(0)} through ${hourLabel(FORECAST_END_OFFSET)} (the following midnight). Six-point manual forecasts use interpolated animation between supplied values. Required keys: temp (°C), wind (kn), gust (kn), direction (degrees true, from), wave (m), period (s), code (WMO weather code), cloud (%), day (1 or 0). Optional swell (m) and pressure (mean sea-level air pressure, hPa). Values may be null if unavailable. Source and validity must be checked before export.</p><label>Source<input id="vw-source" placeholder="Forecast provider / issue time"></label><label>Forecast data<textarea id="vw-manual" rows="6" placeholder='[{"temp":15,"wind":12,"gust":18,"direction":315,"wave":0.9,"period":6,"code":2,"cloud":50,"day":1,"pressure":1017}, ...]'></textarea></label><button id="vw-manual-apply">Apply manual forecast</button></details>
-<p class="small">In transit, forecasts follow the imported RTZ at constant SOG. Earlier hours on the position update date use back-estimated route positions, not recorded track or observed weather. ON DP and Docked use a single fixed position for the whole forecast. Docked shows a stationary vessel with calm water and illustrative night-time deck floodlights. Six selected times are shown in the bottom cards. Ship time offset is held constant during this forecast. Crew information only — not for navigation or operational decisions. Data: <a href="https://open-meteo.com/" target="_blank" rel="noopener">Open-Meteo</a> (when using API). Animation is illustrative, not a prediction of ship motion.</p></aside></div>`;
+<details><summary>Manual forecast (licensed bridge source)</summary><p class="small">Enter six JSON objects in order ${CARD_HOURS.map(h=>hourLabel(h).slice(0,2)).join("/")}, or ${HOURLY_HOURS.length} hourly objects from ${hourLabel(0)} through ${hourLabel(FORECAST_END_OFFSET)} (the following midnight). Six-point manual forecasts use interpolated animation between supplied values. Required keys: temp (°C), wind (kn), gust (kn), direction (degrees true, from), wave (m), period (s), code (WMO weather code), cloud (%), day (1 or 0). Optional swell (m), pressure (mean sea-level air pressure, hPa) and seaLevel (modelled water level in metres relative to MSL). Values may be null if unavailable. Source and validity must be checked before export.</p><label>Source<input id="vw-source" placeholder="Forecast provider / issue time"></label><label>Forecast data<textarea id="vw-manual" rows="6" placeholder='[{"temp":15,"wind":12,"gust":18,"direction":315,"wave":0.9,"period":6,"code":2,"cloud":50,"day":1,"pressure":1017}, ...]'></textarea></label><button id="vw-manual-apply">Apply manual forecast</button></details>
+<p class="small">In transit, forecasts follow the imported RTZ at constant SOG. Earlier hours on the position update date use back-estimated route positions, not recorded track or observed weather. ON DP and Docked use a single fixed position for the whole forecast. Docked shows a stationary vessel with calm water and deck floodlights. When available, modelled water level replaces wave data (metres relative to global MSL, including tides and weather effects; not a harbour tide table or chart datum). Six selected times are shown in the bottom cards. Ship time offset is held constant during this forecast. Crew information only — not for navigation or operational decisions. Data: <a href="https://open-meteo.com/" target="_blank" rel="noopener">Open-Meteo</a> (when using API). Animation is illustrative, not a prediction of ship motion.</p></aside></div>`;
 shell.append(page);
 const $=id=>document.getElementById("vw-"+id);
 const canvas=$("canvas"), c=canvas.getContext("2d");
@@ -98,6 +98,7 @@ const demo=HOURLY_HOURS.map(h=>{
  const f=b.hourOffset>a.hourOffset?(h-a.hourOffset)/(b.hourOffset-a.hourOffset):0;
  const row={...a,hourOffset:h,label:hourLabel(h),code:f<.5?a.code:b.code,day:h+FORECAST_START_HOUR>=6&&h+FORECAST_START_HOUR<18?1:0};
  for(const k of ["temp","wind","gust","direction","wave","period","cloud","swell","pressure"])row[k]=a[k]+(b[k]-a[k])*f;
+ row.seaLevel=.48*Math.sin((h-2)*Math.PI/6.2); // Fictional demo only.
  return row;
 });
 let data=demo, source="DEMO • FICTIONAL WEATHER", stamp="", forecastKey="", mode="demo", active=false, playing=true, elapsed=0, last=0, busy=false, recording=false, navSnapshot=null;
@@ -174,7 +175,7 @@ function updateAutoDate(n){
 }
 function updateModeSummary(n){
  $("dp-fields").hidden=!fixedEnabled();
- $("crane-setting").hidden=!dpEnabled();$("dp-note").hidden=!dpEnabled();
+ $("crane-setting").hidden=!fixedEnabled();$("dp-note").hidden=!dpEnabled();
  $("input-mode").textContent=fixedEnabled()?"Fixed-position forecast":"Shared voyage inputs";
  $("position-heading").textContent=fixedEnabled()?"Fixed position":"Route position";
  $("inputs").textContent=n.vessel+"\n"+(fixedEnabled()?(dockedEnabled()?"DOCKED":"ON DP")+" • One position for all forecast times":n.dateLT+" "+n.timeLT+" LT • "+fmtLat(n.position.lat)+" "+fmtLon(n.position.lon)+"\nSOG "+n.sog.toFixed(1)+" kn • "+n.pts.length+" route points");
@@ -271,6 +272,7 @@ $("offset").onchange=()=>{localStorage.setItem("voyage-weather-offset-v1",$("off
 $("date").onchange=()=>{$("date").dataset.auto="0";invalidate();};
 const atmospheric=["temperature_2m","weather_code","wind_speed_10m","wind_gusts_10m","wind_direction_10m","cloud_cover","is_day","pressure_msl"];
 const marine=["wave_height","wave_period","swell_wave_height","swell_wave_direction","wave_direction"];
+const dockMarine=["sea_level_height_msl"];
 async function requestSeries(host,path,points,fields,weather){
 const p=points[0],last=points[points.length-1];
 const query=new URLSearchParams({latitude:p.lat.toFixed(5),longitude:p.lon.toFixed(5),hourly:fields.join(","),timezone:"GMT",timeformat:"unixtime",start_date:dateString(p.utc-3600000),end_date:dateString(last.utc+3600000)});
@@ -300,16 +302,16 @@ $("generate").onclick=async()=>{
  busy=true;setButtons();
  try{
  const n=snapshot(),key=signature(n),{plan,warning}=getPlan(n);showPlan(plan);
- const fixed=plan[0].stationary===true;
+ const fixed=plan[0].stationary===true,docked=dockedEnabled();
  status(fixed?"Retrieving hourly atmospheric and marine forecasts at the fixed position…":"Retrieving hourly atmospheric and marine forecasts at "+plan.length+" route positions…");
  const combine=(p,a,m)=>{
  if(a.temperature_2m===null||a.weather_code===null||a.is_day===null||a.wind_speed_10m===null)throw Error("Atmospheric forecast incomplete for "+p.label+".");
- return {...p,temp:a.temperature_2m,pressure:a.pressure_msl??null,code:a.weather_code,wind:a.wind_speed_10m,gust:a.wind_gusts_10m,direction:a.wind_direction_10m,cloud:a.cloud_cover,day:a.is_day,wave:m?.wave_height??null,period:m?.wave_period??null,swell:m?.swell_wave_height??null};
+ return {...p,temp:a.temperature_2m,pressure:a.pressure_msl??null,code:a.weather_code,wind:a.wind_speed_10m,gust:a.wind_gusts_10m,direction:a.wind_direction_10m,cloud:a.cloud_cover,day:a.is_day,wave:m?.wave_height??null,period:m?.wave_period??null,swell:m?.swell_wave_height??null,seaLevel:m?.sea_level_height_msl??null};
  };
  const result=[];
  if(fixed){
   // Fetch the entire day once per service at one position, rather than 21 times.
-  const [a,m]=await Promise.all([requestSeries("api.open-meteo.com","/v1/forecast",plan,atmospheric,true),requestSeries("marine-api.open-meteo.com","/v1/marine",plan,marine,false).catch(()=>null)]);
+  const [a,m]=await Promise.all([requestSeries("api.open-meteo.com","/v1/forecast",plan,atmospheric,true),requestSeries("marine-api.open-meteo.com","/v1/marine",plan,docked?dockMarine:marine,false).catch(()=>null)]);
   result.push(...plan.map((p,i)=>combine(p,a[i],m?.[i])));
  }else{
   const loadHour=async p=>{
@@ -323,7 +325,7 @@ $("generate").onclick=async()=>{
   }
  }
  accept(result,fixed?"Open-Meteo • hourly fixed-position forecast":"Open-Meteo • hourly route forecast",key,"api");
- status(result.length+" hourly forecasts retrieved"+(fixed?" at one fixed position":" along the route")+". Six selected times displayed. "+(result.some(s=>s.wave===null||s.period===null)?"Some marine data unavailable; shown as N/A. ":"")+warning);
+ status(result.length+" hourly forecasts retrieved"+(fixed?" at one fixed position":" along the route")+". Six selected times displayed. "+(docked?(result.some(s=>s.seaLevel===null)?"Some modelled water levels unavailable; missing values omitted. ":""):(result.some(s=>s.wave===null||s.period===null)?"Some marine data unavailable; shown as N/A. ":""))+warning);
  }catch(e){forecastKey="";status("Forecast not updated: "+(e.message||e)+". Existing preview retained; regenerate before export.");}
  finally{busy=false;setButtons();}
 };
@@ -332,7 +334,7 @@ $("manual-apply").onclick=()=>{
  const n=snapshot(),parsed=JSON.parse($("manual").value),src=$("source").value.trim();
  if(!src||!Array.isArray(parsed)||![CARD_HOURS.length,HOURLY_HOURS.length].includes(parsed.length))throw Error("Provide a source and either six selected or "+HOURLY_HOURS.length+" hourly forecast objects.");
  const {plan,warning}=getPlan(n,parsed.length===HOURLY_HOURS.length?HOURLY_HOURS:CARD_HOURS);
- const bounds={temp:[-90,65],wind:[0,200],gust:[0,250],direction:[0,360],wave:[0,40],period:[0,40],code:[0,99],cloud:[0,100],day:[0,1],swell:[0,40],pressure:[800,1100]};
+ const bounds={temp:[-90,65],wind:[0,200],gust:[0,250],direction:[0,360],wave:[0,40],period:[0,40],code:[0,99],cloud:[0,100],day:[0,1],swell:[0,40],pressure:[800,1100],seaLevel:[-20,20]};
  const result=parsed.map((s,i)=>{const v={};for(const [k,[lo,hi]] of Object.entries(bounds)){const x=s?.[k];if(x==null){if(k==="day"||k==="code"||k==="temp")throw Error("Missing "+k+" in period "+(i+1));v[k]=null;continue;}if(typeof x!=="number"||!Number.isFinite(x)||x<lo||x>hi||(k==="day"&&![0,1].includes(x))||(k==="code"&&!Number.isInteger(x)))throw Error("Invalid "+k+" in period "+(i+1));v[k]=x;}return {...plan[i],...v};});
  showPlan(plan);accept(result,(result.length===HOURLY_HOURS.length?"Manual hourly • ":"Manual six-point • ")+src,signature(n),"manual");status("Manual forecast loaded. Verify validity. "+warning);
  }catch(e){status("Manual forecast not loaded: "+e.message);}
@@ -491,19 +493,19 @@ const SHIP_ART_WIDTH=620;
 const SHIP_ART_SCALE=SHIP_ART_WIDTH/SHIP_ART_CROP.w;
 const SHIP_ART_LEFT=5, SHIP_ART_BOTTOM=244;
 // Deterministic cycle: preview, pause, seek and export use the same timeline.
-function cranePose(progress,angle=55){
+function cranePose(progress,angle=55,docked=false){
  const smooth=(a,b)=>{const t=clampV((progress-a)/(b-a),0,1);return t*t*(3-2*t);};
  const lift=smooth(.08,.27)*(1-smooth(.79,.94));
  if(lift<=0)return null;
- const lower=smooth(.35,.52)*(1-smooth(.60,.74));
- return {lift,angle:angle*Math.PI/180*lift,yaw:0,lower,wheelAngle:-lower*Math.PI*4,
+ const lower=smooth(.35,.52)*(1-smooth(.60,.74))*(docked?.5:1);
+ return {lift,angle:angle*Math.PI/180*lift,yaw:0,lower,docked,wheelAngle:-lower*Math.PI*4,
   hookOpacity:smooth(.29,.34)*(1-smooth(.74,.79))};
 }
 function dpSceneEnabled(){return dpEnabled()&&(mode==="demo"||data[0]?.stationary===true);}
 function activeCrane(progress){
- if(!dpSceneEnabled())return null;
+ if(!dpSceneEnabled()&&!dockedEnabled())return null;
  const setting=(id,def,min,max)=>{const raw=$(id).value;return clampV(raw!==""&&Number.isFinite(Number(raw))?Number(raw):def,min,max);};
- return cranePose(progress,setting("crane-angle",55,25,55));
+ return cranePose(progress,setting("crane-angle",55,25,55),dockedEnabled());
 }
 // Reuse the original lattice-boom artwork. Its pivot and the new cable
 // anchors are projected in ship coordinates; the IMECA tower never rotates.
@@ -565,7 +567,7 @@ function movingCrane(night,pose,toX,toY,scale){
  // below the waterline and is clipped, never drawn through the foreground sea.
  if(hookOpacity>0){
   c.globalAlpha=hookOpacity;
-  const water=705, hookY=tip[1]+30+(water+74-tip[1]-30)*lower;
+  const water=705,targetY=pose.docked?water:water+74, hookY=tip[1]+30+(targetY-tip[1]-30)*lower;
   c.save();c.beginPath();c.rect(-500,-1200,3500,water+1200);c.clip();
   line(tip,[tip[0],hookY],"#39434c",3.5);
   const x=tip[0],y=hookY;
@@ -713,7 +715,7 @@ function dpDaySignal(night,toX,toY,scale){
 }
 // Docked night: directed white work lights, with small red aviation beacons.
 // Positions are anchored to the original artwork, not the canvas viewport.
-function dockLighting(night,toX,toY,scale){
+function dockLighting(night,toX,toY,scale,crane=null){
  const intensity=clampV((night-.08)/.82,0,1);
  if(intensity<=0)return;
  c.save();c.translate(toX(0),toY(0));c.scale(scale,scale);
@@ -742,28 +744,35 @@ function dockLighting(night,toX,toY,scale){
   }
   c.restore();
  }
- // Floodlights below the horizontal lattice boom light the working deck.
+ // The lights attached to the lattice boom must move with it during luffing.
+ const boomPoint=(x,y)=>{
+  const angle=crane?.angle||0,dx=x-1830,dy=y-438;
+  return [1830+dx*Math.cos(angle)-dy*Math.sin(angle),438+dx*Math.sin(angle)+dy*Math.cos(angle)];
+ };
  const deck=[
-  [902,485,1100,608,90],[1076,445,1175,610,83],
-  [1322,452,1365,613,82],[1539,451,1515,613,87],
-  [1768,451,1658,608,83],[1870,489,2035,603,80]
+  [902,485,1100,608,90],[1750,499,1658,608,83],[1870,489,2035,603,80]
  ];
- // Upward work lamps wash the IMECA structure and the lattice boom.
- const structure=[
-  [1142,590,1232,350,55],[1117,481,1232,225,60],
-  [1109,350,1239,122,50],[1122,250,1231,43,38],
-  [1350,590,1360,408,53],[1597,593,1617,409,55],
-  [1840,585,1879,276,51]
- ];
+ for(const [x,y,tx,ty,w] of [[1076,445,1175,610,83],[1322,452,1365,613,82],[1539,451,1515,613,87]]){
+  const [bx,by]=boomPoint(x,y);
+  deck.push([bx,by,bx+(tx-x),ty,w]);
+ }
+ // Only the remaining tower-mounted projectors; the four red-marked
+ // deck/pedestal uplights have been removed.
+ const structure=[[1117,481,1232,225,60],[1109,350,1239,122,50],[1122,250,1231,43,38]];
  for(const [x,y,tx,ty,w] of deck)flood(x,y,tx,ty,w,1);
  for(const [x,y,tx,ty,w] of structure)flood(x,y,tx,ty,w,.9);
- // A restrained diffuse spill at the decks, platforms and truss.
- for(const [x,y,r] of [[1130,596,94],[1360,597,90],[1530,597,88],[1660,597,90],[2030,602,85],[1237,300,88],[1230,125,61],[1360,419,65],[1615,420,65]]){
+ // A restrained diffuse spill at the decks and platforms.
+ for(const [x,y,r] of [[1130,596,94],[1360,597,90],[1530,597,88],[1660,597,90],[2030,602,85],[1237,300,88],[1230,125,61]]){
   const g=c.createRadialGradient(x,y,0,x,y,r);
   g.addColorStop(0,"#ecfaff33");g.addColorStop(1,"#ecfaff00");circle(x,y,r,g);
  }
  for(const [x,y] of [...deck,...structure]){
   rect(x-6,y-3,12,6,"#dce7ec",2);glow(x,y,34,"#f4fcff",5);
+ }
+ // Three round white lamps along the marked upper edge of the boom.
+ for(const [x,y] of [[1076,398],[1327,394],[1546,394]]){
+  const [bx,by]=boomPoint(x,y);
+  circle(bx,by,7,"#dce7ec");glow(bx,by,35,"#f4fcff",6);
  }
  // Single steady red aircraft-warning lights on the two highest structures.
  glow(1236,13,39,"#ff343b",6);
@@ -772,7 +781,7 @@ function dockLighting(night,toX,toY,scale){
 }
 function ship(night,crane=null,dpProgress=null,docked=false){
  if(!assetAvailable(shipArt)){fallbackShip(night,docked);return;}
- if(docked){crane=null;dpProgress=null;}
+ if(docked){dpProgress=null;}
  const {x:sx,y:sy,w:sw,h:sh}=SHIP_ART_CROP;
  const scale=SHIP_ART_SCALE,dx=SHIP_ART_LEFT,dy=SHIP_ART_BOTTOM-sh*scale;
  const toX=x=>dx+(x-sx)*scale,toY=y=>dy+(y-sy)*scale;
@@ -861,7 +870,7 @@ function ship(night,crane=null,dpProgress=null,docked=false){
   c.fillStyle="#d8bd76";c.fill();
  }
  c.restore();
- if(docked){dockLighting(night,toX,toY,scale);return;}
+ if(docked){dockLighting(night,toX,toY,scale,crane);return;}
  // Only the retained white masthead / helideck and red port-side lights.
  function lantern(px,py,core,halo,r){
   const x=toX(px),y=toY(py);
@@ -1192,6 +1201,21 @@ function periodName(h){
  const hour=FORECAST_START_HOUR+h;
  return hour<6?"EARLY MORNING":hour<12?"MORNING":hour<16?"MIDDAY":hour<20?"AFTERNOON":hour<24?"EVENING":"NIGHT";
 }
+function waterLevelText(v){
+ if(!Number.isFinite(v))return "N/A";
+ const m=Math.abs(v)<.005?0:v;
+ return (m>0?"+":"")+m.toFixed(2)+" m";
+}
+function waterLevelTrend(rows,s,b){
+ let a=s,next=b;
+ if(a===next){
+  const i=rows.indexOf(s);if(i<=0)return null;
+  a=rows[i-1];next=s;
+ }
+ if(!Number.isFinite(a.seaLevel)||!Number.isFinite(next.seaLevel)||next.hourOffset<=a.hourOffset)return null;
+ const rate=(next.seaLevel-a.seaLevel)/(next.hourOffset-a.hourOffset);
+ return Math.abs(rate)<.015?"Steady":rate>0?"Rising":"Falling";
+}
 function draw(ms){
 const duration=Number($("duration").value)*1000,t=ms/1000;
 const {s,b,f,cardIndex,clock,hold}=timelineSample(data,ms/duration);
@@ -1332,11 +1356,18 @@ text(heading,30,66,34,ink,750,"left",360);
 text("Air pressure: "+(Number.isFinite(s.pressure)?numText(s.pressure)+" hPa":"N/A"),30,92,15,muted,500,"left",356);
 text(numText(s.temp)+"°",28,169,72,ink,750);text("Air temperature",32,192,15,muted,500);
 // Reserve separate metric columns inside the left information area.
-const metrics=[
- {value:windText(s),label:"WIND",x:30,width:118},
+const metrics=[{value:windText(s),label:"WIND",x:30,width:118}];
+const hasLevel=docked&&data.some(row=>Number.isFinite(row.seaLevel));
+if(docked){
+ if(hasLevel){
+  if(Number.isFinite(s.seaLevel))metrics.push({value:waterLevelText(s.seaLevel),label:"WATER LEVEL MSL",x:160,width:106});
+  const trend=waterLevelTrend(data,s,b);
+  if(trend)metrics.push({value:trend,label:"LEVEL TREND",x:270,width:96});
+ }
+}else metrics.push(
  {value:numText(s.wave,1)+(Number.isFinite(s.wave)?" m":""),label:"SIG. WAVES",x:160,width:98},
  {value:numText(s.period)+(Number.isFinite(s.period)?" sec":""),label:"WAVE PERIOD",x:270,width:96}
-];
+);
 for(const {value,label,x,width} of metrics){
  c.font="750 22px Segoe UI, Arial, sans-serif";
  const measured=c.measureText(String(value)).width;
@@ -1344,7 +1375,7 @@ for(const {value,label,x,width} of metrics){
  text(value,x,247,size,"#fff",750,"left",width);
  text(label,x,264,10,"#d1e5ef",600,"left",width);
 }
-text("Gusts "+(Number.isFinite(s.gust)?numText(s.gust)+" kn":"N/A")+"  ·  Swell "+(Number.isFinite(s.swell)?numText(s.swell,1)+" m":"N/A"),30,287,12,"#d1e5ef",500,"left",360);
+text("Gusts "+(Number.isFinite(s.gust)?numText(s.gust)+" kn":"N/A")+(docked?(hasLevel?"  ·  Modelled tide + weather":""):"  ·  Swell "+(Number.isFinite(s.swell)?numText(s.swell,1)+" m":"N/A")),30,287,12,"#d1e5ef",500,"left",360);
 c.restore();
 rect(0,359,900,3,"#c7dce6");rect(12,359,CARD_SPAN*progress,3,"#168fae");
 // Six evenly sized cards; keep the icon and temperature in separate columns.
@@ -1360,7 +1391,9 @@ for(let j=0;j<CARD_HOURS.length;j++){
  icon(ss,x+34,417,16);
  text(numText(ss.temp)+"°",x+cardW-10,430,27,"#17394f",750,"right",cardW-73);
  text(windText(ss),x+10,450,13,"#36576d",500,"left",cardW-20);
- text("Waves "+(Number.isFinite(ss.wave)?numText(ss.wave,1)+" m":"N/A"),x+10,466,13,"#36576d",500,"left",cardW-20);
+ if(docked){
+  if(Number.isFinite(ss.seaLevel))text("Level "+waterLevelText(ss.seaLevel)+" MSL",x+10,466,12,"#36576d",500,"left",cardW-20);
+ }else text("Waves "+(Number.isFinite(ss.wave)?numText(ss.wave,1)+" m":"N/A"),x+10,466,13,"#36576d",500,"left",cardW-20);
 }
 text(mode==="demo"?source:source+" · Retrieved "+stamp.slice(0,16).replace("T"," ")+" UTC",20,491,10,"#526e80",500,"left",580);
 text("CREW INFORMATION ONLY",880,491,10,"#526e80",600,"right");
