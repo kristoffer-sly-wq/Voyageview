@@ -1472,7 +1472,7 @@ if(docked){
  if(hasLevel){
   if(Number.isFinite(s.seaLevel))metrics.push({value:waterLevelText(s.seaLevel),label:"WATER LEVEL MSL",x:160,width:106});
   const trend=waterLevelTrend(data,s,b);
-  if(trend)metrics.push({value:trend,label:"LEVEL TREND",x:270,width:96});
+  if(trend)metrics.push({value:trend,label:"TIDE TREND",x:270,width:96});
  }
 }else metrics.push(
  {value:numText(s.wave,1)+(Number.isFinite(s.wave)?" m":""),label:"SIG. WAVES",x:160,width:98},
