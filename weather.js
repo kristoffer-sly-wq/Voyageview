@@ -703,21 +703,14 @@ function deckGear(night,progress,toX,toY,scale){
   circle(0,0,30,"#194b78");circle(0,0,19,"#142c3c");circle(0,0,8,"#5a829b");
   c.restore();
  }
- // Yellow product follows the reel, the orange guide and the tower.
- // Markings move along the actual curve with the reel's circumferential travel.
- c.lineCap="round";c.lineJoin="round";c.beginPath();
- c.moveTo(1502,593);c.bezierCurveTo(1465,575,1436,554,1406,547);
- c.quadraticCurveTo(1369,534,1350,486);
- c.bezierCurveTo(1319,441,1312,388,1323,346);
- c.bezierCurveTo(1331,297,1358,245,1370,194);
- c.quadraticCurveTo(1377,163,1367,138);
- strokeDpCable(travel);
  }
- // Orange inclined cable-handling unit, based on the circled reference photo.
- // It sits forward of the reels and is not part of the crane.
- poly([[1338,619],[1338,522],[1378,507],[1394,619]],"#c6541b");
- poly([[1338,541],[1370,529],[1370,605],[1338,605]],"#ef7725");
+ // Orange inclined cable-handling unit: lower the guide head while keeping
+ // its pedestal and foot planted on the deck.
+ const guideDrop=24;
+ poly([[1338,619],[1338,522+guideDrop],[1378,507+guideDrop],[1394,619]],"#c6541b");
+ poly([[1338,541+guideDrop],[1370,529+guideDrop],[1370,605],[1338,605]],"#ef7725");
  rect(1329,609,74,13,"#af4015",2);
+ c.save();c.translate(0,guideDrop);
  poly([[1315,458],[1328,449],[1408,525],[1418,552],[1395,559],[1310,479]],"#a6471c");
  poly([[1320,449],[1415,531],[1400,547],[1308,468]],"#f78a29");
  line([1321,461],[1401,536],"#ffbf57",8);
@@ -725,9 +718,19 @@ function deckGear(night,progress,toX,toY,scale){
   circle(x,y,6,"#733e2c");
  }
  circle(1402,542,11,"#944016");circle(1402,542,5,"#2c363c");
- // Continue the moving yellow cable across the guide's roller only during DP.
- if(onDP){c.beginPath();c.moveTo(1430,552);c.quadraticCurveTo(1412,547,1402,542);
- c.quadraticCurveTo(1378,532,1357,501);strokeDpCable(travel+65);}
+ c.restore();
+ // One continuous yellow cable from reel to the lowered guide roller and
+ // up the tower, rendered in front of the guide with uninterrupted markings.
+ if(onDP){
+  c.lineCap="round";c.lineJoin="round";c.beginPath();
+  c.moveTo(1502,593);
+  c.bezierCurveTo(1465,581,1430,552+guideDrop,1402,542+guideDrop);
+  c.quadraticCurveTo(1378,532+guideDrop,1357,501+guideDrop);
+  c.bezierCurveTo(1325,469+guideDrop,1312,388+guideDrop*.4,1323,346);
+  c.bezierCurveTo(1331,297,1358,245,1370,194);
+  c.quadraticCurveTo(1377,163,1367,138);
+  strokeDpCable(travel);
+ }
  // Permanent low green hatch coaming in the near deck layer. Render after
  // deck equipment but before the original white railing and red hull.
  rect(1358,602,240,23,"#42692e");
