@@ -261,8 +261,9 @@ const nowLocal=now+off*hourMs;
 const base=fixedEnabled()?nowLocal:localMs(n.dateLT,n.timeLT);
 if(!Number.isFinite(base))throw Error("Check the voyage position update date and time.");
 const selectedStart=localMs(date,date>dateString(nowLocal)?hourLabel(0):"00:00");
-// Transit follows the recorded fix time; fixed-position modes follow ship time.
-const first=Math.max(selectedStart,Math.ceil(base/interval)*interval);
+// Keep the most recent slot for one hour, then advance to the next one.
+const cutoff=Math.max(nowLocal,base)-hourMs;
+const first=Math.max(selectedStart,Math.ceil(cutoff/interval)*interval);
 const labelAt=lt=>new Date(lt).toISOString().slice(11,16);
 if(fixedEnabled()){
  const pos=fixedPosition();
