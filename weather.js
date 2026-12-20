@@ -46,6 +46,14 @@ const HOURLY_HOURS=Array.from({length:FORECAST_END_OFFSET+1},(_,h)=>h);
 // Twenty hours of forecast time plus a three-hour-equivalent final hold.
 const TIMELINE_HOURS=FORECAST_END_OFFSET+3;
 const hourLabel=h=>String((FORECAST_START_HOUR+h)%24).padStart(2,"0")+":00";
+function cardOffsets(firstHour){
+ const next=4-firstHour%4;
+ return [0,...Array.from({length:5},(_,i)=>next+i*4)];
+}
+function forecastCards(rows){
+ return rows.filter((row,i)=>i===0||Number(row.label.slice(0,2))%4===0);
+}
+function timelineHours(rows){return rows.at(-1).hourOffset+3;}
 // Signed UTC offset, not the opposite-signed nautical zone description.
 // Whole-hour choices are listed first; fractional choices remain available.
 function parseOffset(value){
@@ -252,19 +260,20 @@ for(const [id,on] of [["voyage",!weather],["weather",weather]]){$(id).classList.
 if(!weather)render();else{last=VVClock.now();draw(elapsed);}
 }
 $("voyage").onclick=()=>switchTab(false);$("weather").onclick=()=>switchTab(true);
-function getPlan(n,hours=HOURLY_HOURS,now=Date.now()){
+function getPlan(n,hours,now=Date.now()){
 const off=readOffset(), date=forecastDate();
 if(!Number.isFinite(off)||off<-12||off>14)throw Error("Select the vessel's UTC offset.");
 if(!date)throw Error("Enter a valid forecast day in DD.MM.YY format.");
-const hourMs=3600000, interval=4*hourMs;
+const hourMs=3600000;
 const nowLocal=now+off*hourMs;
 const base=fixedEnabled()?nowLocal:localMs(n.dateLT,n.timeLT);
 if(!Number.isFinite(base))throw Error("Check the voyage position update date and time.");
 const selectedStart=localMs(date,date>dateString(nowLocal)?hourLabel(0):"00:00");
-// Keep the most recent slot for one hour, then advance to the next one.
-const cutoff=Math.max(nowLocal,base)-hourMs;
-const first=Math.max(selectedStart,Math.ceil(cutoff/interval)*interval);
+const first=Math.max(selectedStart,Math.round(Math.max(nowLocal,base)/hourMs)*hourMs);
+const firstHour=new Date(first).getUTCHours();
+const finalOffset=cardOffsets(firstHour).at(-1);
 const labelAt=lt=>new Date(lt).toISOString().slice(11,16);
+hours??=Array.from({length:finalOffset+1},(_,h)=>h);
 if(fixedEnabled()){
  const pos=fixedPosition();
  return {plan:hours.map(h=>{
@@ -305,7 +314,7 @@ const plan=hours.map(h=>{
 function showPlan(plan){
 const fixed=plan[0]?.stationary;
 $("past-note").hidden=!plan.some(p=>p.earlier);
-$("positions").replaceChildren(...(fixed?plan.slice(0,1):plan.filter(p=>CARD_HOURS.includes(p.hourOffset))).map(p=>{const tr=document.createElement("tr");for(const v of [fixed?"All times":p.label+(p.earlier?" *":""),fmtLat(p.lat)+" "+fmtLon(p.lon),p.dist.toFixed(0)]){const td=document.createElement("td");td.textContent=v;tr.append(td);}return tr;}));
+$("positions").replaceChildren(...(fixed?plan.slice(0,1):forecastCards(plan)).map(p=>{const tr=document.createElement("tr");for(const v of [fixed?"All times":p.label+(p.earlier?" *":""),fmtLat(p.lat)+" "+fmtLon(p.lon),p.dist.toFixed(0)]){const td=document.createElement("td");td.textContent=v;tr.append(td);}return tr;}));
 }
 function invalidate(){
 if(mode!=="demo")status("Settings changed. Generate a new forecast before export.");
@@ -371,8 +380,10 @@ for(const id of ["generate","play","png","video","pause","offset","date","date-o
 for(const b of page.querySelectorAll("[data-scene]"))b.disabled=busy||recording;
 }
 function updateSceneButtons(rows){
- for(const button of page.querySelectorAll("[data-scene]")){
-  const row=rows.find(p=>p.hourOffset===Number(button.dataset.scene));
+ const cards=forecastCards(rows);
+ for(const [index,button] of Array.from(page.querySelectorAll("[data-scene]")).entries()){
+  const row=cards[index];
+  button.dataset.scene=String(row.hourOffset);
   button.textContent=row.label;
   button.title=row.date?displayDate(row.date):"";
  }
@@ -396,7 +407,7 @@ $("generate").onclick=async()=>{
  };
  const result=[];
  if(fixed){
-  // Fetch the entire day once per service at one position, rather than 21 times.
+  // Fetch the full forecast window once per service at the fixed position.
   const [a,m]=await Promise.all([requestSeries("api.open-meteo.com","/v1/forecast",plan,atmospheric,true),requestSeries("marine-api.open-meteo.com","/v1/marine",plan,docked?dockMarine:marine,false).catch(()=>null)]);
   result.push(...plan.map((p,i)=>combine(p,a[i],m?.[i])));
  }else{
@@ -951,7 +962,7 @@ function workLighting(night,toX,toY,scale,crane=null,atmosphere=null){
 function snowCoverAt(rows,clock){
  let amount=0;
  for(let j=0;j<rows.length;j++){
-  const scene=rows[j], end=rows[j+1]?.hourOffset??TIMELINE_HOURS;
+  const scene=rows[j], end=rows[j+1]?.hourOffset??timelineHours(rows);
   const span=clampV(clock-scene.hourOffset,0,end-scene.hourOffset);
   if(!span)break;
   const temp=scene.temp;
@@ -1127,7 +1138,7 @@ function solarScene(s,b,f,hold=0){
     const ha=(hour-12)*Math.PI/12;
     elevation=Math.asin(clampV(Math.sin(lat)*Math.sin(decl)+Math.cos(lat)*Math.cos(decl)*Math.cos(ha),-1,1))*180/Math.PI;
   }else{
-    hour=(FORECAST_START_HOUR+s.hourOffset+(b.hourOffset-s.hourOffset)*f)%24;
+    hour=(Number(s.label.slice(0,2))+(b.hourOffset-s.hourOffset)*f)%24;
     elevation=48*Math.sin((hour-6)*Math.PI/12);
   }
   const smooth=x=>{x=clampV(x,0,1);return x*x*(3-2*x);};
@@ -1292,8 +1303,9 @@ function drawBowSpray(impact,age,height,wind,night){
 // current speed by elapsed time. This avoids clouds jumping backwards and
 // wave phases resetting when the forecast changes or a scene is selected.
 function motionAt(rows,ms,duration){
- const clock=clampV(ms/duration,0,1)*TIMELINE_HOURS;
- const secondsPerHour=duration/1000/TIMELINE_HOURS;
+ const runHours=timelineHours(rows);
+ const clock=clampV(ms/duration,0,1)*runHours;
+ const secondsPerHour=duration/1000/runHours;
  const speed=s=>2+Math.max(0,Number.isFinite(s.wind)?s.wind:0)*.85;
  const frequency=(period,fallback)=>2*Math.PI*2.5/clampV(period>0?period:fallback,3,22);
  const windFrequency=s=>frequency(s.windWavePeriod,s.period>0?s.period:8);
@@ -1365,9 +1377,9 @@ function icon(s,x,y,r){
 function christmasSeason(date){
  return typeof date==="string"&&/^\d{4}-12-(0[1-9]|1\d|2[0-6])$/.test(date);
 }
-function christmasProgress(clock,date,enabled,midnight=FORECAST_END_OFFSET){
+function christmasProgress(clock,date,enabled,midnight=FORECAST_END_OFFSET,runHours=TIMELINE_HOURS){
  // Retain the original flight duration (about 8.6 seconds per 60-second video).
- const span=TIMELINE_HOURS/7,start=midnight-span;
+ const span=runHours/7,start=midnight-span;
  if(!enabled||!christmasSeason(date)||clock<start||clock>=midnight)return null;
  return (clock-start)/span;
 }
@@ -1447,8 +1459,8 @@ function drawFlyingReindeer(j,flightTime,night){
  stroke("M-4 -11 L-1 6","#8f343d",2.5);
  stroke("M-4 -11 L-1 6","#d9a85b",.65);
 }
-function drawChristmasFlyby(clock,night,t,date,midnight){
- const p=christmasProgress(clock,date,$("christmas").checked,midnight);
+function drawChristmasFlyby(clock,night,t,date,midnight,runHours){
+ const p=christmasProgress(clock,date,$("christmas").checked,midnight,runHours);
  if(p===null)return;
  // Left to right, a small distant sleigh above the ship. All elements share
  // a transform so reindeer, harness and sleigh remain a single moving team.
@@ -1480,26 +1492,27 @@ function drawChristmasFlyby(clock,night,t,date,midnight){
  circle(65,-8,2,"#f3e7d2");
  c.restore();
 }
-function timelineSample(rows,progress){
- const rawClock=clampV(progress,0,1)*TIMELINE_HOURS;
+function timelineSample(rows,progress,cards=forecastCards(rows)){
+ const end=rows.at(-1).hourOffset, runHours=timelineHours(rows);
+ const rawClock=clampV(progress,0,1)*runHours;
  const clock=Math.abs(rawClock-Math.round(rawClock))<1e-9?Math.round(rawClock):rawClock;
- const h=Math.min(FORECAST_END_OFFSET,clock);
+ const h=Math.min(end,clock);
  let index=rows.length-1;
  for(let j=0;j<rows.length-1;j++){if(h<rows[j+1].hourOffset){index=j;break;}}
  const s=rows[index],b=rows[Math.min(index+1,rows.length-1)];
  const f=b.hourOffset>s.hourOffset?clampV((h-s.hourOffset)/(b.hourOffset-s.hourOffset),0,1):0;
  let cardIndex=0;
- for(let j=0;j<CARD_HOURS.length;j++)if(h>=CARD_HOURS[j])cardIndex=j;
- return {s,b,f,cardIndex,clock,hold:clampV((clock-FORECAST_END_OFFSET)/(TIMELINE_HOURS-FORECAST_END_OFFSET),0,1)};
+ for(let j=0;j<cards.length;j++)if(h>=cards[j].hourOffset)cardIndex=j;
+ return {s,b,f,cardIndex,clock,hold:clampV((clock-end)/(runHours-end),0,1)};
 }
-// Equal four-hour card intervals, with a hold at the final forecast time.
+// Equal card widths, using the actual time between the card forecasts.
 const CARD_SPAN=876,CARD_GAP=4;
 const CARD_WIDTH=(CARD_SPAN-CARD_GAP*(CARD_HOURS.length-1))/CARD_HOURS.length;
-function cardProgress(clock,cardIndex){
- const start=CARD_HOURS[cardIndex];
- const end=CARD_HOURS[cardIndex+1]??TIMELINE_HOURS;
+function cardProgress(clock,cardIndex,cards,runHours){
+ const start=cards[cardIndex].hourOffset;
+ const end=cards[cardIndex+1]?.hourOffset??runHours;
  const left=cardIndex*(CARD_WIDTH+CARD_GAP);
- const width=cardIndex===CARD_HOURS.length-1?CARD_WIDTH:CARD_WIDTH+CARD_GAP;
+ const width=cardIndex===cards.length-1?CARD_WIDTH:CARD_WIDTH+CARD_GAP;
  return clampV((left+width*clampV((clock-start)/(end-start),0,1))/CARD_SPAN,0,1);
 }
 function periodName(label){
@@ -1629,7 +1642,7 @@ function lightningAt(rows,scene,clock,duration){
  if(scene.code<95)return null;
  let start=rows.indexOf(scene);
  while(start>0&&rows[start-1].code>=95)start--;
- const since=Math.max(0,clock-rows[start].hourOffset)*duration/1000/TIMELINE_HOURS;
+ const since=Math.max(0,clock-rows[start].hourOffset)*duration/1000/timelineHours(rows);
  const phase=since%LIGHTNING_INTERVAL;
  if(phase>=.65)return null;
  const pulse=Math.floor(since/LIGHTNING_INTERVAL);
@@ -1746,8 +1759,9 @@ function drawRainRings(t,rain,height,night,surface){
 function draw(ms){
  if(canvas.width!==1920||canvas.height!==1080){canvas.width=1920;canvas.height=1080;}
 const duration=Number($("duration").value)*1000,t=ms/1000;
-const {s,b,f,cardIndex,clock,hold}=timelineSample(data,ms/duration);
-const progress=cardProgress(clock,cardIndex);
+const cards=forecastCards(data),runHours=timelineHours(data);
+const {s,b,f,cardIndex,clock,hold}=timelineSample(data,ms/duration,cards);
+const progress=cardProgress(clock,cardIndex,cards,runHours);
 const w=weatherKind(s),wb=weatherKind(b);
 // Interpolate between hourly forecast samples.
 const transition=f*f*(3-2*f);
@@ -1846,7 +1860,7 @@ drawLightning(lightningAt(data,s,clock,duration),stormClouds);
 const midnight=data.find(row=>row.hourOffset>0&&row.label==="00:00");
 if(midnight){
  const christmasDate=midnight.date?dateString(localMs(midnight.date,"00:00")-86400000):forecastDate()||navSnapshot?.dateLT;
- drawChristmasFlyby(clock,night,t,christmasDate,midnight.hourOffset);
+ drawChristmasFlyby(clock,night,t,christmasDate,midnight.hourOffset,runHours);
 }
 if(weather.night<1&&weather.rain<1){c.save();c.globalAlpha=(1-weather.night)*(1-weather.rain)*(1-weather.snow);c.translate(Math.sin(t*.25)*35,Math.sin(t*.5)*4);stroke("M490 113Q500 108 509 117Q518 108 528 113M535 132Q542 128 548 134Q554 127 561 132","#eaf4f5",2);c.restore();}
 const shadow=seaShadowPaint(seaShadows);
@@ -1979,8 +1993,8 @@ c.restore();
 rect(0,359,900,3,"#c7dce6");rect(12,359,CARD_SPAN*progress,3,"#168fae");
 // Six evenly sized cards; keep the icon and temperature in separate columns.
 const cardGap=CARD_GAP,cardW=CARD_WIDTH;
-for(let j=0;j<CARD_HOURS.length;j++){
- const x=12+j*(cardW+cardGap),ss=data.find(v=>v.hourOffset===CARD_HOURS[j]);
+for(let j=0;j<cards.length;j++){
+ const x=12+j*(cardW+cardGap),ss=cards[j];
  const selected=j===cardIndex;
  if(ss.label==="00:00"&&ss.date){
   const [year,month,day]=ss.date.split("-");
@@ -2001,12 +2015,12 @@ for(let j=0;j<CARD_HOURS.length;j++){
 text(mode==="demo"?source:source+" · Retrieved "+stamp.slice(0,16).replace("T"," ")+" UTC",20,491,10,"#526e80",500,"left",580);
 text("CREW INFORMATION ONLY",880,491,10,"#526e80",600,"right");
 if(s.date)text((s.stationary?"Fixed position ":s.earlier?"Estimated earlier position ":"Predicted ")+fmtLat(s.lat)+" "+fmtLon(s.lon),880,503,9,"#526e80",500,"right");
-$("bar").style.width=(progress*100)+"%";page.querySelectorAll("[data-scene]").forEach(el=>el.classList.toggle("active",Number(el.dataset.scene)===CARD_HOURS[cardIndex]));
+$("bar").style.width=(progress*100)+"%";page.querySelectorAll("[data-scene]").forEach(el=>el.classList.toggle("active",Number(el.dataset.scene)===cards[cardIndex].hourOffset));
 }
 function tick(now){const dt=Math.min(100,Math.max(0,now-last));last=now;if(active&&!recording){if(playing)elapsed=(elapsed+dt)%(Number($("duration").value)*1000);draw(elapsed);}requestAnimationFrame(tick);}
 $("play").onclick=()=>{elapsed=0;playing=true;last=VVClock.now();$("pause").textContent="Pause";};
 $("pause").onclick=()=>{playing=!playing;$("pause").textContent=playing?"Pause":"Play";last=VVClock.now();};
-page.querySelectorAll("[data-scene]").forEach(btn=>btn.onclick=()=>{elapsed=Number(btn.dataset.scene)/TIMELINE_HOURS*Number($("duration").value)*1000;playing=false;$("pause").textContent="Play";draw(elapsed);});
+page.querySelectorAll("[data-scene]").forEach(btn=>btn.onclick=()=>{elapsed=Number(btn.dataset.scene)/timelineHours(data)*Number($("duration").value)*1000;playing=false;$("pause").textContent="Play";draw(elapsed);});
 $("duration").onchange=()=>{elapsed=0;};
 function ready(){
 if(mode==="demo")throw Error("Generate a real forecast before exporting.");
