@@ -1006,6 +1006,13 @@ function ship(night,crane=null,dpProgress=null,docked=false,atmosphere=null){
   c.beginPath();c.moveTo(...pane[0]);for(const pt of pane.slice(1))c.lineTo(...pt);c.closePath();
   c.fillStyle="#d8bd76";c.fill();
  }
+ // Light only selected accommodation windows. The dark window frames
+ // remain visible around each warm pane, and the pattern stays fixed.
+ for(const [x,y,level] of [[375,478,.70],[459,450,.53],[498,478,.87],
+  [618,478,.64],[781,424,.72],[881,478,.56]]){
+  c.globalAlpha=alpha*level;
+  rect(x-6,y-4.5,12,9,"#ffe2a0",1.3);
+ }
  c.restore();
  // In DP, draw the same working lights before the navigation signals, so
  // the existing lantern cores remain clearly visible above their glow.
@@ -1471,6 +1478,35 @@ function drawDockedWaterForeground(night,tide){
 }
 // Seconds between lightning flashes during thunderstorms (each flash lasts 0.65 s).
 const LIGHTNING_INTERVAL=3.4;
+function lightningAt(rows,scene,clock,duration){
+ if(scene.code<95)return null;
+ let start=rows.indexOf(scene);
+ while(start>0&&rows[start-1].code>=95)start--;
+ const since=Math.max(0,clock-rows[start].hourOffset)*duration/1000/TIMELINE_HOURS;
+ const phase=since%LIGHTNING_INTERVAL;
+ if(phase>=.65)return null;
+ return {phase,strike:start+Math.floor(since/LIGHTNING_INTERVAL)};
+}
+function drawLightning(flash){
+ if(!flash)return;
+ const {phase,strike}=flash;
+ const zone=(strike*2+2)%5;
+ const x=100+zone*175+(particleSeed(strike,41)-.5)*65;
+ const y=30+particleSeed(strike,42)*90;
+ const glow=Math.exp(-phase*7);
+ c.save();
+ c.beginPath();c.rect(0,-44,900,258);c.clip();
+ c.translate(x,y);
+ c.globalAlpha=glow*.42;
+ const light=c.createRadialGradient(0,20,5,0,20,170);
+ light.addColorStop(0,"#d9e8ff");
+ light.addColorStop(1,"#d9e8ff00");
+ rect(-170,-150,340,340,light);
+ c.globalAlpha=glow;
+ c.scale(strike%2===0?1:-1,.75+particleSeed(strike,43)*.35);
+ stroke("M0 0L-21 36L-7 32L-32 74L-19 69L-42 107M-21 36L-39 54L-36 71","#fff0bd",3.1);
+ c.restore();
+}
 function draw(ms){
  if(canvas.width!==1920||canvas.height!==1080){canvas.width=1920;canvas.height=1080;}
 const duration=Number($("duration").value)*1000,t=ms/1000;
@@ -1517,8 +1553,8 @@ c.save();c.beginPath();c.rect(0,0,900,359);c.clip();c.translate(0,44);
 const skyGradient=c.createLinearGradient(0,-44,0,214);
 skyGradient.addColorStop(0,colors[0]);skyGradient.addColorStop(.55,colors[1]);skyGradient.addColorStop(1,colors[4]);
 rect(0,-44,900,359,skyGradient);
-if(weather.night>0){
- c.save();c.globalAlpha=weather.night*(1-weather.cloud*.9);
+if(weather.night>0&&s.code!==3){
+ c.save();c.globalAlpha=weather.night*(1-clampV(weather.cloud,0,1));
  // Gentle, deterministic eastward star-field drift, tied to the forecast clock.
  // Wrap eight pixels outside the scene so stars never visibly jump at an edge.
  const starDrift=clock*2.1;
@@ -1551,6 +1587,8 @@ for(let j=0;j<12;j++){
  const opacity=cover*clampV(.24+weather.cloud*.79+particleSeed(j,15)*.22,0,1);
  cloud(x,y,size,cloudColor,opacity);
 }
+// Behind flying objects, the sea, and the ship. Keep the glow in the sky.
+drawLightning(lightningAt(data,s,clock,duration));
 const midnight=data.find(row=>row.hourOffset>0&&row.label==="00:00");
 if(midnight){
  const christmasDate=midnight.date?dateString(localMs(midnight.date,"00:00")-86400000):forecastDate()||navSnapshot?.dateLT;
@@ -1571,33 +1609,13 @@ if(!docked&&warm>.01&&sunAlpha>.01){
  }
  c.restore();
 }
-// Vary the strike location for each flash, behind the ship and foreground weather.
-const stormTime=t+1.4;
-const flashPhase=stormTime%LIGHTNING_INTERVAL;
-if(weather.thunder>.05&&flashPhase<.65){
- const strike=Math.floor(stormTime/LIGHTNING_INTERVAL);
- const zone=(strike*2+2)%5;
- const x=100+zone*175+(particleSeed(strike,41)-.5)*65;
- const y=30+particleSeed(strike,42)*90;
- const glow=Math.exp(-flashPhase*7)*weather.thunder;
- c.save();
- c.translate(x,y);
- c.globalAlpha=glow*.42;
- const light=c.createRadialGradient(0,20,5,0,20,170);
- light.addColorStop(0,"#d9e8ff");
- light.addColorStop(1,"#d9e8ff00");
- rect(-170,-150,340,340,light);
- c.globalAlpha=glow;
- c.scale(strike%2===0?1:-1,.75+particleSeed(strike,43)*.35);
- stroke("M0 0L-21 36L-7 32L-32 74L-19 69L-42 107M-21 36L-39 54L-36 71","#fff0bd",3.1);
- c.restore();
-}
 c.save();c.translate(371,74+tide+Math.sin(phase)*sea.heave);c.scale(.79,.79);c.translate(310,225);c.rotate(Math.sin(phase+.7)*sea.pitch);c.translate(-310,-225);ship(night,activeCrane(ms/duration),dpEnabled()?ms/duration:null,docked,{rain:weather.rain,fog:weather.fog,t,rainSlope});c.restore();
 if(docked)drawDockedWaterForeground(night,tide);
 else{
  wave(271,amp*.90,phase+1.9,mix("#358eae","#173d58",night),windWavelength*.91,spray*.82,night,swell&&{...swell,amp:swell.amp*.90,phase:swell.phase+1.9});
  wave(296,amp*.74,phase+3.8,mix("#237a9e","#102b44",night),windWavelength*.83,spray*.56,night,swell&&{...swell,amp:swell.amp*.74,phase:swell.phase+3.8});
 }
+if(weather.fog>0){c.save();c.globalAlpha=weather.fog*.5;for(let j=0;j<3;j++)rect(0,5+j*78+Math.sin(t*.3+j)*12,900,40,"#b9c9cd",14);c.restore();}
 // Use the same accumulated wind travel as the clouds. Rain falls faster
 // than snow, so the two layers have different angles at the same wind speed.
 if(weather.rain>0){
@@ -1624,7 +1642,7 @@ if(weather.snow>0){
  c.globalAlpha=weather.snow*(.35+layer*.20);circle(x,y,1.1+layer*.8,"#f8fcff");
  }c.restore();
 }
-if(weather.fog>0){c.save();c.globalAlpha=weather.fog*.5;for(let j=0;j<3;j++)rect(0,5+j*78+Math.sin(t*.3+j)*12,900,40,"#b9c9cd",14);c.restore();}
+
 // Transparent contrast scrims, confined to the information area.
 const lightText=solar.daylight<.46;
 const ink=lightText?"#f5f9fc":"#17394f",muted=lightText?"#d4e6f0":"#35586d";
