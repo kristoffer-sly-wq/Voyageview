@@ -2136,6 +2136,7 @@ panel.innerHTML=`<style>#vv2{background:#0b1c2d;padding:8px;border-radius:12px}#
  <details id="vv2-fleet-list" style="margin-top:8px"><summary id="vv2-fleet-list-summary">Fetched vessels</summary><div id="vv2-fleet-list-rows" style="display:grid;grid-template-columns:repeat(auto-fit,minmax(210px,1fr));gap:4px 16px;font-size:12px;color:#a6bbcc;margin-top:8px"></div></details>
  <div id="vv2-fleet-credits" style="font-size:11px;color:#a6bbcc;line-height:1.55;margin-top:8px" hidden></div>
 </section>
+<div style="font-size:12px;color:#a6bbcc;margin-top:10px;font-variant-numeric:tabular-nums"><label><input type="checkbox" id="vv2-monitor"> Performance monitor</label> <span id="vv2-stats" hidden></span></div>
 <p id="vv2-tile-usage" style="font-size:12px;color:#a6bbcc;margin:12px 0 4px" title="Browser-local count of tile requests initiated by this map, including cached responses. Not a provider quota or billing count."></p>
 <p style="font-size:12px;color:#a6bbcc">Map data © <a href="https://www.openstreetmap.org/copyright" style="color:inherit">OpenStreetMap contributors</a> · <a style="color:inherit" href="https://openwaters.io/">Open Waters Seamap / Seascape</a> · Natural Earth · Crew information only</p>
 <dialog style="color:white;background:#10273c;border:1px solid #54738e;border-radius:16px;max-width:520px"><form><h3>Update voyage</h3><div style="display:grid;grid-template-columns:1fr 1fr;gap:12px"></div><p></p><button>Save update</button> <button type="button">Cancel</button></form></dialog>`;
@@ -2176,7 +2177,7 @@ function trackTileRequest(url,type){
   try{const host=new URL(url,location.href).hostname;if(host==='tiles.openwaters.io')provider='openWaters';else if(host==='tiles.versatiles.org')provider='versaTiles'}catch{}
   if(provider){
    if(tileUsage.day!==localDay())flushTileUsage();
-   pendingTiles[provider]++;
+   pendingTiles[provider]++;if(monitor.checked)tilesStarted++;
    if(usageTimer===null)usageTimer=setTimeout(flushTileUsage,800);
   }
  }
@@ -2945,6 +2946,14 @@ function drawRouteGlass(x,y,w,h){
  }
  g.drawImage(routeGlassSurface.sprite,x-pad,y-pad);
 }
+// Retain static regions directly on the 1080p output canvas.
+let panelKey=null,nextFrameAt=0;
+const monitor=panel.querySelector('#vv2-monitor'),stats=panel.querySelector('#vv2-stats');
+let sampleStart=0,frames=0,paintMs=0,tilesStarted=0,staticPaints=0;
+monitor.onchange=()=>{
+ stats.hidden=!monitor.checked;stats.textContent='Measuring…';
+ sampleStart=performance.now();frames=paintMs=tilesStarted=staticPaints=0;
+};
 function paint(){
 const d=state.data,m=state.metrics,n=d.navigation,navy='#102b43',muted='#547084',cyan='#0089a8',orange='#ed8726';
 function txt(s,x,y,size,color=navy,w=530,weight=700){
@@ -2955,7 +2964,10 @@ function txt(s,x,y,size,color=navy,w=530,weight=700){
 function box(x,y,w,h,color,r=18){g.fillStyle=color;g.beginPath();g.roundRect(x,y,w,h,r);g.fill()}
 function rule(x,y,w){g.fillStyle='#ccdde6';g.fillRect(x,y,w,1.5)}
 function routeName(s){const parts=String(s||'—').split(',');return [parts[0].trim(),parts.slice(1).join(',').trim()]}
-const bg=g.createLinearGradient(0,0,0,MAP_HEIGHT);bg.addColorStop(0,'#e7f5fc');bg.addColorStop(1,'#f4fbff');g.fillStyle=bg;g.fillRect(0,0,1920,1080);
+const bg=g.createLinearGradient(0,0,0,MAP_HEIGHT);bg.addColorStop(0,'#e7f5fc');bg.addColorStop(1,'#f4fbff');const key=JSON.stringify([d.vessel,d.dateLT,d.timeLT,d.from,d.to,d.manual.etaEnabled,d.manual.eta,n.sog,n.cog,d.position.lat,d.position.lon,m.sailed,m.toGo,m.total,m.progress,logoImage.naturalWidth,c.width,c.height]);
+const rebuild=key!==panelKey;
+g.save();g.beginPath();g.rect(590,0,1330,MAP_HEIGHT);g.clip();
+g.fillStyle=bg;g.fillRect(590,0,1330,MAP_HEIGHT);
 if(ready){
  g.drawImage(map.getCanvas(),590,0);
  drawGlobeAtmosphere();
@@ -2982,6 +2994,19 @@ if(ready){
  }
 }
 const fade=g.createLinearGradient(590,0,768,0);fade.addColorStop(0,'#ebf7fd');fade.addColorStop(1,'#ebf7fd00');g.fillStyle=fade;g.fillRect(590,0,178,MAP_HEIGHT);
+if(msg){const y=MAP_HEIGHT-(ready?126:64);box(831,y,1056,43,'#ffffffed',8);txt(msg,852,y+28,22,muted,1010)}
+if(ready){
+ // Single-line route key. Map credits remain outside the artwork in the page controls.
+ const x=1390,y=MAP_HEIGHT-65;drawRouteGlass(x,y,497,49);
+ g.strokeStyle=orange;g.lineWidth=4;g.beginPath();g.moveTo(x+17,y+24);g.lineTo(x+45,y+24);g.stroke();
+ txt('Sailed',x+55,y+30,17,'#23475b',90);
+ g.strokeStyle='#087baf';g.setLineDash([6,5]);g.beginPath();g.moveTo(x+130,y+24);g.lineTo(x+158,y+24);g.stroke();g.setLineDash([]);
+ txt('Remaining',x+170,y+30,17,'#23475b',106);
+ txt('Depths in metres',x+304,y+30,17,'#416174',178,500);
+}
+g.restore();
+if(rebuild){
+g.fillStyle=bg;g.fillRect(0,0,590,MAP_HEIGHT);
 if(logoImage.naturalWidth)g.drawImage(logoImage,45,22,78,78);
 txt('VOYAGE',132,76,45);
 g.font='700 45px Arial';const logoTextWidth=g.measureText('VOYAGE').width;
@@ -3020,16 +3045,6 @@ txt(manual?'Manual ETA':'At current speed',54,663,20,muted,510,500);
 txt('VOYAGE PROGRESS',54,718,21,muted);
 g.textAlign='right';txt(Math.round(m.progress)+'%',563,724,34,cyan,120);g.textAlign='left';
 box(54,746,509,14,'#d0e3ed',7);if(m.progress>0)box(54,746,509*clamp(m.progress/100,0,1),14,cyan,7);
-if(msg){const y=MAP_HEIGHT-(ready?126:64);box(831,y,1056,43,'#ffffffed',8);txt(msg,852,y+28,22,muted,1010)}
-if(ready){
- // Single-line route key. Map credits remain outside the artwork in the page controls.
- const x=1390,y=MAP_HEIGHT-65;drawRouteGlass(x,y,497,49);
- g.strokeStyle=orange;g.lineWidth=4;g.beginPath();g.moveTo(x+17,y+24);g.lineTo(x+45,y+24);g.stroke();
- txt('Sailed',x+55,y+30,17,'#23475b',90);
- g.strokeStyle='#087baf';g.setLineDash([6,5]);g.beginPath();g.moveTo(x+130,y+24);g.lineTo(x+158,y+24);g.stroke();g.setLineDash([]);
- txt('Remaining',x+170,y+30,17,'#23475b',106);
- txt('Depths in metres',x+304,y+30,17,'#416174',178,500);
-}
 g.fillStyle='#e4f0f7';g.fillRect(0,MAP_HEIGHT,1920,1080-MAP_HEIGHT);
 const vals=[Number(n.sog).toFixed(1)+' kn',String(Math.round(n.cog)).padStart(3,'0')+'°',fmt(m.sailed)+' NM',fmt(m.toGo)+' NM',fmt(m.total)+' NM',fmtLat(d.position.lat)];
 ['SPEED','COURSE','DISTANCE SAILED','DISTANCE TO GO','TOTAL DISTANCE','CURRENT POSITION'].forEach((label,i)=>{
@@ -3037,6 +3052,8 @@ const vals=[Number(n.sog).toFixed(1)+' kn',String(Math.round(n.cog)).padStart(3,
  txt(vals[i],x+20,CARD_TOP+(i===5?104:135),i===5?34:49,navy,266);
  if(i===5)txt(fmtLon(d.position.lon),x+20,CARD_TOP+148,34,navy,266)
 });
+panelKey=key;staticPaints++;
+}
 drawAnimationProgress();
 }
 function drawAnimationProgress(){
@@ -3050,14 +3067,24 @@ function renderChartFrame(){
  const now=performance.now();
  // GPU renders naturally on camera motion and new tile arrivals. Avoid full
  // canvas copies for extra fade frames, but never skip a requested camera frame.
- if(!needsPaint&&now-lastPaint<32)return;
+ if(!needsPaint&&(now-lastPaint<32||now-lastCameraChange<30))return;
  needsPaint=false;lastPaint=now;paint();
+ if(monitor.checked){frames++;paintMs+=performance.now()-now}
  if(exportRun?.end){
   const run=exportRun;exportRun=null;run.resolve();
  }
 }
 function tick(now){if(panel.hidden)return;
- if(now-previous>=32){
+ // Carry refresh timing across frames without queuing catch-up renders.
+ if(now+0.8>=nextFrameAt){
+  const step=1000/30;
+  if(!nextFrameAt||now-nextFrameAt>step)nextFrameAt=now;
+  nextFrameAt+=step;
+  if(monitor.checked&&now-sampleStart>=1000){
+   const span=(now-sampleStart)/1000;
+   stats.textContent=(frames/span).toFixed(1)+' FPS · Canvas '+(frames?(paintMs/frames).toFixed(1)+' ms':'—')+' · Tiles '+(ready?(map.areTilesLoaded()?'ready':'loading'):'waiting')+' · '+(tilesStarted/span).toFixed(1)+' requests/s · Panel redraws '+staticPaints;
+   sampleStart=now;frames=paintMs=tilesStarted=staticPaints=0;
+  }
   const realDt=Math.min(150,now-previous)/1000,dt=realDt*prefs.pace;
   if(exporting){
    if(exportRun){
@@ -3091,13 +3118,13 @@ function tick(now){if(panel.hidden)return;
    const settled=now-lastCameraChange>=450;
    if(!preparingMap&&depthDirty&&settled&&map.getZoom()>=4&&now-depthLast>=1200&&(map.areTilesLoaded()||now-lastCameraChange>=2200)){needsPaint=true;map.triggerRepaint()}
    if(fleetClosingPainted!==closingGlobePhase()||exportRun?.end){needsPaint=true;map.triggerRepaint()}
-   if(!needsPaint)drawAnimationProgress();
+   if(!needsPaint&&!paused&&(exporting||mode===4||mode===0))drawAnimationProgress();
   }else if(now-lastPaint>=150){lastPaint=now;paint()}
   previous=now;
  }
  raf=requestAnimationFrame(tick);
 }
-// Visit only the actual five screen views, one at a time. This warms the
+// Visit key camera views one at a time. This warms the
 // normal MapLibre/browser caches without bulk fetching tiles or route corridors.
 function waitForPreparedView(pose,timeoutMs=6500){
  const errorsAtStart=mapErrorSerial;
@@ -3122,14 +3149,17 @@ function waitForPreparedView(pose,timeoutMs=6500){
 }
 async function prepareExportMap(){
  const stages=[[0,'Globe'],[1,'Full route'],[2,'Current position'],[3,'Destination'],[0,'Opening globe']];
+ for(const [to,label] of [[3,'Destination approach'],[2,'Position approach']]){
+  if(views[to].zoom-views[1].zoom>=4)stages.splice(stages.findIndex(([id])=>id===to),0,[null,label,flightPose(views[1],views[to],.62)]);
+ }
  const incomplete=[];
  preparingMap=true;
  try{
-  for(const [i,[view,label]] of stages.entries()){
+  for(const [i,[view,label,approach]] of stages.entries()){
    if(Date.now()<mapRateLimitUntil)throw Error('Map provider rate limit reached. Wait before exporting again.');
    recordText.textContent='Preparing map · '+label;recordTime.textContent=(i+1)+' / '+stages.length;
    recordBar.style.width=Math.round(i/stages.length*100)+'%';
-   const result=await waitForPreparedView(views[view]);
+   const result=await waitForPreparedView(approach||views[view]);
    if(Date.now()<mapRateLimitUntil)throw Error('Map provider rate limit reached. Wait before exporting again.');
    if(!result.complete)incomplete.push(label);
    if(i===stages.length-1&&!result.rendered)throw Error('The opening globe could not render. Reopen the tab and try again.');
