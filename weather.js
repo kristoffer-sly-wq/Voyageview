@@ -2140,7 +2140,7 @@ const inputs=fields.map((id,i)=>{const label=document.createElement('label'),inp
 edit.onclick=()=>{inputs.forEach((v,i)=>v.value=i===8&&!el.etaEnabled.checked?'':el[fields[i]].value);form.querySelector('p').textContent=el.metricsEnabled.checked?'Manual distance overrides are active in Voyage Update.':'';dialog.showModal()};
 form.querySelector('[type=button]').onclick=()=>dialog.close();
 form.onsubmit=e=>{e.preventDefault();if(![4,5].every(i=>Math.abs(parseCoord(inputs[i].value,fields[i]))<=(i===4?90:180))||inputs[6].valueAsNumber<0||inputs[6].valueAsNumber>360||inputs[7].valueAsNumber<0){form.querySelector('p').textContent='Check coordinates, course and speed.';return}
-fields.forEach((id,i)=>el[id].value=inputs[i].value);el.etaEnabled.checked=!!inputs[8].value;applyForm();dialog.close();refresh()};
+fields.forEach((id,i)=>el[id].value=inputs[i].value);el.etaEnabled.checked=!!inputs[8].value;applyForm();dialog.close();refresh();if(mode===4){if(autoPaused)paused=false;startAutoCountdown();buttons()}};
 upload.onclick=()=>{el.rtzInput.value='';el.rtzInput.click()};
 full.onclick=()=>screen.requestFullscreen();
 const CAMERA_PREF_KEY='voyageview-v2-camera-v1';
@@ -2172,6 +2172,12 @@ try {
 const requestedZooms=()=>[prefs.positionZoom,prefs.destinationZoom];
 let zoomEffective=requestedZooms(),zoomTween=null;
 let map,ready=false,loading=false,msg='',raf,previous,seconds=0,mode=4,paused=false,routeRef,views,manualFlight=null;
+// Auto stops after this many full rounds so the open tab does not keep the map
+// rendering in the background. Opening the tab, Auto, Update voyage, Export
+// Video and Resume after an automatic pause start a new countdown.
+const AUTO_PAUSE_ROUNDS=5;
+let autoPauseRound=0,autoPaused=false;
+function startAutoCountdown(){autoPauseRound=Math.ceil(seconds/AUTO_DURATION-1e-9)+AUTO_PAUSE_ROUNDS;autoPaused=false}
 let needsPaint=false,exporting=false,exportRun=null,lastPaint=0,lastCameraChange=-Infinity,depthDirty=true;
 let fleetInView=null,globeBoost=1,globeEmptyFor=0,fleetClosingPainted=false;
 function resetAdaptiveSpin(){fleetInView=null;globeBoost=1;globeEmptyFor=0}
@@ -2506,9 +2512,9 @@ selectCameraTimeline();updateCameraControls();
 const controls=['Globe','Full route','Current position','Destination','Auto','Pause'].map((name,i)=>{
  const b=document.createElement('button');b.textContent=name;screen.lastElementChild.append(b);
  b.onclick=()=>{
-  if(i===5)paused=!paused;
+  if(i===5){paused=!paused;if(!paused&&autoPaused)startAutoCountdown()}
   else{
-   mode=i;paused=false;seconds=0;manualFlight=null;resetAdaptiveSpin();if(i===4){selectCameraTimeline();updateCameraControls()}
+   mode=i;paused=false;seconds=0;manualFlight=null;resetAdaptiveSpin();if(i===4){selectCameraTimeline();updateCameraControls();startAutoCountdown()}
    zoomEffective=requestedZooms();zoomTween=null;updateZoomViews();
    if(ready){if(i>0&&i<4)transitionToView(i);else transitionToGlobe()}
   }
@@ -3019,7 +3025,13 @@ function tick(now){if(panel.hidden)return;
    if(manualFlight){
     manualFlight.elapsed+=dt;const t=clamp(manualFlight.elapsed/manualFlight.duration,0,1);
     jumpCamera(flightPose(manualFlight.from,manualFlight.to,t));if(t>=1){manualFlight=null;seconds=0}
-   }else if(mode===0||mode===4){advanceGlobeClock(realDt,mode===0?prefs.globePace:prefs.pace,mode===4);camera()}
+   }else if(mode===0||mode===4){
+    advanceGlobeClock(realDt,mode===0?prefs.globePace:prefs.pace,mode===4);
+    if(mode===4&&autoPauseRound&&seconds>=autoPauseRound*AUTO_DURATION){
+     // End of the last round: hold the closing globe and stop rendering.
+     seconds=autoPauseRound*AUTO_DURATION;camera();paused=true;autoPaused=true;buttons();
+    }else camera();
+   }
   }
   if(!exporting&&routeRef!==state.data.route)refresh();
   if(ready){
@@ -3135,12 +3147,13 @@ record.onclick=async()=>{
   exporting=false;fleetExport=null;selectCameraTimeline();updateCameraControls();state.isRecording=false;locked.forEach(([control,disabled])=>control.disabled=disabled);
   record.textContent='Export Video';refreshFleetUI();
   if(ready){mode=4;paused=Date.now()<mapRateLimitUntil;seconds=0;manualFlight=null;resetAdaptiveSpin();buttons();if(!paused)camera();needsPaint=true;map.triggerRepaint()}
+  startAutoCountdown();
   previous=performance.now();
  }
 };
 function hide(){if(exporting)return;owAISController?.abort();cancelAnimationFrame(raf);map?.stop();manualFlight=null;panel.hidden=true;tab.classList.remove('active');tab.setAttribute('aria-pressed','false')}
 tab.onclick=()=>{if(!panel.hidden||state.isRecording||recording||busy)return;
-switchTab(false);applyForm();header.classList.add('vw-hidden');voyage.classList.add('vw-hidden');$('voyage').classList.remove('active');$('voyage').setAttribute('aria-pressed','false');panel.hidden=false;refreshFleetUI();flushTileUsage();tab.classList.add('active');tab.setAttribute('aria-pressed','true');seconds=0;mode=4;paused=false;manualFlight=null;resetAdaptiveSpin();selectCameraTimeline();updateCameraControls();zoomEffective=requestedZooms();zoomTween=null;buttons();init();refresh();if(ready)transitionToGlobe();previous=performance.now();raf=requestAnimationFrame(tick)};
+switchTab(false);applyForm();header.classList.add('vw-hidden');voyage.classList.add('vw-hidden');$('voyage').classList.remove('active');$('voyage').setAttribute('aria-pressed','false');panel.hidden=false;refreshFleetUI();flushTileUsage();tab.classList.add('active');tab.setAttribute('aria-pressed','true');seconds=0;mode=4;paused=false;manualFlight=null;resetAdaptiveSpin();selectCameraTimeline();updateCameraControls();startAutoCountdown();zoomEffective=requestedZooms();zoomTween=null;buttons();init();refresh();if(ready)transitionToGlobe();previous=performance.now();raf=requestAnimationFrame(tick)};
 for(const id of ['voyage','weather'])$(id).addEventListener('click',hide,true)
 }
 installV2();

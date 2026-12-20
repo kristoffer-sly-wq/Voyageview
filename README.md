@@ -1,4 +1,20 @@
-# Voyage View Fast Canvas V67 — Frame-by-Frame Video Export
+# Voyage View Fast Canvas V68 — Voyage View 2.0 Auto Pause
+
+Changes from V67:
+- Voyage View 2.0: Auto pauses after 5 full rounds (constant `AUTO_PAUSE_ROUNDS`), so an open tab no longer keeps the map rendering in the background. It stops on the closing globe, the same view Auto starts with, and the Pause button shows Resume.
+- A new 5-round countdown starts when the tab is opened, when Auto is pressed, after Export Video, when Update voyage is saved, and on Resume after an automatic pause. Update voyage also restarts Auto if it had paused itself; a manual Pause is left alone.
+- Also includes the weather scene updates committed after V67.
+
+Unchanged:
+- Auto camera timeline, speeds and export
+- Manual Pause / Resume and the other view buttons (Globe keeps spinning until paused)
+- localStorage keys and data format
+
+Validation:
+- JavaScript syntax check passed.
+- Tested on localhost with the round count temporarily set to 1: Auto paused at the end of the round and the map stopped redrawing; Update voyage and Resume each started a new countdown that paused again after one round; manual Pause / Resume unchanged; no page errors.
+
+## V67 — Frame-by-Frame Video Export
 
 Changes from V66:
 - Video export no longer records the screen in real time (`canvas.captureStream` + `MediaRecorder`). Every frame is drawn completely, then encoded, so videos have no dropped or doubled frames.
