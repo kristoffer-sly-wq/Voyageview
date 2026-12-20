@@ -3298,5 +3298,6 @@ switchTab(false);applyForm();header.classList.add('vw-hidden');voyage.classList.
 for(const id of ['voyage','weather'])$(id).addEventListener('click',hide,true)
 }
 installV2();
+switchTab(true);
 
 })();
