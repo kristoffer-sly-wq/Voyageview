@@ -871,15 +871,21 @@ function workLighting(night,toX,toY,scale,crane=null,atmosphere=null){
    c.drawImage(workBeam(),-width*1.3,0,width*2.6,length);
   }
   if(rain>.01){
+   // Clip in the beam's coordinates, then undo its rotation before moving
+   // the drops. The beam can point up while the rain falls down.
+   c.beginPath();c.moveTo(-2,0);c.lineTo(-width*1.07,length);
+   c.lineTo(width*1.07,length);c.lineTo(2,0);c.closePath();c.clip();
+   c.rotate(Math.PI/2-Math.atan2(dy,dx));
+   const spanY=Math.abs(dy)+2*width;
+   const spanX=Math.abs(dx)+2*width;
    c.globalAlpha=intensity*power*rain*.55;
    c.strokeStyle="#edfaff";c.lineWidth=2.3;c.lineCap="round";c.beginPath();
-   for(let j=0;j<7;j++){
-    const depth=(particleSeed(j+x,54)+atmosphere.t*(.7+particleSeed(j,55)*.4))%1;
-    const px=(particleSeed(j+y,56)-.5)*width*depth,py=depth*length;
+   for(let j=0;j<20;j++){
+    const travel=particleSeed(j+x,54)*spanY+atmosphere.t*(250+particleSeed(j,55)*130);
+    const py=Math.min(0,dy)-width+travel%spanY;
+    const px=Math.min(0,dx)-width+(particleSeed(j+y,56)*spanX+travel*atmosphere.rainSlope)%spanX;
     c.moveTo(px,py);
-    const angle=Math.atan2(dy,dx)-Math.PI/2;
-    c.lineTo(px+9*(atmosphere.rainSlope*Math.cos(angle)+Math.sin(angle)),
-     py+9*(Math.cos(angle)-atmosphere.rainSlope*Math.sin(angle)));
+    c.lineTo(px+9*atmosphere.rainSlope,py+9);
    }
    c.stroke();
   }
@@ -979,6 +985,7 @@ function drawSettledSnow(amount,night,toX,toY,scale){
 function ship(night,crane=null,dpProgress=null,docked=false,atmosphere=null){
  if(!assetAvailable(shipArt)){fallbackShip(night,docked);return;}
  if(docked){dpProgress=null;}
+ const artNight=clampV(night+(atmosphere?.cloudShade||0)*.62,0,1);
  const {x:sx,y:sy,w:sw,h:sh}=SHIP_ART_CROP;
  const scale=SHIP_ART_SCALE,dx=SHIP_ART_LEFT,dy=SHIP_ART_BOTTOM-sh*scale;
  const toX=x=>dx+(x-sx)*scale,toY=y=>dy+(y-sy)*scale;
@@ -1011,10 +1018,10 @@ function ship(night,crane=null,dpProgress=null,docked=false,atmosphere=null){
  outline(wireMask);
  for(const mask of oldCableMasks)outline(mask);
  c.clip("evenodd");
- c.drawImage(vesselArtwork(night),sx,sy,sw,sh,dx,dy,sw*scale,sh*scale);
+ c.drawImage(vesselArtwork(artNight),sx,sy,sw,sh,dx,dy,sw*scale,sh*scale);
  // Cover the marked aft hull grille with the same adjacent red hull paint.
  // Sample at the same vertical level so the original waterline and shading remain.
- c.drawImage(vesselArtwork(night),1900,633,38,39,toX(1940),toY(633),90*scale,39*scale);
+ c.drawImage(vesselArtwork(artNight),1900,633,38,39,toX(1940),toY(633),90*scale,39*scale);
  c.restore();
  if(!crane){
  // Restore the small gold portion of the crane cap that the removed cable
@@ -1023,13 +1030,13 @@ function ship(night,crane=null,dpProgress=null,docked=false,atmosphere=null){
  c.imageSmoothingEnabled=true;c.imageSmoothingQuality="high";
  c.beginPath();outline(wireMask);c.clip();
  c.beginPath();outline([[1860,177],[1875,177],[1869,191],[1862,201],[1857,205.5],[1855,205.5],[1864,185],[1859,184.5]]);c.clip();
- c.drawImage(vesselArtwork(night),1884,177,4,30,toX(1855),toY(177),20*scale,30*scale);
+ c.drawImage(vesselArtwork(artNight),1884,177,4,30,toX(1855),toY(177),20*scale,30*scale);
  c.restore();
  // Restore the original gold finish behind the old cables where they
  // crossed the side of the tower, and leave the adjacent sky transparent.
  c.save();
  c.imageSmoothingEnabled=true;c.imageSmoothingQuality="high";
- c.drawImage(vesselArtwork(night),1263,332,35,12,toX(1263),toY(350),35*scale,39*scale);
+ c.drawImage(vesselArtwork(artNight),1263,332,35,12,toX(1263),toY(350),35*scale,39*scale);
  c.restore();
  // Three taut, individually attached cables meet on the marked forward
  // end of the truss. The single sheave wire now leaves its upper-left rim.
@@ -1178,12 +1185,13 @@ function waterSurface(y,amp,phase,wavelength,swell){
  return x=>y+amp*(Math.sin(x*k-phase)+.15*Math.sin(x*k*2-phase*1.35+.7))
   +(swell?swell.amp*Math.sin(x*swellK-swell.phase):0);
 }
-function wave(y,amp,phase,color,wavelength,foam=0,night=0,swell=null){
+function wave(y,amp,phase,color,wavelength,foam=0,night=0,swell=null,shadow=null){
  const k=2*Math.PI/wavelength;
  const yy=waterSurface(y,amp,phase,wavelength,swell);
  c.fillStyle=color;c.beginPath();c.moveTo(0,500);c.lineTo(0,yy(0));
  for(let x=3;x<=900;x+=3)c.lineTo(x,yy(x));
  c.lineTo(900,500);c.closePath();c.fill();
+ if(shadow){c.fillStyle=shadow;c.fill();}
  // Only continuous short strokes on the crest itself. No detached spray,
  // dots, droplets, or floating foam particles.
  if(foam>.015){
@@ -1698,6 +1706,41 @@ function drawSeaLight(x,strength,color,t,amplitude){
  }
  c.restore();
 }
+function seaShadowAt(shadows,x){
+ let shade=0;
+ for(const {center,width,strength} of shadows){
+  shade=Math.max(shade,strength*(1-ramp(.16,1,Math.abs(x-center)/width)));
+ }
+ return shade;
+}
+function seaShadowPaint(shadows){
+ if(!shadows.length)return null;
+ const paint=c.createLinearGradient(0,0,900,0);
+ for(let x=0;x<=900;x+=30)paint.addColorStop(x/900,"rgba(15,35,54,"+seaShadowAt(shadows,x)+")");
+ return paint;
+}
+function drawRainRings(t,rain,height,night,surface){
+ const calm=1-ramp(.65,3.8,Math.max(0,height));
+ const opacity=rain*(.22+.78*calm);
+ if(opacity<.02)return;
+ c.save();
+ c.strokeStyle=mix("#d9edf1","#86a7bc",night);
+ c.lineWidth=.61;
+ for(let j=0;j<60;j++){
+  const gate=particleSeed(j,191);
+  const density=rain*(.35+.65*calm);
+  if(gate>=density)continue;
+  const age=(t*(1.3+particleSeed(j,192)*.9)+particleSeed(j,193))%1;
+  const cycle=Math.floor(t*(1.3+particleSeed(j,192)*.9)+particleSeed(j,193));
+  const x=particleSeed(j+cycle*61,194)*900;
+  const y=surface(x)+3+particleSeed(j+cycle*61,195)*13;
+  if(y>313)continue;
+  const radius=.5+age*(2+particleSeed(j,196)*2);
+  c.globalAlpha=opacity*.58*(1-age)**1.4*clampV((density-gate)*12,0,1);
+  c.beginPath();c.ellipse(x,y,radius,radius*.26,0,0,2*Math.PI);c.stroke();
+ }
+ c.restore();
+}
 function draw(ms){
  if(canvas.width!==1920||canvas.height!==1080){canvas.width=1920;canvas.height=1080;}
 const duration=Number($("duration").value)*1000,t=ms/1000;
@@ -1777,7 +1820,7 @@ sun(solar.sunX,solar.sunY,23,sunAlpha,false,warm);
 const moonAlpha=visibility*clampV((-solar.elevation+2)/10,0,1);
 moon(solar.moonX,solar.moonY,24,moonAlpha,lunar);
 c.restore();
-const stormClouds=[];
+const stormClouds=[], seaShadows=[];
 let moonTransmission=1;
 for(let j=0;j<12;j++){
  const depth=.72+particleSeed(j,16)*.46;
@@ -1790,6 +1833,11 @@ for(let j=0;j<12;j++){
  const moonDistance=Math.hypot((solar.moonX-x-12*size)/(73*size),(solar.moonY-y+5*size)/(35*size));
  moonTransmission*=1-opacity*(1-ramp(.7,1.3,moonDistance));
  if(x>65&&x<835&&y>20&&opacity>.3)stormClouds.push({x,y,size});
+ if(sunAlpha>.08&&weather.cloud>.12&&opacity>.1){
+  const sunDistance=Math.hypot((solar.sunX-x-12*size)/(89*size),(solar.sunY-y+5*size)/(53*size));
+  const coverage=opacity*(1-ramp(.42,1.35,sunDistance));
+  if(coverage>.02)seaShadows.push({center:x+(x-solar.sunX)*.5,width:75+72*size,strength:.24*sunAlpha*coverage});
+ }
 }
 // Behind flying objects, the sea, and the ship. Keep the glow in the sky.
 drawLightning(lightningAt(data,s,clock,duration),stormClouds);
@@ -1799,9 +1847,11 @@ if(midnight){
  drawChristmasFlyby(clock,night,t,christmasDate,midnight.hourOffset);
 }
 if(weather.night<1&&weather.rain<1){c.save();c.globalAlpha=(1-weather.night)*(1-weather.rain)*(1-weather.snow);c.translate(Math.sin(t*.25)*35,Math.sin(t*.5)*4);stroke("M490 113Q500 108 509 117Q518 108 528 113M535 132Q542 128 548 134Q554 127 561 132","#eaf4f5",2);c.restore();}
+const shadow=seaShadowPaint(seaShadows);
 rect(0,214,900,101,colorGradient(214,101,colors[2],colors[3]));
+if(shadow&&!docked)rect(0,214,900,101,shadow);
 if(docked)drawDockedHarbour(night,tide);
-else wave(230,amp*.68,phase,mix("#57a9c2","#25485f",night),windWavelength,spray*.46,night,swell&&{...swell,amp:swell.amp*.68});
+else wave(230,amp*.68,phase,mix("#57a9c2","#25485f",night),windWavelength,spray*.46,night,swell&&{...swell,amp:swell.amp*.68},shadow);
 if(!docked){
  drawSeaLight(solar.sunX,warm*sunAlpha,"#ffcf91",t,sea.amp);
  drawSeaLight(solar.moonX,moonAlpha*moonTransmission*.28*(1-Math.cos(lunar*2*Math.PI)),"#d9eaff",t,sea.amp);
@@ -1811,11 +1861,16 @@ if(!fixedEnabled()){
  const sog=s.atEnd?0:(s.sog??(mode==="demo"?(navSnapshot?.sog??12):0));
  if(sog>.5)drawWake(hullPoint(617,238,heave,roll),sog,t,night);
 }
-c.save();c.translate(371,74+tide+heave);c.scale(.79,.79);c.translate(310,225);c.rotate(roll);c.translate(-310,-225);ship(night,activeCrane(ms/duration),dpEnabled()?ms/duration:null,docked,{rain:rainHere,fog:weather.fog,t,rainSlope,wet,snowCover});c.restore();
+c.save();c.translate(371,74+tide+heave);c.scale(.79,.79);c.translate(310,225);c.rotate(roll);c.translate(-310,-225);ship(night,activeCrane(ms/duration),dpEnabled()?ms/duration:null,docked,{rain:rainHere,fog:weather.fog,t,rainSlope,wet,snowCover,cloudShade:seaShadowAt(seaShadows,590)});c.restore();
+const nearSwell=swellLayer(.74,3.8);
 if(docked)drawDockedWaterForeground(night,tide);
 else{
- wave(271,amp*.90,phase+1.9,mix("#358eae","#173d58",night),windWavelength*.91,spray*.82,night,swell&&{...swell,amp:swell.amp*.90,phase:swell.phase+1.9});
- wave(296,amp*.74,phase+3.8,mix("#237a9e","#102b44",night),windWavelength*.83,spray*.56,night,swell&&{...swell,amp:swell.amp*.74,phase:swell.phase+3.8});
+ wave(271,amp*.90,phase+1.9,mix("#358eae","#173d58",night),windWavelength*.91,spray*.82,night,swellLayer(.90,1.9),shadow);
+ wave(296,amp*.74,phase+3.8,mix("#237a9e","#102b44",night),windWavelength*.83,spray*.56,night,nearSwell,shadow);
+}
+if(rainHere>0){
+ const surface=docked?()=>296+tide:waterSurface(296,amp*.74,phase+3.8,windWavelength*.83,nearSwell);
+ drawRainRings(t,rainHere,docked?0:height,night,surface);
 }
 // Detect a rising crest reaching the bow using the same profile drawn above.
 // A short lookback keeps each burst stable when seeking or rendering offline.
