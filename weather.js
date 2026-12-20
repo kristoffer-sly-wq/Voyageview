@@ -1636,7 +1636,7 @@ function drawDockedWaterForeground(night,tide){
  }
  c.restore();
 }
-// Keep the first bolt immediate and add three softer cloud flashes between bolts.
+// Keep the first bolt immediate and add two softer cloud flashes between bolts.
 const LIGHTNING_INTERVAL=1.7;
 function lightningAt(rows,scene,clock,duration){
  if(scene.code<95)return null;
@@ -1646,7 +1646,7 @@ function lightningAt(rows,scene,clock,duration){
  const phase=since%LIGHTNING_INTERVAL;
  if(phase>=.65)return null;
  const pulse=Math.floor(since/LIGHTNING_INTERVAL);
- return {phase,strike:start+pulse,inCloud:pulse%4!==0};
+ return {phase,strike:start+pulse,inCloud:pulse%3!==0};
 }
 function drawLightning(flash,clouds){
  if(!flash)return;
