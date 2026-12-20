@@ -1198,9 +1198,9 @@ function waterSurface(y,amp,phase,wavelength,swell){
  return x=>y+amp*(Math.sin(x*k-phase)+.15*Math.sin(x*k*2-phase*1.35+.7))
   +(swell?swell.amp*Math.sin(x*swellK-swell.phase):0);
 }
-function wave(y,amp,phase,color,wavelength,foam=0,night=0,swell=null,shadow=null){
+function wave(y,amp,phase,color,wavelength,foam=0,night=0,swell=null,shadow=null,profile=null){
  const k=2*Math.PI/wavelength;
- const yy=waterSurface(y,amp,phase,wavelength,swell);
+ const yy=profile??waterSurface(y,amp,phase,wavelength,swell);
  c.fillStyle=color;c.beginPath();c.moveTo(0,500);c.lineTo(0,yy(0));
  for(let x=3;x<=900;x+=3)c.lineTo(x,yy(x));
  c.lineTo(900,500);c.closePath();c.fill();
@@ -1227,6 +1227,25 @@ function wave(y,amp,phase,color,wavelength,foam=0,night=0,swell=null,shadow=null
 // Waterline points follow the same roll and heave as the vessel artwork.
 // Sample the rendered water along the hull. Averaging the three sections
 // softens short crests, while the fore/aft height difference drives pitch.
+function hullWaterline(surface,t){
+ return x=>{
+  const contact=ramp(345,391,x)*(1-ramp(852,900,x));
+  const ripples=.88*Math.sin(x*.15-t*2.7)+.40*Math.sin(x*.23+t*1.6);
+  return surface(x)+contact*(-8.4+ripples);
+ };
+}
+function drawHullContactShadow(surface,night){
+ const shadow=c.createLinearGradient(360,0,894,0);
+ shadow.addColorStop(0,"#132d4400");
+ shadow.addColorStop(.085,night>.5?"#091b31a6":"#10354d80");
+ shadow.addColorStop(.91,night>.5?"#091b31a6":"#10354d80");
+ shadow.addColorStop(1,"#132d4400");
+ c.save();c.fillStyle=shadow;c.beginPath();
+ c.moveTo(360,surface(360)+.15);
+ for(let x=363;x<=894;x+=3)c.lineTo(x,surface(x)+.15);
+ for(let x=894;x>=360;x-=3)c.lineTo(x,surface(x)+2.6);
+ c.closePath();c.fill();c.restore();
+}
 function waveFollowingPose(surface,sea){
  if(!sea.heave&&!sea.pitch)return {heave:0,roll:0};
  const section=x=>(surface(x-26)+2*surface(x)+surface(x+26))/4;
@@ -1814,8 +1833,9 @@ const spray=clampV(sea.foam+.16*gustPulse*clampV(height/3,0,1),0,.85);
 const tide=docked?dockedTideOffset(data,s,b,f):0;
 const swellLayer=(weight,shift,m=motion)=>swell&&{...swell,amp:swell.amp*weight,phase:m.swellPhase+shift};
 const foregroundSurface=m=>waterSurface(271,amp*.90,m.wavePhase+1.9,windWavelength*.91,swellLayer(.90,1.9,m));
-const surfaceAtBow=foregroundSurface(motion);
-const {heave,roll}=waveFollowingPose(surfaceAtBow,sea);
+const foreground=foregroundSurface(motion);
+const {heave,roll}=waveFollowingPose(foreground,sea);
+const waterline=hullWaterline(foreground,t);
 c.setTransform(1920/900,0,0,1920/900,0,0);
 // Full-bleed animated scene: no outer frame, no weather over the cards.
 rect(0,0,900,506.25,"#edf3f7");
@@ -1894,7 +1914,8 @@ c.save();c.translate(371,74+tide+heave);c.scale(.79,.79);c.translate(310,225);c.
 const nearSwell=swellLayer(.74,3.8);
 if(docked)drawDockedWaterForeground(night,tide);
 else{
- wave(271,amp*.90,phase+1.9,mix("#358eae","#173d58",night),windWavelength*.91,spray*.82,night,swellLayer(.90,1.9),shadow);
+ wave(271,amp*.90,phase+1.9,mix("#358eae","#173d58",night),windWavelength*.91,spray*.82,night,swellLayer(.90,1.9),shadow,waterline);
+ drawHullContactShadow(waterline,night);
  wave(296,amp*.74,phase+3.8,mix("#237a9e","#102b44",night),windWavelength*.83,spray*.56,night,nearSwell,shadow);
 }
 if(rainHere>0){
@@ -1909,14 +1930,14 @@ if(!docked&&height>=1.8){
   const age=frame/20;
   if(age>t)break;
   const at=frame===0?motion:motionAt(data,ms-age*1000,duration);
-  const profile=frame===0?surfaceAtBow:foregroundSurface(at);
+  const profile=frame===0?foreground:foregroundSurface(at);
   const pose=frame===0?{heave,roll}:waveFollowingPose(profile,sea);
   const bow=hullPoint(17,239,pose.heave,pose.roll);
-  const surface=profile(bow.x);
+  const surface=(frame===0?waterline:hullWaterline(profile,t-age))(bow.x);
   const gap=surface-bow.y;
   if(later&&later.gap<=0&&gap>0){
    if(later.age<.75)drawBowSpray(later.point,Math.max(.035,later.age),height,wind,night);
-   drawHullFoam(later.age,height,night,heave,roll,surfaceAtBow);
+   drawHullFoam(later.age,height,night,heave,roll,waterline);
    break;
   }
   later={gap,age,point:{x:bow.x,y:surface}};
