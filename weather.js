@@ -296,7 +296,7 @@ const plan=hours.map(h=>{
    p=pointAlongRoute(pts,total?Math.max(0,Math.min(1,routeDist/total)):0);
   }
  }
- return {hourOffset:h,label:labelAt(lt),date:dateString(lt),utc,lat:p[0],lon:normLon(p[1]),dist,earlier,atStart:earlier&&n.sog>0&&!!proj&&Math.abs(dist)>=startDist&&routeDist<=0,atEnd:!earlier&&n.sog>0&&!!proj&&dist>=startDist&&routeDist>=total};
+ return {hourOffset:h,label:labelAt(lt),date:dateString(lt),utc,lat:p[0],lon:normLon(p[1]),dist,sog:n.sog,earlier,atStart:earlier&&n.sog>0&&!!proj&&Math.abs(dist)>=startDist&&routeDist<=0,atEnd:!earlier&&n.sog>0&&!!proj&&dist>=startDist&&routeDist>=total};
 });
  return {plan,warning:(plan.some(p=>p.earlier)?"Earlier times use back-estimated positions at the entered SOG, not actual track or observed weather. ":"")+(startDist>3?"Position is "+startDist.toFixed(1)+" NM off the route; uses nearest route segment. ":"")+(plan.some(p=>p.atStart)?"Some earlier points reach route start; position held there. ":"")+(plan.some(p=>p.atEnd)?"Some forecast points reach route end; position held there.":"")};
 }
@@ -1114,11 +1114,15 @@ function seaStyle(height,wind,period){
    period:p
  };
 }
-function wave(y,amp,phase,color,wavelength,foam=0,night=0,swell=null){
- const swellK=swell?2*Math.PI/swell.wavelength:0;
+function waterSurface(y,amp,phase,wavelength,swell){
  const k=2*Math.PI/wavelength;
- const yy=x=>y+amp*(Math.sin(x*k-phase)+.15*Math.sin(x*k*2-phase*1.35+.7))
+ const swellK=swell?2*Math.PI/swell.wavelength:0;
+ return x=>y+amp*(Math.sin(x*k-phase)+.15*Math.sin(x*k*2-phase*1.35+.7))
   +(swell?swell.amp*Math.sin(x*swellK-swell.phase):0);
+}
+function wave(y,amp,phase,color,wavelength,foam=0,night=0,swell=null){
+ const k=2*Math.PI/wavelength;
+ const yy=waterSurface(y,amp,phase,wavelength,swell);
  c.fillStyle=color;c.beginPath();c.moveTo(0,500);c.lineTo(0,yy(0));
  for(let x=3;x<=900;x+=3)c.lineTo(x,yy(x));
  c.lineTo(900,500);c.closePath();c.fill();
@@ -1140,6 +1144,59 @@ function wave(y,amp,phase,color,wavelength,foam=0,night=0,swell=null){
    if(run.length)paint();
    c.restore();
  }
+}
+// Waterline points follow the same roll and heave as the vessel artwork.
+function hullPoint(x,y,lift,roll){
+ const dx=x-310,dy=y-225;
+ return {
+  x:371+.79*(310+dx*Math.cos(roll)-dy*Math.sin(roll)),
+  y:74+lift+.79*(225+dx*Math.sin(roll)+dy*Math.cos(roll))
+ };
+}
+function drawWake(stern,sog,t,night){
+ const strength=clampV((sog-.5)/13,0,1);
+ if(!strength)return;
+ const length=32+100*strength, speed=19+25*strength;
+ const color=mix("#e5f5f2","#91b7c8",night);
+ c.save();c.strokeStyle=color;c.lineCap="round";
+ // Two spreading foam trails. Short streaks advect aft and break up as they fade.
+ for(let lane=0;lane<2;lane++){
+  for(let j=0;j<20;j++){
+   const distance=(j*length/20+t*speed)%length;
+   const spread=distance/length;
+   const x=stern.x-3+distance;
+   if(x>902)continue;
+   const y=stern.y+1+lane*2+distance*(lane?.15:.06)
+    +Math.sin(distance*.13+j*.9)*(.7+spread*1.8);
+   c.globalAlpha=strength*(1-spread)**2*(lane?.33:.50);
+   c.lineWidth=.55+strength*(1-spread)*1.5;
+   c.beginPath();c.moveTo(x,y);
+   c.quadraticCurveTo(x+4,y-.6,x+6+particleSeed(j,lane+62)*9,y+lane*.8);
+   c.stroke();
+  }
+ }
+ c.restore();
+}
+function drawBowSpray(impact,age,height,wind,night){
+ const force=clampV((height-1.6)/4,0,1);
+ const fade=(1-age/.75)**2;
+ const color=mix("#ebf7f6","#9bbdcc",night);
+ c.save();c.fillStyle=color;c.strokeStyle=color;c.lineCap="round";
+ // Water fans aft along the hull, with heavier drops falling before the mist.
+ for(let j=0;j<25;j++){
+  const launch=particleSeed(j,65), scatter=particleSeed(j,66);
+  const x=impact.x+(8+wind*.44+scatter*42)*age+(launch-.45)*5;
+  const y=impact.y-(12+launch*(22+force*54))*age+73*age*age;
+  if(y>impact.y+1)continue;
+  const size=(.32+scatter*.85)*(.8+force*.45);
+  c.globalAlpha=fade*(.22+force*.40)*(.5+launch*.5);
+  circle(x,y,size,color);
+ }
+ c.globalAlpha=fade*force*.42;c.lineWidth=1.5;
+ c.beginPath();c.moveTo(impact.x-4,impact.y+1);
+ c.quadraticCurveTo(impact.x+3,impact.y-7*fade,impact.x+10+age*16,impact.y-3*fade);
+ c.stroke();
+ c.restore();
 }
 // Integrate movement across the hourly timeline instead of multiplying the
 // current speed by elapsed time. This avoids clouds jumping backwards and
@@ -1546,6 +1603,10 @@ const windDrift=2+Math.max(0,wind)*.85;
 const rainSlope=(windDrift*2.8+30*gustPulse)/180;
 const spray=clampV(sea.foam+.16*gustPulse*clampV(height/3,0,1),0,.85);
 const tide=docked?dockedTideOffset(data,s,b,f):0;
+const heave=Math.sin(phase)*sea.heave;
+const roll=Math.sin(phase+.7)*sea.pitch;
+const swellLayer=(weight,shift,m=motion)=>swell&&{...swell,amp:swell.amp*weight,phase:m.swellPhase+shift};
+const foregroundSurface=m=>waterSurface(271,amp*.90,m.wavePhase+1.9,windWavelength*.91,swellLayer(.90,1.9,m));
 c.setTransform(1920/900,0,0,1920/900,0,0);
 // Full-bleed animated scene: no outer frame, no weather over the cards.
 rect(0,0,900,506.25,"#edf3f7");
@@ -1609,11 +1670,34 @@ if(!docked&&warm>.01&&sunAlpha>.01){
  }
  c.restore();
 }
-c.save();c.translate(371,74+tide+Math.sin(phase)*sea.heave);c.scale(.79,.79);c.translate(310,225);c.rotate(Math.sin(phase+.7)*sea.pitch);c.translate(-310,-225);ship(night,activeCrane(ms/duration),dpEnabled()?ms/duration:null,docked,{rain:weather.rain,fog:weather.fog,t,rainSlope});c.restore();
+if(!fixedEnabled()){
+ const sog=s.atEnd?0:(s.sog??(mode==="demo"?(navSnapshot?.sog??12):0));
+ if(sog>.5)drawWake(hullPoint(617,238,heave,roll),sog,t,night);
+}
+c.save();c.translate(371,74+tide+heave);c.scale(.79,.79);c.translate(310,225);c.rotate(roll);c.translate(-310,-225);ship(night,activeCrane(ms/duration),dpEnabled()?ms/duration:null,docked,{rain:weather.rain,fog:weather.fog,t,rainSlope});c.restore();
 if(docked)drawDockedWaterForeground(night,tide);
 else{
  wave(271,amp*.90,phase+1.9,mix("#358eae","#173d58",night),windWavelength*.91,spray*.82,night,swell&&{...swell,amp:swell.amp*.90,phase:swell.phase+1.9});
  wave(296,amp*.74,phase+3.8,mix("#237a9e","#102b44",night),windWavelength*.83,spray*.56,night,swell&&{...swell,amp:swell.amp*.74,phase:swell.phase+3.8});
+}
+// Detect a rising crest reaching the bow using the same profile drawn above.
+// A short lookback keeps each burst stable when seeking or rendering offline.
+if(!docked&&height>=1.8){
+ let later=null;
+ for(let frame=0;frame<=23;frame++){
+  const age=frame/30;
+  if(age>t)break;
+  const at=frame===0?motion:motionAt(data,ms-age*1000,duration);
+  const p=at.wavePhase;
+  const bow=hullPoint(17,239,Math.sin(p)*sea.heave,Math.sin(p+.7)*sea.pitch);
+  const surface=foregroundSurface(at)(bow.x);
+  const gap=surface-bow.y;
+  if(later&&later.gap<=0&&gap>0){
+   drawBowSpray(later.point,Math.max(.035,later.age),height,wind,night);
+   break;
+  }
+  later={gap,age,point:{x:bow.x,y:surface}};
+ }
 }
 if(weather.fog>0){c.save();c.globalAlpha=weather.fog*.5;for(let j=0;j<3;j++)rect(0,5+j*78+Math.sin(t*.3+j)*12,900,40,"#b9c9cd",14);c.restore();}
 // Use the same accumulated wind travel as the clouds. Rain falls faster
