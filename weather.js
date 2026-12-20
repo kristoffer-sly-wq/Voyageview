@@ -1225,6 +1225,19 @@ function wave(y,amp,phase,color,wavelength,foam=0,night=0,swell=null,shadow=null
  }
 }
 // Waterline points follow the same roll and heave as the vessel artwork.
+// Sample the rendered water along the hull. Averaging the three sections
+// softens short crests, while the fore/aft height difference drives pitch.
+function waveFollowingPose(surface,sea){
+ if(!sea.heave&&!sea.pitch)return {heave:0,roll:0};
+ const section=x=>(surface(x-26)+2*surface(x)+surface(x+26))/4;
+ const bow=section(409),mid=section(616),stern=section(823);
+ const lift=(bow+2*mid+stern)/4-271;
+ const slope=Math.atan2(stern-bow,823-409);
+ return {
+  heave:sea.heave?sea.heave*Math.tanh(lift/sea.heave):0,
+  roll:sea.pitch?sea.pitch*Math.tanh(.94*slope/sea.pitch):0
+ };
+}
 function hullPoint(x,y,lift,roll){
  const dx=x-310,dy=y-225;
  return {
@@ -1799,10 +1812,10 @@ const windDrift=2+Math.max(0,wind)*.85;
 const rainSlope=(windDrift*2.8+30*gustPulse)/180;
 const spray=clampV(sea.foam+.16*gustPulse*clampV(height/3,0,1),0,.85);
 const tide=docked?dockedTideOffset(data,s,b,f):0;
-const heave=Math.sin(phase)*sea.heave;
-const roll=Math.sin(phase+.7)*sea.pitch;
 const swellLayer=(weight,shift,m=motion)=>swell&&{...swell,amp:swell.amp*weight,phase:m.swellPhase+shift};
 const foregroundSurface=m=>waterSurface(271,amp*.90,m.wavePhase+1.9,windWavelength*.91,swellLayer(.90,1.9,m));
+const surfaceAtBow=foregroundSurface(motion);
+const {heave,roll}=waveFollowingPose(surfaceAtBow,sea);
 c.setTransform(1920/900,0,0,1920/900,0,0);
 // Full-bleed animated scene: no outer frame, no weather over the cards.
 rect(0,0,900,506.25,"#edf3f7");
@@ -1896,13 +1909,14 @@ if(!docked&&height>=1.8){
   const age=frame/20;
   if(age>t)break;
   const at=frame===0?motion:motionAt(data,ms-age*1000,duration);
-  const p=at.wavePhase;
-  const bow=hullPoint(17,239,Math.sin(p)*sea.heave,Math.sin(p+.7)*sea.pitch);
-  const surface=foregroundSurface(at)(bow.x);
+  const profile=frame===0?surfaceAtBow:foregroundSurface(at);
+  const pose=frame===0?{heave,roll}:waveFollowingPose(profile,sea);
+  const bow=hullPoint(17,239,pose.heave,pose.roll);
+  const surface=profile(bow.x);
   const gap=surface-bow.y;
   if(later&&later.gap<=0&&gap>0){
    if(later.age<.75)drawBowSpray(later.point,Math.max(.035,later.age),height,wind,night);
-   drawHullFoam(later.age,height,night,heave,roll,foregroundSurface(motion));
+   drawHullFoam(later.age,height,night,heave,roll,surfaceAtBow);
    break;
   }
   later={gap,age,point:{x:bow.x,y:surface}};
