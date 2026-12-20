@@ -2110,12 +2110,72 @@ requestAnimationFrame(tick);
 function installV2(){
 const tab=document.createElement('button'), panel=document.createElement('section');
 tab.textContent='Voyage Veiw 2.0';tab.setAttribute('aria-pressed','false');
-tabs.style.flexWrap='wrap';tabs.append(tab);shell.append(panel);panel.hidden=true;
-panel.innerHTML=`<style>#vv2{background:#0b1c2d;padding:8px;border-radius:12px}#vv2 canvas{width:100%;display:block}#vv2:fullscreen{display:grid;place-content:center;background:#061523}#vv2:fullscreen canvas{width:min(100vw,177.77vh)}#vv2:fullscreen .vbar{display:none}.vbar{display:flex;flex-wrap:wrap;gap:6px;margin-top:8px}.vbar button{flex:auto}.vbar .sel{background:#14516a;border-color:#65dff6}.vv2-camera{display:flex;align-items:end;gap:14px;flex-wrap:wrap;margin:12px 0 2px;padding:12px 14px;border:1px solid var(--border);border-radius:12px;background:#0b1c2d}.vv2-camera label{flex:1;min-width:145px;max-width:250px;font-size:12px;font-weight:650}.vv2-camera select{color:#eaf4ff;background:#122a40;border:1px solid #3b5870;border-radius:8px;padding:9px 10px;font:inherit;font-size:14px;min-height:38px}.vv2-camera output{color:#9fb7d0;font-size:13px;padding:0 3px 11px;flex:1;min-width:160px}.vv2-camera button{margin-left:auto}#vv2-fleet{margin-top:12px;padding:12px 14px;border:1px solid var(--border);border-radius:12px;background:#0b1c2d;color:#eaf4ff}#vv2-fleet .fleet-row{display:flex;align-items:center;gap:10px;flex-wrap:wrap}#vv2-fleet label{display:flex;align-items:center;gap:7px;font-size:13px;font-weight:600}#vv2-fleet input[type=checkbox]{width:auto;margin:0;accent-color:#00a4c4}#vv2-fleet output,#vv2-fleet small{color:#a6bbcc;font-size:12px}#vv2-fleet details{margin-top:10px;font-size:12px;color:#a6bbcc}#vv2-fleet summary{cursor:pointer}#vv2-fleet input[type=url]{width:min(100%,520px);box-sizing:border-box;background:#122a40;color:#eaf4ff;border:1px solid #3b5870;border-radius:8px;padding:9px}#vv2-fleet .fleet-settings{margin-top:10px;display:grid;gap:8px}</style>
-<div id="vv2"><canvas width="1920" height="1080"></canvas><div class="vbar"></div></div>
+tabs.style.flexWrap='wrap';tabs.append(tab);shell.append(panel);panel.className='vv2-fit-panel';panel.hidden=true;
+panel.innerHTML=`<style>#vv2{background:#0b1c2d;padding:8px;border-radius:12px}#vv2 canvas{width:100%;display:block}#vv2:fullscreen{display:grid;place-content:center;background:#061523}#vv2:fullscreen canvas{width:min(100vw,177.77vh)}#vv2:fullscreen .vbar{display:none}.vbar{display:flex;flex-wrap:wrap;gap:6px;margin-top:8px}.vbar button{flex:auto}.vbar .sel{background:#14516a;border-color:#65dff6}.vv2-camera{display:flex;align-items:end;gap:14px;flex-wrap:wrap;margin:12px 0 2px;padding:12px 14px;border:1px solid var(--border);border-radius:12px;background:#0b1c2d}.vv2-camera label{flex:1;min-width:145px;max-width:250px;font-size:12px;font-weight:650}.vv2-camera select{color:#eaf4ff;background:#122a40;border:1px solid #3b5870;border-radius:8px;padding:9px 10px;font:inherit;font-size:14px;min-height:38px}.vv2-camera output{color:#9fb7d0;font-size:13px;padding:0 3px 11px;flex:1;min-width:160px}.vv2-camera button{margin-left:auto}#vv2-fleet{margin-top:12px;padding:12px 14px;border:1px solid var(--border);border-radius:12px;background:#0b1c2d;color:#eaf4ff}#vv2-fleet .fleet-row{display:flex;align-items:center;gap:10px;flex-wrap:wrap}#vv2-fleet label{display:flex;align-items:center;gap:7px;font-size:13px;font-weight:600}#vv2-fleet input[type=checkbox]{width:auto;margin:0;accent-color:#00a4c4}#vv2-fleet output,#vv2-fleet small{color:#a6bbcc;font-size:12px}#vv2-fleet details{margin-top:10px;font-size:12px;color:#a6bbcc}#vv2-fleet summary{cursor:pointer}#vv2-fleet input[type=url]{width:min(100%,520px);box-sizing:border-box;background:#122a40;color:#eaf4ff;border:1px solid #3b5870;border-radius:8px;padding:9px}#vv2-fleet .fleet-settings{margin-top:10px;display:grid;gap:8px}
+/* Fit the desktop preview and its controls into the available browser viewport.
+   Only CSS display dimensions change; the recording canvas stays 1920 x 1080. */
+.vv2-main,.vv2-settings{min-width:0}
+.vv2-preview{display:grid;place-items:center}
+.vv2-monitor-row label{display:inline-flex;flex-direction:row;align-items:center;gap:6px}
+.vv2-monitor-row input{width:auto;margin:0;accent-color:#00a4c4}
+#vv2:fullscreen{padding:0;border-radius:0}
+#vv2:fullscreen .vv2-preview{width:100vw;height:100dvh}
+#vv2:fullscreen canvas{width:min(100vw,177.777dvh);height:auto;max-height:100dvh}
+@media (min-width:960px) and (min-height:540px){
+ .shell.vv2-fit-shell{height:calc(100dvh - 28px);display:flex;flex-direction:column;max-width:min(1880px,calc((100dvh - 154px)*1.77778 + 470px))}
+ .vv2-fit-shell>.vw-tabs{flex:none;margin-bottom:8px;padding:7px 12px;gap:8px}
+ .vv2-fit-shell>.vw-tabs button{padding:8px 13px;min-width:145px;font-size:14px}
+ .vv2-fit-panel:not([hidden]){display:flex;flex:1;min-height:0;flex-direction:column}
+ .vv2-workspace{display:grid;grid-template-columns:minmax(0,1fr) clamp(310px,25vw,420px);gap:10px;flex:1;min-height:0}
+ .vv2-main{display:flex;flex-direction:column;gap:6px;min-height:0}
+ .vv2-main>.vbar{flex:none;margin:0}
+ .vv2-main .vbar button{font-size:13px;padding:8px 10px;border-radius:8px;white-space:nowrap;min-width:0}
+ .vv2-main #vv2:not(:fullscreen){display:flex;flex:1;min-height:0;flex-direction:column;padding:6px}
+ #vv2:not(:fullscreen) .vv2-preview{flex:1;min-height:0;min-width:0;container-type:size}
+ #vv2:not(:fullscreen) canvas{width:min(100cqw,177.777cqh);height:auto;aspect-ratio:16/9}
+ #vv2:not(:fullscreen) .vbar{flex:none;margin-top:6px}
+ .vv2-main .progress{flex:none;margin-top:0}
+ .vv2-settings{display:flex;flex-direction:column;gap:8px;min-height:0;overflow:auto;scrollbar-width:thin;padding-right:2px;overscroll-behavior:contain}
+ .vv2-settings>.vv2-camera{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:8px;margin:0;padding:10px;border-radius:12px;align-items:end;flex:none}
+ .vv2-settings .vv2-camera label{min-width:0;max-width:none;gap:4px}
+ .vv2-settings .vv2-camera select{width:100%;min-height:32px;font-size:13px;padding:6px 7px}
+ .vv2-settings .vv2-camera output{min-width:0;font-size:12px;line-height:1.35;padding:0;overflow-wrap:anywhere;align-self:center}
+ .vv2-settings .vv2-camera button{margin:0;font-size:12px;padding:8px}
+ .vv2-settings #vv2-fleet{margin:0;padding:10px;flex:none}
+ .vv2-settings #vv2-fleet .fleet-row{gap:7px}
+ .vv2-settings #vv2-fleet .fleet-row strong{flex-basis:100%}
+ .vv2-settings #vv2-fleet button{font-size:12px;padding:7px 9px;border-radius:8px}
+ .vv2-settings #vv2-fleet label,.vv2-settings #vv2-fleet summary{font-size:12px}
+ .vv2-settings #vv2-fleet label{flex-direction:row;gap:5px}
+ .vv2-settings #vv2-fleet select{color:#eaf4ff;background:#122a40;border:1px solid #3b5870;border-radius:6px;font-size:12px;padding:4px 5px}
+ .vv2-settings #vv2-fleet .fleet-row:nth-child(2){row-gap:6px}
+ .vv2-settings #vv2-fleet output{flex-basis:100%;overflow-wrap:anywhere}
+ .vv2-settings #vv2-fleet details{margin-top:8px;padding-top:8px}
+ .vv2-settings #vv2-fleet summary{margin-bottom:4px}
+ .vv2-settings .vv2-diagnostics{flex:none;padding:9px 10px;border:1px solid var(--border);border-radius:12px;background:#0b1c2d}
+ .vv2-settings .vv2-monitor-row{margin-top:0!important}
+ .vv2-settings #vv2-stats{display:block;line-height:1.5;margin-top:4px}
+ .vv2-settings #vv2-stats[hidden]{display:none}
+ .vv2-settings #vv2-tile-usage{margin:6px 0!important;line-height:1.35}
+ .vv2-settings .vv2-credits{font-size:11px!important;line-height:1.4;margin:0}
+}
+@media (min-width:960px) and (min-height:540px) and (max-height:680px){
+ .vv2-settings{gap:6px}
+ .vv2-settings>.vv2-camera{gap:6px;padding:8px}
+ .vv2-settings .vv2-camera select{min-height:30px;padding:5px}
+ .vv2-settings #vv2-fleet{padding:8px}
+ .vv2-settings #vv2-fleet details{margin-top:5px;padding-top:5px}
+ .vv2-settings #vv2-fleet summary{margin-bottom:0}
+ .vv2-settings .vv2-diagnostics{padding:7px 8px}
+}
+@media (max-width:959px), (max-height:539px){
+ #vv2:not(:fullscreen) canvas{width:min(100%,max(280px,calc((100dvh - 200px)*1.77778)));height:auto;aspect-ratio:16/9;max-width:100%}
+}
+</style>
+<div class="vv2-workspace"><div class="vv2-main"><div id="vv2"><div class="vv2-preview"><canvas width="1920" height="1080"></canvas></div><div class="vbar"></div></div>
 <div class="vbar"><button>Update voyage</button><button>Import RTZ</button><button>Full screen</button><button class="primary">Export Video</button></div>
 <div class="progress" id="vv2-record-progress"><div class="progress-top"><span id="vv2-record-text" role="status">Preparing video…</span><span id="vv2-record-time"></span></div><div class="bar"><span id="vv2-record-bar"></span></div></div>
-<div class="vv2-camera" aria-label="Camera settings">
+</div><div class="vv2-settings"><div class="vv2-camera" aria-label="Camera settings">
  <label>Flyover speed<select id="vv2-camera-speed"><option value="0.5">Very slow · 0.5×</option><option value="0.75">Slow · 0.75×</option><option value="1">Normal · 1×</option><option value="1.25">Faster · 1.25×</option><option value="1.5">Fast · 1.5×</option></select></label>
  <label title="Automatically speeds up to 2× the selected rate when no fetched AIS vessel is in view.">Globe spin speed<select id="vv2-globe-speed"><option value="0.25">Extra slow · 0.25×</option><option value="0.5" selected>Very slow · 0.5×</option><option value="0.75">Slow · 0.75×</option><option value="1">Normal · 1×</option><option value="1.25">Faster · 1.25×</option><option value="1.5">Fast · 1.5×</option></select></label>
  <label>Position zoom<select id="vv2-position-zoom"><option value="-1.5">Very wide</option><option value="-0.75">Wide</option><option value="0">Balanced</option><option value="0.75">Close</option><option value="1.5">Extra close</option><option value="3.5">Super close</option></select></label>
@@ -2136,9 +2196,9 @@ panel.innerHTML=`<style>#vv2{background:#0b1c2d;padding:8px;border-radius:12px}#
  <details id="vv2-fleet-list" style="margin-top:8px"><summary id="vv2-fleet-list-summary">Fetched vessels</summary><div id="vv2-fleet-list-rows" style="display:grid;grid-template-columns:repeat(auto-fit,minmax(210px,1fr));gap:4px 16px;font-size:12px;color:#a6bbcc;margin-top:8px"></div></details>
  <div id="vv2-fleet-credits" style="font-size:11px;color:#a6bbcc;line-height:1.55;margin-top:8px" hidden></div>
 </section>
-<div style="font-size:12px;color:#a6bbcc;margin-top:10px;font-variant-numeric:tabular-nums"><label><input type="checkbox" id="vv2-monitor"> Performance monitor</label> <span id="vv2-stats" hidden></span></div>
+<div class="vv2-diagnostics"><div class="vv2-monitor-row" style="font-size:12px;color:#a6bbcc;margin-top:10px;font-variant-numeric:tabular-nums"><label><input type="checkbox" id="vv2-monitor"> Performance monitor</label> <span id="vv2-stats" hidden></span></div>
 <p id="vv2-tile-usage" style="font-size:12px;color:#a6bbcc;margin:12px 0 4px" title="Browser-local count of tile requests initiated by this map, including cached responses. Not a provider quota or billing count."></p>
-<p style="font-size:12px;color:#a6bbcc">Map data © <a href="https://www.openstreetmap.org/copyright" style="color:inherit">OpenStreetMap contributors</a> · <a style="color:inherit" href="https://openwaters.io/">Open Waters Seamap / Seascape</a> · Natural Earth · Crew information only</p>
+<p class="vv2-credits" style="font-size:12px;color:#a6bbcc">Map data © <a href="https://www.openstreetmap.org/copyright" style="color:inherit">OpenStreetMap contributors</a> · <a style="color:inherit" href="https://openwaters.io/">Open Waters Seamap / Seascape</a> · Natural Earth · Crew information only</p></div></div></div>
 <dialog style="color:white;background:#10273c;border:1px solid #54738e;border-radius:16px;max-width:520px"><form><h3>Update voyage</h3><div style="display:grid;grid-template-columns:1fr 1fr;gap:12px"></div><p></p><button>Save update</button> <button type="button">Cancel</button></form></dialog>`;
 const screen=panel.querySelector('#vv2'),c=screen.querySelector('canvas'),g=c.getContext('2d'),[edit,upload,full,record]=panel.querySelectorAll('.vbar')[1].children;
 // More room for the chart; leave a clean 28px bottom margin below the cards.
@@ -3232,9 +3292,9 @@ record.onclick=async()=>{
   previous=performance.now();
  }
 };
-function hide(){if(exporting)return;owAISController?.abort();cancelAnimationFrame(raf);map?.stop();manualFlight=null;panel.hidden=true;tab.classList.remove('active');tab.setAttribute('aria-pressed','false')}
+function hide(){if(exporting)return;owAISController?.abort();cancelAnimationFrame(raf);map?.stop();manualFlight=null;panel.hidden=true;shell.classList.remove('vv2-fit-shell');tab.classList.remove('active');tab.setAttribute('aria-pressed','false')}
 tab.onclick=()=>{if(!panel.hidden||state.isRecording||recording||busy)return;
-switchTab(false);applyForm();header.classList.add('vw-hidden');voyage.classList.add('vw-hidden');$('voyage').classList.remove('active');$('voyage').setAttribute('aria-pressed','false');panel.hidden=false;refreshFleetUI();flushTileUsage();tab.classList.add('active');tab.setAttribute('aria-pressed','true');seconds=0;mode=4;paused=false;manualFlight=null;resetAdaptiveSpin();selectCameraTimeline();updateCameraControls();startAutoCountdown();zoomEffective=requestedZooms();zoomTween=null;buttons();init();refresh();if(ready)transitionToGlobe();previous=performance.now();raf=requestAnimationFrame(tick)};
+switchTab(false);applyForm();header.classList.add('vw-hidden');voyage.classList.add('vw-hidden');$('voyage').classList.remove('active');$('voyage').setAttribute('aria-pressed','false');panel.hidden=false;shell.classList.add('vv2-fit-shell');window.scrollTo(0,0);refreshFleetUI();flushTileUsage();tab.classList.add('active');tab.setAttribute('aria-pressed','true');seconds=0;mode=4;paused=false;manualFlight=null;resetAdaptiveSpin();selectCameraTimeline();updateCameraControls();startAutoCountdown();zoomEffective=requestedZooms();zoomTween=null;buttons();init();refresh();if(ready)transitionToGlobe();previous=performance.now();raf=requestAnimationFrame(tick)};
 for(const id of ['voyage','weather'])$(id).addEventListener('click',hide,true)
 }
 installV2();
