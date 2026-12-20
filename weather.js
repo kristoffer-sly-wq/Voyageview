@@ -120,6 +120,11 @@ const demo=HOURLY_HOURS.map(h=>{
  const f=b.hourOffset>a.hourOffset?(h-a.hourOffset)/(b.hourOffset-a.hourOffset):0;
  const row={...a,hourOffset:h,label:hourLabel(h),code:f<.5?a.code:b.code,day:h+FORECAST_START_HOUR>=6&&h+FORECAST_START_HOUR<18?1:0};
  for(const k of ["temp","wind","gust","direction","wave","period","cloud","swell","pressure"])row[k]=a[k]+(b[k]-a[k])*f;
+ row.windWave=row.wave*.64;
+ row.windWavePeriod=4.5;
+ row.windWaveDirection=280;
+ row.swellPeriod=10;
+ row.swellDirection=65;
  row.seaLevel=.48*Math.sin((h-2)*Math.PI/6.2); // Fictional demo only.
  return row;
 });
@@ -337,7 +342,9 @@ $("date-picker").onchange=()=>{
 };
 
 const atmospheric=["temperature_2m","weather_code","wind_speed_10m","wind_gusts_10m","wind_direction_10m","cloud_cover","is_day","pressure_msl"];
-const marine=["wave_height","wave_period","swell_wave_height","swell_wave_direction","wave_direction"];
+const marine=["wave_height","wave_period","wave_direction",
+ "wind_wave_height","wind_wave_period","wind_wave_direction",
+ "swell_wave_height","swell_wave_period","swell_wave_direction"];
 const dockMarine=["sea_level_height_msl"];
 async function requestSeries(host,path,points,fields,weather){
 const p=points[0],last=points[points.length-1];
@@ -380,7 +387,10 @@ $("generate").onclick=async()=>{
  status(fixed?"Retrieving hourly atmospheric and marine forecasts at the fixed position…":"Retrieving hourly atmospheric and marine forecasts at "+plan.length+" route positions…");
  const combine=(p,a,m)=>{
  if(a.temperature_2m===null||a.weather_code===null||a.is_day===null||a.wind_speed_10m===null)throw Error("Atmospheric forecast incomplete for "+p.label+".");
- return {...p,temp:a.temperature_2m,pressure:a.pressure_msl??null,code:a.weather_code,wind:a.wind_speed_10m,gust:a.wind_gusts_10m,direction:a.wind_direction_10m,cloud:a.cloud_cover,day:a.is_day,wave:m?.wave_height??null,period:m?.wave_period??null,swell:m?.swell_wave_height??null,seaLevel:m?.sea_level_height_msl??null};
+ return {...p,temp:a.temperature_2m,pressure:a.pressure_msl??null,code:a.weather_code,wind:a.wind_speed_10m,gust:a.wind_gusts_10m,direction:a.wind_direction_10m,cloud:a.cloud_cover,day:a.is_day,wave:m?.wave_height??null,period:m?.wave_period??null,swell:m?.swell_wave_height??null,swellPeriod:m?.swell_wave_period??null,
+ swellDirection:m?.swell_wave_direction??null,windWave:m?.wind_wave_height??null,
+ windWavePeriod:m?.wind_wave_period??null,windWaveDirection:m?.wind_wave_direction??null,
+ waveDirection:m?.wave_direction??null,seaLevel:m?.sea_level_height_msl??null};
  };
  const result=[];
  if(fixed){
@@ -834,7 +844,7 @@ function workBeam(){
 }
 // Docked and ON DP night: directed white work lights and red aviation beacons.
 // Positions are anchored to the original artwork, not the canvas viewport.
-function workLighting(night,toX,toY,scale,crane=null){
+function workLighting(night,toX,toY,scale,crane=null,atmosphere=null){
  const intensity=clampV((night-.08)/.82,0,1);
  if(intensity<=0)return;
  c.save();c.translate(toX(0),toY(0));c.scale(scale,scale);
@@ -850,7 +860,26 @@ function workLighting(night,toX,toY,scale,crane=null){
   c.save();
   c.translate(x,y);c.rotate(Math.atan2(dy,dx)-Math.PI/2);
   c.globalAlpha*=power;
-  c.drawImage(workBeam(),-width*1.3,0,width*2.6,Math.hypot(dx,dy));
+  const length=Math.hypot(dx,dy);
+  const rain=atmosphere?.rain||0,fog=atmosphere?.fog||0;
+  c.drawImage(workBeam(),-width*1.3,0,width*2.6,length);
+  if(rain+fog>.01){
+   c.globalAlpha*=Math.min(.7,.44*fog+.25*rain);
+   c.drawImage(workBeam(),-width*1.3,0,width*2.6,length);
+  }
+  if(rain>.01){
+   c.globalAlpha=intensity*power*rain*.55;
+   c.strokeStyle="#edfaff";c.lineWidth=2.3;c.lineCap="round";c.beginPath();
+   for(let j=0;j<7;j++){
+    const depth=(particleSeed(j+x,54)+atmosphere.t*(.7+particleSeed(j,55)*.4))%1;
+    const px=(particleSeed(j+y,56)-.5)*width*depth,py=depth*length;
+    c.moveTo(px,py);
+    const angle=Math.atan2(dy,dx)-Math.PI/2;
+    c.lineTo(px+9*(atmosphere.rainSlope*Math.cos(angle)+Math.sin(angle)),
+     py+9*(Math.cos(angle)-atmosphere.rainSlope*Math.sin(angle)));
+   }
+   c.stroke();
+  }
   c.restore();
  }
  // The lights attached to the lattice boom must move with it during luffing.
@@ -890,7 +919,7 @@ function workLighting(night,toX,toY,scale,crane=null){
  glow(tipX,tipY,38,"#ff343b",6);
  c.restore();
 }
-function ship(night,crane=null,dpProgress=null,docked=false){
+function ship(night,crane=null,dpProgress=null,docked=false,atmosphere=null){
  if(!assetAvailable(shipArt)){fallbackShip(night,docked);return;}
  if(docked){dpProgress=null;}
  const {x:sx,y:sy,w:sw,h:sh}=SHIP_ART_CROP;
@@ -980,7 +1009,7 @@ function ship(night,crane=null,dpProgress=null,docked=false){
  c.restore();
  // In DP, draw the same working lights before the navigation signals, so
  // the existing lantern cores remain clearly visible above their glow.
- if(docked||dpProgress!==null)workLighting(night,toX,toY,scale,crane);
+ if(docked||dpProgress!==null)workLighting(night,toX,toY,scale,crane,atmosphere);
  if(docked)return;
  // Only the retained white masthead / helideck and red port-side lights.
  function lantern(px,py,core,halo,r){
@@ -1078,9 +1107,11 @@ function seaStyle(height,wind,period){
    period:p
  };
 }
-function wave(y,amp,phase,color,wavelength,foam=0,night=0){
+function wave(y,amp,phase,color,wavelength,foam=0,night=0,swell=null){
+ const swellK=swell?2*Math.PI/swell.wavelength:0;
  const k=2*Math.PI/wavelength;
- const yy=x=>y+amp*(Math.sin(x*k-phase)+.15*Math.sin(x*k*2-phase*1.35+.7));
+ const yy=x=>y+amp*(Math.sin(x*k-phase)+.15*Math.sin(x*k*2-phase*1.35+.7))
+  +(swell?swell.amp*Math.sin(x*swellK-swell.phase):0);
  c.fillStyle=color;c.beginPath();c.moveTo(0,500);c.lineTo(0,yy(0));
  for(let x=3;x<=900;x+=3)c.lineTo(x,yy(x));
  c.lineTo(900,500);c.closePath();c.fill();
@@ -1110,18 +1141,27 @@ function motionAt(rows,ms,duration){
  const clock=clampV(ms/duration,0,1)*TIMELINE_HOURS;
  const secondsPerHour=duration/1000/TIMELINE_HOURS;
  const speed=s=>2+Math.max(0,Number.isFinite(s.wind)?s.wind:0)*.85;
- const frequency=s=>2*Math.PI*2.5/clampV(Number.isFinite(s.period)&&s.period>0?s.period:8,3,22);
- let cloudTravel=0,wavePhase=0;
+ const frequency=(period,fallback)=>2*Math.PI*2.5/clampV(period>0?period:fallback,3,22);
+ const windFrequency=s=>frequency(s.windWavePeriod,s.period>0?s.period:8);
+ const swellFrequency=s=>{
+   const windFrom=s.windWaveDirection??s.waveDirection??s.direction;
+   const projection=Number.isFinite(s.swellDirection)&&Number.isFinite(windFrom)
+    ? Math.cos((s.swellDirection-windFrom)*Math.PI/180):1;
+   return frequency(s.swellPeriod,11)*projection;
+ };
+ let cloudTravel=0,wavePhase=0,swellPhase=0;
  for(let j=0;j<rows.length-1;j++){
    const a=rows[j],b=rows[j+1],span=b.hourOffset-a.hourOffset;
    if(span<=0||clock<=a.hourOffset)continue;
    const f=clampV((clock-a.hourOffset)/span,0,1);
    const area=f*f*f-.5*f*f*f*f;
    cloudTravel+=span*secondsPerHour*(speed(a)*f+(speed(b)-speed(a))*area);
-   wavePhase+=span*secondsPerHour*(frequency(a)*f+(frequency(b)-frequency(a))*area);
+   wavePhase+=span*secondsPerHour*(windFrequency(a)*f+(windFrequency(b)-windFrequency(a))*area);
+   swellPhase+=span*secondsPerHour*(swellFrequency(a)*f+(swellFrequency(b)-swellFrequency(a))*area);
  }
  const last=rows[rows.length-1],hold=Math.max(0,clock-last.hourOffset)*secondsPerHour;
- return {cloudTravel:cloudTravel+hold*speed(last),wavePhase:wavePhase+hold*frequency(last)};
+ return {cloudTravel:cloudTravel+hold*speed(last),wavePhase:wavePhase+hold*windFrequency(last),
+  swellPhase:swellPhase+hold*swellFrequency(last)};
 }
 function icon(s,x,y,r){
  const w=weatherKind(s),k=s.code;
@@ -1449,7 +1489,26 @@ const period=Number.isFinite(s.period)&&s.period>0
  : Number.isFinite(b.period)&&b.period>0?b.period:8;
 const docked=dockedEnabled();
 const sea=docked?{amp:.65,wavelength:250,foam:0,heave:0,pitch:0}:seaStyle(height,wind,period), motion=motionAt(data,ms,duration);
-const amp=sea.amp,phase=docked?0:motion.wavePhase,night=weather.night;
+const interp=key=>Number.isFinite(s[key])||Number.isFinite(b[key])
+ ? blend(s[key]??b[key],b[key]??s[key],transition):null;
+const windWave=interp("windWave"),swellHeight=interp("swell");
+const hasComponents=windWave!==null&&swellHeight!==null&&Math.hypot(windWave,swellHeight)>0;
+const componentHeight=Math.hypot(windWave,swellHeight);
+const amp=hasComponents?sea.amp*windWave/componentHeight:sea.amp;
+const swell=hasComponents&&swellHeight>0?{
+ amp:sea.amp*swellHeight/componentHeight,
+ wavelength:75+19*clampV(interp("swellPeriod")||11,3,22),
+ phase:motion.swellPhase
+}:null;
+const windWavelength=hasComponents?75+19*clampV(interp("windWavePeriod")||period,3,22):sea.wavelength;
+const phase=docked?0:motion.wavePhase,night=weather.night;
+const gustStrength=clampV(((interp("gust")??wind)-wind)/22,0,1);
+const gustPhase=t*2.15+.45*Math.sin(t*.73);
+const gustPulse=Math.pow(.5-.5*Math.cos(gustPhase),3)*gustStrength;
+const gustTravel=2.1*gustPulse;
+const windDrift=2+Math.max(0,wind)*.85;
+const rainSlope=(windDrift*2.8+30*gustPulse)/180;
+const spray=clampV(sea.foam+.16*gustPulse*clampV(height/3,0,1),0,.85);
 const tide=docked?dockedTideOffset(data,s,b,f):0;
 c.setTransform(1920/900,0,0,1920/900,0,0);
 // Full-bleed animated scene: no outer frame, no weather over the cards.
@@ -1472,7 +1531,8 @@ if(weather.night>0){
 }
 // Celestial bodies travel through the sky and disappear below the sea horizon.
 c.save();c.beginPath();c.rect(0,-44,900,258);c.clip();
-const visibility=(1-Math.pow(weather.cloud,1.3))*(1-weather.rain)*(1-weather.fog)*(1-weather.snow);
+// Draw the disks behind the clouds, so the passing cloud itself controls local cover.
+const visibility=(1-.62*weather.fog)*(1-.55*Math.max(weather.rain,weather.snow));
 const lunar=lunarPhase(phaseTime(s)+f*(b.hourOffset-s.hourOffset)*3600000);
 const sunAlpha=visibility*clampV((solar.elevation+7)/6,0,1);
 const warm=goldenHour(solar,weather);
@@ -1486,7 +1546,8 @@ for(let j=0;j<12;j++){
  const y=-42+particleSeed(j,12)*195, size=.55+particleSeed(j,13)*.75;
  const cover=clampV((weather.cloud-particleSeed(j,14)*.72)*3,0,1);
  const cloudColor=warm>.05?mix("#d5e8ef",solar.hour<12?"#ffc3ac":"#f3a292",warm):mix("#f4f9fc","#647487",Math.max(weather.rain,weather.snow*.5,weather.night*.65));
- cloud(x,y,size,cloudColor,cover*(.45+particleSeed(j,15)*.37));
+ const opacity=cover*clampV(.24+weather.cloud*.79+particleSeed(j,15)*.22,0,1);
+ cloud(x,y,size,cloudColor,opacity);
 }
 const midnight=data.find(row=>row.hourOffset>0&&row.label==="00:00");
 if(midnight){
@@ -1496,7 +1557,7 @@ if(midnight){
 if(weather.night<1&&weather.rain<1){c.save();c.globalAlpha=(1-weather.night)*(1-weather.rain)*(1-weather.snow);c.translate(Math.sin(t*.25)*35,Math.sin(t*.5)*4);stroke("M490 113Q500 108 509 117Q518 108 528 113M535 132Q542 128 548 134Q554 127 561 132","#eaf4f5",2);c.restore();}
 rect(0,214,900,101,colorGradient(214,101,colors[2],colors[3]));
 if(docked)drawDockedHarbour(night,tide);
-else wave(230,amp*.68,phase,mix("#57a9c2","#25485f",night),sea.wavelength,sea.foam*.46,night);
+else wave(230,amp*.68,phase,mix("#57a9c2","#25485f",night),windWavelength,spray*.46,night,swell&&{...swell,amp:swell.amp*.68});
 // Subtle moving golden reflections on the sea, behind the vessel.
 if(!docked&&warm>.01&&sunAlpha>.01){
  c.save();c.beginPath();c.rect(0,214,900,101);c.clip();
@@ -1529,15 +1590,14 @@ if(weather.thunder>.05&&flashPhase<.65){
  stroke("M0 0L-21 36L-7 32L-32 74L-19 69L-42 107M-21 36L-39 54L-36 71","#fff0bd",3.1);
  c.restore();
 }
-c.save();c.translate(371,74+tide+Math.sin(phase)*sea.heave);c.scale(.79,.79);c.translate(310,225);c.rotate(Math.sin(phase+.7)*sea.pitch);c.translate(-310,-225);ship(night,activeCrane(ms/duration),dpEnabled()?ms/duration:null,docked);c.restore();
+c.save();c.translate(371,74+tide+Math.sin(phase)*sea.heave);c.scale(.79,.79);c.translate(310,225);c.rotate(Math.sin(phase+.7)*sea.pitch);c.translate(-310,-225);ship(night,activeCrane(ms/duration),dpEnabled()?ms/duration:null,docked,{rain:weather.rain,fog:weather.fog,t,rainSlope});c.restore();
 if(docked)drawDockedWaterForeground(night,tide);
 else{
- wave(271,amp*.90,phase+1.9,mix("#358eae","#173d58",night),sea.wavelength*.91,sea.foam*.82,night);
- wave(296,amp*.74,phase+3.8,mix("#237a9e","#102b44",night),sea.wavelength*.83,sea.foam*.56,night);
+ wave(271,amp*.90,phase+1.9,mix("#358eae","#173d58",night),windWavelength*.91,spray*.82,night,swell&&{...swell,amp:swell.amp*.90,phase:swell.phase+1.9});
+ wave(296,amp*.74,phase+3.8,mix("#237a9e","#102b44",night),windWavelength*.83,spray*.56,night,swell&&{...swell,amp:swell.amp*.74,phase:swell.phase+3.8});
 }
 // Use the same accumulated wind travel as the clouds. Rain falls faster
 // than snow, so the two layers have different angles at the same wind speed.
-const windDrift=2+Math.max(0,Number.isFinite(wind)?wind:0)*.85;
 if(weather.rain>0){
  c.save();c.beginPath();c.rect(0,-44,900,359);c.clip();
  // Independent, deterministic particle seeds avoid the previous repeating diagonal rows.
@@ -1546,8 +1606,8 @@ if(weather.rain>0){
    const near=j%3===0, speed=(near?155:105)+particleSeed(j,2)*100;
    const fall=particleSeed(j,1)*410+t*speed;
    const y=((fall%410)+410)%410-65;
-   const slope=windDrift*2.8/speed;
-   const rawX=particleSeed(j,0)*980+motion.cloudTravel*2.8;
+   const slope=rainSlope*180/speed;
+   const rawX=particleSeed(j,0)*980+motion.cloudTravel*2.8+gustTravel;
    const x=-40+((rawX%980)+980)%980;
    const len=(near?9:5)+particleSeed(j,3)*(near?8:6);
    c.globalAlpha=weather.rain*(near?.46:.23)*(.55+particleSeed(j,4)*.45);
@@ -1623,11 +1683,15 @@ const cardGap=CARD_GAP,cardW=CARD_WIDTH;
 for(let j=0;j<CARD_HOURS.length;j++){
  const x=12+j*(cardW+cardGap),ss=data.find(v=>v.hourOffset===CARD_HOURS[j]);
  const selected=j===cardIndex;
- rect(x,370,cardW,104,selected?"#dceff6":"#ffffff",7);
+ if(ss.label==="00:00"&&ss.date){
+  const [year,month,day]=ss.date.split("-");
+  text(day+"."+month+"."+year.slice(-2),x+cardW/2,372,10,"#36576d",700,"center");
+ }
+ rect(x,376,cardW,98,selected?"#dceff6":"#ffffff",7);
  c.strokeStyle=selected?"#168fae":"#cbdce5";c.lineWidth=selected?1.8:1;
- c.beginPath();c.roundRect(x,370,cardW,104,7);c.stroke();
- text(ss.label,x+10,389,14,"#24465c",700);
- text(periodName(ss.label),x+cardW-9,388,9,"#526e80",600,"right",cardW-62);
+ c.beginPath();c.roundRect(x,376,cardW,98,7);c.stroke();
+ text(ss.label,x+10,395,14,"#24465c",700);
+ text(periodName(ss.label),x+cardW-9,394,9,"#526e80",600,"right",cardW-62);
  icon(ss,x+34,417,16);
  text(numText(ss.temp)+"°",x+cardW-10,430,27,"#17394f",750,"right",cardW-73);
  text(windText(ss),x+10,450,13,"#36576d",500,"left",cardW-20);
