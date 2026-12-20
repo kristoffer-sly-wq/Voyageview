@@ -38,7 +38,7 @@ css.textContent=`
 `;
 document.head.append(css);
 const tabs=document.createElement("nav");tabs.className="vw-tabs";tabs.setAttribute("aria-label","Application views");
-tabs.innerHTML='<button id="vw-voyage" class="active" aria-pressed="true">Voyage Update</button><button id="vw-weather" aria-pressed="false">Weather Forecast</button>';
+tabs.innerHTML='<button id="vw-weather" aria-pressed="false">Weather Forecast</button><button id="vw-voyage" class="active" aria-pressed="true">Voyage Update Backup</button>';
 shell.insertBefore(tabs,header);
 const FORECAST_START_HOUR=4, FORECAST_END_OFFSET=24-FORECAST_START_HOUR;
 const CARD_HOURS=[0,4,8,12,16,20];
@@ -2109,8 +2109,8 @@ requestAnimationFrame(tick);
 // Separate Voyage Veiw 2.0 display. Reuses the existing route and metrics.
 function installV2(){
 const tab=document.createElement('button'), panel=document.createElement('section');
-tab.textContent='Voyage Veiw 2.0';tab.setAttribute('aria-pressed','false');
-tabs.style.flexWrap='wrap';tabs.append(tab);shell.append(panel);panel.className='vv2-fit-panel';panel.hidden=true;
+tab.textContent='Voyage View 2.0';tab.setAttribute('aria-pressed','false');
+tabs.style.flexWrap='wrap';tabs.insertBefore(tab,$('voyage'));shell.append(panel);panel.className='vv2-fit-panel';panel.hidden=true;
 panel.innerHTML=`<style>#vv2{background:#0b1c2d;padding:8px;border-radius:12px}#vv2 canvas{width:100%;display:block}#vv2:fullscreen{display:grid;place-content:center;background:#061523}#vv2:fullscreen canvas{width:min(100vw,177.77vh)}#vv2:fullscreen .vbar{display:none}.vbar{display:flex;flex-wrap:wrap;gap:6px;margin-top:8px}.vbar button{flex:auto}.vbar .sel{background:#14516a;border-color:#65dff6}.vv2-camera{display:flex;align-items:end;gap:14px;flex-wrap:wrap;margin:12px 0 2px;padding:12px 14px;border:1px solid var(--border);border-radius:12px;background:#0b1c2d}.vv2-camera label{flex:1;min-width:145px;max-width:250px;font-size:12px;font-weight:650}.vv2-camera select{color:#eaf4ff;background:#122a40;border:1px solid #3b5870;border-radius:8px;padding:9px 10px;font:inherit;font-size:14px;min-height:38px}.vv2-camera output{color:#9fb7d0;font-size:13px;padding:0 3px 11px;flex:1;min-width:160px}.vv2-camera button{margin-left:auto}#vv2-fleet{margin-top:12px;padding:12px 14px;border:1px solid var(--border);border-radius:12px;background:#0b1c2d;color:#eaf4ff}#vv2-fleet .fleet-row{display:flex;align-items:center;gap:10px;flex-wrap:wrap}#vv2-fleet label{display:flex;align-items:center;gap:7px;font-size:13px;font-weight:600}#vv2-fleet input[type=checkbox]{width:auto;margin:0;accent-color:#00a4c4}#vv2-fleet output,#vv2-fleet small{color:#a6bbcc;font-size:12px}#vv2-fleet details{margin-top:10px;font-size:12px;color:#a6bbcc}#vv2-fleet summary{cursor:pointer}#vv2-fleet input[type=url]{width:min(100%,520px);box-sizing:border-box;background:#122a40;color:#eaf4ff;border:1px solid #3b5870;border-radius:8px;padding:9px}#vv2-fleet .fleet-settings{margin-top:10px;display:grid;gap:8px}
 /* Fit the desktop preview and its controls into the available browser viewport.
    Only CSS display dimensions change; the recording canvas stays 1920 x 1080. */
