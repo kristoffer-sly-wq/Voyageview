@@ -1531,8 +1531,10 @@ if(weather.night>0){
 }
 // Celestial bodies travel through the sky and disappear below the sea horizon.
 c.save();c.beginPath();c.rect(0,-44,900,258);c.clip();
-// Draw the disks behind the clouds, so the passing cloud itself controls local cover.
-const visibility=(1-.62*weather.fog)*(1-.55*Math.max(weather.rain,weather.snow));
+// An overcast forecast is a continuous cloud deck, even where individual
+// illustrated clouds leave gaps. Fade the disks as overall cover thickens.
+const cloudTransmission=s.code===3?0:1-clampV((weather.cloud-.78)/.17,0,1);
+const visibility=cloudTransmission*(1-.62*weather.fog)*(1-.55*Math.max(weather.rain,weather.snow));
 const lunar=lunarPhase(phaseTime(s)+f*(b.hourOffset-s.hourOffset)*3600000);
 const sunAlpha=visibility*clampV((solar.elevation+7)/6,0,1);
 const warm=goldenHour(solar,weather);
