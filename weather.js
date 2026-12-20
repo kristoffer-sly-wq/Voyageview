@@ -875,17 +875,17 @@ function workLighting(night,toX,toY,scale,crane=null,atmosphere=null){
    // the drops. The beam can point up while the rain falls down.
    c.beginPath();c.moveTo(-2,0);c.lineTo(-width*1.07,length);
    c.lineTo(width*1.07,length);c.lineTo(2,0);c.closePath();c.clip();
-   c.rotate(Math.PI/2-Math.atan2(dy,dx));
+   c.rotate(Math.PI/2-Math.atan2(dy,dx)-(atmosphere.roll||0));
    const spanY=Math.abs(dy)+2*width;
    const spanX=Math.abs(dx)+2*width;
-   c.globalAlpha=intensity*power*rain*.55;
-   c.strokeStyle="#edfaff";c.lineWidth=2.3;c.lineCap="round";c.beginPath();
+   c.globalAlpha=intensity*power*rain*.36;
+   c.strokeStyle="#edfaff";c.lineWidth=1.7;c.lineCap="round";c.beginPath();
    for(let j=0;j<20;j++){
-    const travel=particleSeed(j+x,54)*spanY+atmosphere.t*(250+particleSeed(j,55)*130);
+    const travel=particleSeed(j+x,54)*spanY+atmosphere.t*(205+particleSeed(j,55)*45);
     const py=Math.min(0,dy)-width+travel%spanY;
-    const px=Math.min(0,dx)-width+(particleSeed(j+y,56)*spanX+travel*atmosphere.rainSlope)%spanX;
+    const px=Math.min(0,dx)-width+particleSeed(j+y,56)*spanX;
     c.moveTo(px,py);
-    c.lineTo(px+9*atmosphere.rainSlope,py+9);
+    c.lineTo(px,py+8);
    }
    c.stroke();
   }
@@ -1861,7 +1861,7 @@ if(!fixedEnabled()){
  const sog=s.atEnd?0:(s.sog??(mode==="demo"?(navSnapshot?.sog??12):0));
  if(sog>.5)drawWake(hullPoint(617,238,heave,roll),sog,t,night);
 }
-c.save();c.translate(371,74+tide+heave);c.scale(.79,.79);c.translate(310,225);c.rotate(roll);c.translate(-310,-225);ship(night,activeCrane(ms/duration),dpEnabled()?ms/duration:null,docked,{rain:rainHere,fog:weather.fog,t,rainSlope,wet,snowCover,cloudShade:seaShadowAt(seaShadows,590)});c.restore();
+c.save();c.translate(371,74+tide+heave);c.scale(.79,.79);c.translate(310,225);c.rotate(roll);c.translate(-310,-225);ship(night,activeCrane(ms/duration),dpEnabled()?ms/duration:null,docked,{rain:rainHere,fog:weather.fog,t,roll,wet,snowCover,cloudShade:seaShadowAt(seaShadows,590)});c.restore();
 const nearSwell=swellLayer(.74,3.8);
 if(docked)drawDockedWaterForeground(night,tide);
 else{
