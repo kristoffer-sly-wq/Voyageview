@@ -940,6 +940,42 @@ function workLighting(night,toX,toY,scale,crane=null,atmosphere=null){
  glow(tipX,tipY,38,"#ff343b",6);
  c.restore();
 }
+function snowCoverAt(rows,clock){
+ let amount=0;
+ for(let j=0;j<rows.length;j++){
+  const scene=rows[j], end=rows[j+1]?.hourOffset??TIMELINE_HOURS;
+  const span=clampV(clock-scene.hourOffset,0,end-scene.hourOffset);
+  if(!span)break;
+  const temp=scene.temp;
+  if(weatherKind(scene).snow&&Number.isFinite(temp)&&temp<=.5){
+   const cold=clampV((.75-temp)/2,.17,1);
+   amount=1-(1-amount)*Math.exp(-span*cold*.74);
+  }else if(Number.isFinite(temp)&&temp>0){
+   amount*=Math.exp(-span*(.25+temp*.15+(weatherKind(scene).rain?.30:0)));
+  }
+ }
+ return amount;
+}
+function drawSettledSnow(amount,night,toX,toY,scale){
+ if(amount<.015)return;
+ const color=mix("#f2f7fc","#9caec2",night);
+ // Thin, uneven caps on horizontal surfaces. Keep markings and equipment visible.
+ const strips=[[84,412,60],[157,411,48],[282,412,77],[380,416,46],
+  [494,331,70],[595,330,74],[705,330,76],
+  [1166,15,51],[1236,15,53],[1076,620,56],[1396,620,66],[1565,620,119],[1954,620,123]];
+ c.save();c.translate(toX(0),toY(0));c.scale(scale,scale);
+ c.fillStyle=color;
+ for(let j=0;j<strips.length;j++){
+  const [x,y,w]=strips[j], seed=particleSeed(j,188);
+  const spread=w*(.22+.78*amount);
+  const h=(2+seed*3)*amount;
+  c.globalAlpha=amount*(.68+seed*.28);
+  c.beginPath();c.moveTo(x,y);c.quadraticCurveTo(x+spread*.27,y-h*1.6,x+spread*.52,y-h*.85);
+  c.quadraticCurveTo(x+spread*.86,y-h*1.35,x+spread,y);
+  c.quadraticCurveTo(x+spread*.56,y+h*.55,x,y);c.fill();
+ }
+ c.restore();
+}
 function ship(night,crane=null,dpProgress=null,docked=false,atmosphere=null){
  if(!assetAvailable(shipArt)){fallbackShip(night,docked);return;}
  if(docked){dpProgress=null;}
@@ -1010,6 +1046,7 @@ function ship(night,crane=null,dpProgress=null,docked=false,atmosphere=null){
  }
  c.restore();
  }else movingCrane(night,crane,toX,toY,scale);
+ drawSettledSnow(atmosphere?.snowCover||0,night,toX,toY,scale);
  if(dpProgress!==null){dpCableExit(night,dpProgress,toX,toY,scale);dpDaySignal(night,toX,toY,scale);}
  const alpha=clampV((night-.08)/.82,0,1);
  if(alpha<=0)return;
@@ -1195,6 +1232,28 @@ function drawWake(stern,sog,t,night){
    c.quadraticCurveTo(x+4,y-.6,x+6+particleSeed(j,lane+62)*9,y+lane*.8);
    c.stroke();
   }
+ }
+ c.restore();
+}
+function drawHullFoam(age,height,night,heave,roll,surface){
+ const strength=clampV((height-1.6)/3.2,0,1);
+ const tail=age/2.1;
+ const fade=ramp(0,.15,age)*(1-ramp(.55,1,tail));
+ const speed=62+strength*60;
+ const head=age*speed;
+ c.save();c.strokeStyle=mix("#dceff0","#8eafbe",night);c.lineCap="round";
+ for(let j=0;j<18;j++){
+  const distance=head-j*(2.5+strength*2.7);
+  if(distance<0)break;
+  const point=hullPoint(17+distance/.79,239,heave,roll);
+  const seed=particleSeed(j,189), x=point.x+(seed-.5)*5;
+  const y=Math.max(point.y,surface(x)+.8)+seed*2.5;
+  const length=3+seed*11;
+  c.globalAlpha=fade*(.24+strength*.42)*(1-j/21);
+  c.lineWidth=.55+seed*(.9+strength*.33);
+  c.beginPath();c.moveTo(x,y);
+  c.quadraticCurveTo(x+length*.56,y-1.6,x+length,y+.5);
+  c.stroke();
  }
  c.restore();
 }
@@ -1554,8 +1613,8 @@ function drawDockedWaterForeground(night,tide){
  }
  c.restore();
 }
-// Seconds between lightning flashes during thunderstorms (each flash lasts 0.65 s).
-const LIGHTNING_INTERVAL=3.4;
+// Keep the first bolt immediate and add three softer cloud flashes between bolts.
+const LIGHTNING_INTERVAL=1.7;
 function lightningAt(rows,scene,clock,duration){
  if(scene.code<95)return null;
  let start=rows.indexOf(scene);
@@ -1564,7 +1623,7 @@ function lightningAt(rows,scene,clock,duration){
  const phase=since%LIGHTNING_INTERVAL;
  if(phase>=.65)return null;
  const pulse=Math.floor(since/LIGHTNING_INTERVAL);
- return {phase,strike:start+pulse,inCloud:pulse%2===1};
+ return {phase,strike:start+pulse,inCloud:pulse%4!==0};
 }
 function drawLightning(flash,clouds){
  if(!flash)return;
@@ -1594,6 +1653,7 @@ function drawLightning(flash,clouds){
  light.addColorStop(0,"#d9e8ff");
  light.addColorStop(1,"#d9e8ff00");
  rect(-170,-150,340,340,light);
+ if(flash.inCloud){c.restore();return;}
  c.globalAlpha=glow;
  c.scale(strike%2===0?1:-1,.75+particleSeed(strike,43)*.35);
  stroke("M0 0L-21 36L-7 32L-32 74L-19 69L-42 107M-21 36L-39 54L-36 71","#fff0bd",3.1);
@@ -1648,6 +1708,7 @@ const w=weatherKind(s),wb=weatherKind(b);
 const transition=f*f*(3-2*f);
 const weather=Object.fromEntries(Object.keys(w).map(k=>[k,blend(w[k],wb[k],transition)]));
 const rainHere=weather.rain;
+const snowCover=snowCoverAt(data,clock);
 const wet=(fixedEnabled())?wetDeckAt(data,ms,duration,rainHere):0;
 const solar=solarScene(s,b,f,hold);
 weather.night=solar.night;
@@ -1750,7 +1811,7 @@ if(!fixedEnabled()){
  const sog=s.atEnd?0:(s.sog??(mode==="demo"?(navSnapshot?.sog??12):0));
  if(sog>.5)drawWake(hullPoint(617,238,heave,roll),sog,t,night);
 }
-c.save();c.translate(371,74+tide+heave);c.scale(.79,.79);c.translate(310,225);c.rotate(roll);c.translate(-310,-225);ship(night,activeCrane(ms/duration),dpEnabled()?ms/duration:null,docked,{rain:rainHere,fog:weather.fog,t,rainSlope,wet});c.restore();
+c.save();c.translate(371,74+tide+heave);c.scale(.79,.79);c.translate(310,225);c.rotate(roll);c.translate(-310,-225);ship(night,activeCrane(ms/duration),dpEnabled()?ms/duration:null,docked,{rain:rainHere,fog:weather.fog,t,rainSlope,wet,snowCover});c.restore();
 if(docked)drawDockedWaterForeground(night,tide);
 else{
  wave(271,amp*.90,phase+1.9,mix("#358eae","#173d58",night),windWavelength*.91,spray*.82,night,swell&&{...swell,amp:swell.amp*.90,phase:swell.phase+1.9});
@@ -1760,8 +1821,8 @@ else{
 // A short lookback keeps each burst stable when seeking or rendering offline.
 if(!docked&&height>=1.8){
  let later=null;
- for(let frame=0;frame<=23;frame++){
-  const age=frame/30;
+ for(let frame=0;frame<=42;frame++){
+  const age=frame/20;
   if(age>t)break;
   const at=frame===0?motion:motionAt(data,ms-age*1000,duration);
   const p=at.wavePhase;
@@ -1769,7 +1830,8 @@ if(!docked&&height>=1.8){
   const surface=foregroundSurface(at)(bow.x);
   const gap=surface-bow.y;
   if(later&&later.gap<=0&&gap>0){
-   drawBowSpray(later.point,Math.max(.035,later.age),height,wind,night);
+   if(later.age<.75)drawBowSpray(later.point,Math.max(.035,later.age),height,wind,night);
+   drawHullFoam(later.age,height,night,heave,roll,foregroundSurface(motion));
    break;
   }
   later={gap,age,point:{x:bow.x,y:surface}};
