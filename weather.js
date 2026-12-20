@@ -1603,47 +1603,15 @@ function ramp(a,b,x){
  const f=clampV((x-a)/(b-a),0,1);
  return f*f*(3-2*f);
 }
-function isShower(code){return code>=80&&code<=82;}
-function showerCell(f){
- const center=70+710*f;
- const fade=ramp(0,.08,f)*(1-ramp(.86,1,f));
- return {center,fade,local:ramp(.24,.43,f)*(1-ramp(.62,.85,f))};
-}
-function localRain(s,b,f,hold=0){
- if(isShower(s.code))return showerCell(s===b?hold:f).local;
- const current=weatherKind(s).rain;
- const next=isShower(b.code)?0:weatherKind(b).rain;
- return blend(current,next,ramp(0,1,f));
-}
 function wetDeckAt(rows,ms,duration,rain){
  let wet=rain;
  // Look back a few seconds so a deck dries gradually after the rain passes.
  for(let age=.28;wet<.98&&age<=4.2&&age<=ms/1000;age+=.28){
   const sample=timelineSample(rows,(ms-age*1000)/duration);
-  wet=Math.max(wet,localRain(sample.s,sample.b,sample.f,sample.hold)*Math.exp(-age/1.45));
+  const pastRain=blend(weatherKind(sample.s).rain,weatherKind(sample.b).rain,ramp(0,1,sample.f));
+  wet=Math.max(wet,pastRain*Math.exp(-age/1.45));
  }
  return wet;
-}
-function drawDistantShower(cell,t,night){
- if(cell.fade<=0)return;
- const x=cell.center,y=105;
- const veil=c.createLinearGradient(0,y,0,214);
- veil.addColorStop(0,"#647f95b0");
- veil.addColorStop(.72,"#879eb452");
- veil.addColorStop(1,"#879eb418");
- c.save();c.globalAlpha=cell.fade*.55;
- c.fillStyle=veil;c.beginPath();c.moveTo(x-43,y);c.lineTo(x+43,y);
- c.lineTo(x+96,214);c.lineTo(x-23,214);c.closePath();c.fill();
- c.strokeStyle=mix("#d5e6f0","#8ba5b8",night);c.lineWidth=.85;
- c.beginPath();
- for(let j=0;j<68;j++){
-  const depth=(particleSeed(j,173)+t*(.9+particleSeed(j,174)))%1;
-  const px=x+(particleSeed(j,175)-.5)*(74+depth*18)+depth*30;
-  const py=y+102*depth;
-  c.moveTo(px,py);c.lineTo(px+2.7,Math.min(214,py+6.6));
- }
- c.globalAlpha=cell.fade*.32;c.stroke();c.restore();
- cloud(x-6,y-2,1.08,mix("#8ba1b3","#3b5166",night),cell.fade*.87);
 }
 function drawHaze(fog,night,near){
  if(fog<=0)return;
@@ -1679,7 +1647,7 @@ const w=weatherKind(s),wb=weatherKind(b);
 // Interpolate between hourly forecast samples.
 const transition=f*f*(3-2*f);
 const weather=Object.fromEntries(Object.keys(w).map(k=>[k,blend(w[k],wb[k],transition)]));
-const rainHere=localRain(s,b,f,hold);
+const rainHere=weather.rain;
 const wet=(fixedEnabled())?wetDeckAt(data,ms,duration,rainHere):0;
 const solar=solarScene(s,b,f,hold);
 weather.night=solar.night;
@@ -1762,7 +1730,6 @@ for(let j=0;j<12;j++){
  moonTransmission*=1-opacity*(1-ramp(.7,1.3,moonDistance));
  if(x>65&&x<835&&y>20&&opacity>.3)stormClouds.push({x,y,size});
 }
-if(isShower(s.code))drawDistantShower(showerCell(s===b?hold:f),t,night);
 // Behind flying objects, the sea, and the ship. Keep the glow in the sky.
 drawLightning(lightningAt(data,s,clock,duration),stormClouds);
 const midnight=data.find(row=>row.hourOffset>0&&row.label==="00:00");
