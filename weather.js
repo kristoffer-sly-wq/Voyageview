@@ -1789,23 +1789,27 @@ function ramp(a,b,x){
  const f=clampV((x-a)/(b-a),0,1);
  return f*f*(3-2*f);
 }
-// Blend weather effects for eight forecast minutes on either side of the
-// hour. The heading switches at the midpoint, at the forecast timestamp.
-const WEATHER_TRANSITION_HOURS=8/60;
+// Let cloud cover build over a little longer than precipitation or fog.
+// Both fades are centered on the forecast timestamp, when the heading switches.
+const CLOUD_TRANSITION_HOURS=16/60;
+const WEATHER_TRANSITION_HOURS=12/60;
 function sceneWeather(rows,index,clock){
  const current=rows[index];
  const next=rows[index+1];
  let from=current,to=next;
- if(index>0&&clock<current.hourOffset+WEATHER_TRANSITION_HOURS){
+ if(index>0&&clock<current.hourOffset+CLOUD_TRANSITION_HOURS){
   from=rows[index-1];
   to=current;
- }else if(!next||clock<=next.hourOffset-WEATHER_TRANSITION_HOURS){
+ }else if(!next||clock<=next.hourOffset-CLOUD_TRANSITION_HOURS){
   return weatherKind(current);
  }
  const edge=to.hourOffset;
- const amount=ramp(edge-WEATHER_TRANSITION_HOURS,edge+WEATHER_TRANSITION_HOURS,clock);
+ const weatherFade=ramp(edge-WEATHER_TRANSITION_HOURS,edge+WEATHER_TRANSITION_HOURS,clock);
+ const cloudFade=ramp(edge-CLOUD_TRANSITION_HOURS,edge+CLOUD_TRANSITION_HOURS,clock);
  const a=weatherKind(from),b=weatherKind(to);
- return Object.fromEntries(Object.keys(a).map(k=>[k,blend(a[k],b[k],amount)]));
+ return Object.fromEntries(Object.keys(a).map(key=>[
+  key,blend(a[key],b[key],key==="cloud"||key==="overcast"?cloudFade:weatherFade)
+ ]));
 }
 function wetDeckAt(rows,ms,duration,rain){
  let wet=rain;
@@ -1961,12 +1965,20 @@ moon(solar.moonX,solar.moonY,24,moonAlpha,lunar);
 c.restore();
 const stormClouds=[], seaShadows=[];
 let moonTransmission=1;
+const darkCloud=[100,116,135], warmCloud=solar.hour<12?[255,195,172]:[243,162,146];
+const cloudDarkness=Math.max(weather.cloud*.18,weather.rain,weather.snow*.5,weather.night*.65);
+const cloudWarmth=clampV(warm*3,0,.72);
+const cloudColor="rgb("+[244,249,252].map((channel,i)=>{
+ const shaded=blend(channel,darkCloud[i],cloudDarkness);
+ return Math.round(blend(shaded,warmCloud[i],cloudWarmth));
+}).join(",")+")";
 for(let j=0;j<12;j++){
  const depth=.72+particleSeed(j,16)*.46;
  const x=-130+((particleSeed(j,11)*1160+motion.cloudTravel*depth)%1160);
  const y=-42+particleSeed(j,12)*195, size=.55+particleSeed(j,13)*.75;
- const cover=clampV((weather.cloud-particleSeed(j,14)*.72)*3,0,1);
- const cloudColor=warm>.05?mix("#d5e8ef",solar.hour<12?"#ffc3ac":"#f3a292",warm):mix("#f4f9fc","#647487",Math.max(weather.rain,weather.snow*.5,weather.night*.65));
+ const appear=.06+particleSeed(j,14)*.59;
+ const settle=appear+.25+particleSeed(j,17)*.09;
+ const cover=ramp(appear,settle,weather.cloud);
  const opacity=cover*clampV(.24+weather.cloud*.79+particleSeed(j,15)*.22,0,1);
  cloud(x,y,size,cloudColor,opacity);
  const moonDistance=Math.hypot((solar.moonX-x-12*size)/(73*size),(solar.moonY-y+5*size)/(35*size));
