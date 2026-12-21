@@ -4,6 +4,7 @@
 <meta charset="UTF-8" />
 <meta name="viewport" content="width=device-width, initial-scale=1.0" />
 <title>Voyage View — Fast Canvas V45</title>
+<link rel="preload" as="image" href="assets/normand-maximus-weather.webp">
 <style>
 :root {
   --bg: #04101e;
@@ -16,6 +17,9 @@
   --cyan: #70dfff;
   --blue: #20a8f0;
 }
+/* Give Weather the first paint. Its tab code manages visibility after boot. */
+.weather-starting .shell > .topbar,
+.weather-starting .shell > main.grid { display: none; }
 * { box-sizing: border-box; }
 html, body { margin: 0; min-height: 100%; font-family: Inter, Segoe UI, Roboto, Helvetica, Arial, sans-serif; color: var(--text); }
 body {
@@ -137,7 +141,7 @@ input:focus, textarea:focus { border-color: rgba(112,223,255,.6); }
 
 </style>
 </head>
-<body>
+<body class="weather-starting">
 <div class="shell">
   <header class="topbar">
     <div class="title-wrap">
@@ -1872,6 +1876,9 @@ function clearSavedData() {
   location.reload();
 }
 </script>
-<script src="weather.js?v=20261221-weather-home"></script>
+<script src="weather.js?v=20261221-weather-first-paint"></script>
+<script>
+document.body.classList.remove("weather-starting");
+</script>
 </body>
 </html>

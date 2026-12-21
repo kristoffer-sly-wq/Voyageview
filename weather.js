@@ -996,7 +996,11 @@ function drawSettledSnow(amount,night,toX,toY,scale){
  c.restore();
 }
 function ship(night,crane=null,dpProgress=null,docked=false,atmosphere=null){
- if(!assetAvailable(shipArt)){fallbackShip(night,docked);return;}
+ if(!assetAvailable(shipArt)){
+  // Reserve the placeholder for a failed image, not the initial download.
+  if(shipArt.image.complete)fallbackShip(night,docked);
+  return;
+ }
  if(docked){dpProgress=null;}
  const artNight=clampV(night+(atmosphere?.cloudShade||0)*.62,0,1);
  const {x:sx,y:sy,w:sw,h:sh}=SHIP_ART_CROP;
