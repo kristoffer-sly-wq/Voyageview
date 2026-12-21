@@ -426,9 +426,10 @@ $("generate").onclick=async()=>{
  }catch(e){forecastKey="";status("Forecast not updated: "+(e.message||e)+". Existing preview retained; regenerate before export.");}
  finally{busy=false;setButtons();}
 };
-function condition(s){
+const CIVIL_TWILIGHT_ELEVATION=-6;
+function condition(s,solar){
  const k=s.code;
- if(k===0)return s.day?"Clear skies":"Clear night";
+ if(k===0)return solar.elevation>=CIVIL_TWILIGHT_ELEVATION?"Clear skies":"Clear night";
  if(k===1||k===2)return "Partly cloudy";
  if(k===3)return "Overcast";
  if(k===45||k===48)return "Fog";
@@ -1433,7 +1434,9 @@ function icon(s,x,y,r){
    for(let j=0;j<3;j++){const a=j*Math.PI/3;c.beginPath();c.moveTo(-Math.cos(a)*3.2,-Math.sin(a)*3.2);c.lineTo(Math.cos(a)*3.2,Math.sin(a)*3.2);c.stroke();}
    c.restore();
  }
- const phase=lunarPhase(phaseTime(s));
+ const sky=solarScene(s,s,0);
+ const nightIcon=sky.elevation<CIVIL_TWILIGHT_ELEVATION;
+ const phase=sky.moonPhase;
  if(w.fog){
    miniCloud(0,-4,.79);
    for(let j=0;j<3;j++)stroke("M"+(-18+j*2)+" "+(8+j*5)+"H"+(18-j*2),"#829fb2",2);
@@ -1448,9 +1451,9 @@ function icon(s,x,y,r){
      else stroke("M"+dx+" 10l-4 8","#438fb9",2.1);
    }
  }else if(k===0){
-   if(w.night)moon(0,0,17,1,phase,true);else sun(0,0,13,1,true);
+   if(nightIcon)moon(0,0,17,1,phase,true);else sun(0,0,13,1,true);
  }else if(k===1||k===2){
-   if(w.night)moon(-12,-7,13,1,phase,true);else sun(-12,-7,10,1,true);
+   if(nightIcon)moon(-12,-7,13,1,phase,true);else sun(-12,-7,10,1,true);
    miniCloud(7,7,k===1?.71:.88);
  }else if(k===3){
    miniCloud(0,4,.93,true);
@@ -1898,8 +1901,9 @@ c.save();c.beginPath();c.rect(0,0,900,359);c.clip();c.translate(0,44);
 const skyGradient=c.createLinearGradient(0,-44,0,214);
 skyGradient.addColorStop(0,colors[0]);skyGradient.addColorStop(.55,colors[1]);skyGradient.addColorStop(1,colors[4]);
 rect(0,-44,900,359,skyGradient);
-if(weather.night>0&&s.code!==3){
- c.save();c.globalAlpha=weather.night*(1-clampV(weather.cloud,0,1));
+const starAlpha=(1-ramp(-12,CIVIL_TWILIGHT_ELEVATION,solar.elevation))*(1-clampV(weather.cloud,0,1));
+if(starAlpha>0&&s.code!==3){
+ c.save();c.globalAlpha=starAlpha;
  // Gentle, deterministic eastward star-field drift, tied to the forecast clock.
  // Wrap eight pixels outside the scene so stars never visibly jump at an edge.
  const starDrift=clock*2.1;
@@ -1917,7 +1921,7 @@ c.save();c.beginPath();c.rect(0,-44,900,258);c.clip();
 const cloudTransmission=s.code===3?0:1-clampV((weather.cloud-.78)/.17,0,1);
 const visibility=cloudTransmission*(1-.62*weather.fog)*(1-.55*Math.max(weather.rain,weather.snow));
 const lunar=solar.moonPhase;
-const sunAlpha=visibility*clampV((solar.elevation+7)/6,0,1);
+const sunAlpha=visibility*ramp(CIVIL_TWILIGHT_ELEVATION,0,solar.elevation);
 const warm=goldenHour(solar,weather);
 // The sea horizon clips the disk naturally as it rises or sinks.
 sun(solar.sunX,solar.sunY,23,sunAlpha,false,warm);
@@ -2054,7 +2058,7 @@ text("WEATHER",brandX,-15,17,lightText?"#80dbe5":"#07546e",800);
 c.restore();
 const sceneDate=displayDate(s.date);
 text(s.label+" LT · "+periodName(s.label)+(sceneDate?" · "+sceneDate:""),30,25,12,muted,700);
-const heading=condition(s);
+const heading=condition(s,solar);
 text(heading,30,66,34,ink,750,"left",360);
 text("Air pressure: "+(Number.isFinite(s.pressure)?numText(s.pressure)+" hPa":"N/A"),30,92,15,muted,500,"left",356);
 text(numText(s.temp)+"°",28,169,72,ink,750);text("Air temperature",32,192,15,muted,500);
