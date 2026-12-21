@@ -479,11 +479,60 @@ function sun(x,y,r,alpha,compact=false,warm=0){
  }
  c.restore();
 }
-// Mean lunar phase, based on the 2000-01-06 18:14 UTC new moon.
-// This is an approximate phase, not an astronomical moonrise calculation.
-function lunarPhase(utc){
- const cycles=(utc-Date.UTC(2000,0,6,18,14))/(29.530588*86400000);
- return ((cycles%1)+1)%1;
+const SKY_DEG=Math.PI/180;
+const wrapDegrees=x=>((x%360)+360)%360;
+const sinDeg=x=>Math.sin(x*SKY_DEG);
+const cosDeg=x=>Math.cos(x*SKY_DEG);
+
+// Low-precision lunar elements and perturbations from Paul Schlyter's
+// "Computing planetary positions" (stjarnhimlen.se/comp/ppcomp.html).
+function lunarOrbit(utc){
+ const days=(utc-Date.UTC(1999,11,31))/86400000;
+ const node=wrapDegrees(125.1228-.0529538083*days);
+ const periapsis=wrapDegrees(318.0634+.1643573223*days);
+ const anomaly=wrapDegrees(115.3654+13.0649929509*days);
+ const sunAnomaly=wrapDegrees(356.047+.9856002585*days);
+ const sunMeanLongitude=sunAnomaly+282.9404+.0000470935*days;
+ const moonMeanLongitude=node+periapsis+anomaly;
+ const elongation=moonMeanLongitude-sunMeanLongitude;
+ const argument=moonMeanLongitude-node;
+ const e=.0549, m=anomaly*SKY_DEG;
+ let eccentric=m+e*Math.sin(m);
+ for(let i=0;i<3;i++)eccentric-=(eccentric-e*Math.sin(eccentric)-m)/(1-e*Math.cos(eccentric));
+ const ax=Math.cos(eccentric)-e,ay=Math.sqrt(1-e*e)*Math.sin(eccentric);
+ const u=Math.atan2(ay,ax)+periapsis*SKY_DEG;
+ const longitude=node+Math.atan2(Math.sin(u)*cosDeg(5.1454),Math.cos(u))/SKY_DEG
+  -1.274*sinDeg(anomaly-2*elongation)+.658*sinDeg(2*elongation)-.186*sinDeg(sunAnomaly)
+  -.059*sinDeg(2*anomaly-2*elongation)-.057*sinDeg(anomaly-2*elongation+sunAnomaly)
+  +.053*sinDeg(anomaly+2*elongation)+.046*sinDeg(2*elongation-sunAnomaly)
+  +.041*sinDeg(anomaly-sunAnomaly)-.035*sinDeg(elongation)-.031*sinDeg(anomaly+sunAnomaly)
+  -.015*sinDeg(2*argument-2*elongation)+.011*sinDeg(anomaly-4*elongation);
+ const latitude=Math.asin(Math.sin(u)*sinDeg(5.1454))/SKY_DEG
+  -.173*sinDeg(argument-2*elongation)-.055*sinDeg(anomaly-argument-2*elongation)
+  -.046*sinDeg(anomaly+argument-2*elongation)+.033*sinDeg(argument+2*elongation)+.017*sinDeg(2*anomaly+argument);
+ const distance=60.2666*Math.hypot(ax,ay)-.58*cosDeg(anomaly-2*elongation)-.46*cosDeg(2*elongation);
+ const sunLongitude=sunMeanLongitude+1.915*sinDeg(sunAnomaly)+.020*sinDeg(2*sunAnomaly);
+ const tilt=23.4393-.0000003563*days;
+ const x=cosDeg(longitude)*cosDeg(latitude);
+ const y=sinDeg(longitude)*cosDeg(latitude)*cosDeg(tilt)-sinDeg(latitude)*sinDeg(tilt);
+ const z=sinDeg(longitude)*cosDeg(latitude)*sinDeg(tilt)+sinDeg(latitude)*cosDeg(tilt);
+ return {ra:Math.atan2(y,x)/SKY_DEG,dec:Math.asin(z)/SKY_DEG,distance,
+  phase:wrapDegrees(longitude-sunLongitude)/360};
+}
+function lunarPhase(utc){return lunarOrbit(utc).phase;}
+function moonView(utc,lat,lon){
+ const orbit=lunarOrbit(utc);
+ const days=utc/86400000+2440587.5-2451545;
+ const hourAngle=wrapDegrees(280.46061837+360.98564736629*days+lon-orbit.ra+180)-180;
+ const sinAltitude=sinDeg(lat)*sinDeg(orbit.dec)+cosDeg(lat)*cosDeg(orbit.dec)*cosDeg(hourAngle);
+ // Horizontal parallax for a sea-level observer, with standard horizon refraction.
+ const horizontal=orbit.distance*Math.sqrt(Math.max(0,1-sinAltitude*sinAltitude));
+ const elevation=Math.atan2(orbit.distance*sinAltitude-1,horizontal)/SKY_DEG+.55;
+ const horizonAngle=Math.acos(clampV(-Math.tan(lat*SKY_DEG)*Math.tan(orbit.dec*SKY_DEG),-1,1))/SKY_DEG;
+ const x=475+350*clampV(hourAngle/Math.max(1,horizonAngle),-1.08,1.08);
+ // Exaggerated disk for a TV display, with a continuous crossing of y=214.
+ const y=214-16*elevation/(1+Math.abs(elevation)/12);
+ return {x,y,elevation,phase:orbit.phase};
 }
 function phaseTime(s){
  if(Number.isFinite(s.utc))return s.utc;
@@ -1121,14 +1170,15 @@ function ship(night,crane=null,dpProgress=null,docked=false,atmosphere=null){
 }
 function weatherKind(s){return {night:s.day===0?1:0,rain:(s.code>=51&&s.code<=67||s.code>=80&&s.code<=82||s.code>=95)?1:0,snow:(s.code>=71&&s.code<=77||s.code===85||s.code===86)?1:0,fog:s.code===45||s.code===48?1:0,thunder:s.code>=95?1:0,cloud:Number.isFinite(s.cloud)?s.cloud/100:s.code===0?.05:.7};}
 // Approximate solar elevation and solar time along the predicted route.
-// No network request is needed; the moon is decorative, not a lunar ephemeris.
-function solarScene(s,b,f,hold=0){
+// Both disks use the forecast position and UTC whenever those are available.
+function solarScene(s,b,f){
   const valid=[s.utc,b.utc,s.lat,b.lat,s.lon,b.lon].every(Number.isFinite);
-  let hour, elevation, rise=6, set=18;
+  let hour, elevation, moonPos, rise=6, set=18;
   if(valid){
     const utc=s.utc+(b.utc-s.utc)*f;
     const lat=(s.lat+(b.lat-s.lat)*f)*Math.PI/180;
     const lon=s.lon+shortLon(s.lon,b.lon)*f;
+    moonPos=moonView(utc,lat/SKY_DEG,lon);
     const d=new Date(utc), start=Date.UTC(d.getUTCFullYear(),0,1);
     const day=(utc-start)/86400000+1;
     const h=d.getUTCHours()+d.getUTCMinutes()/60+d.getUTCSeconds()/3600+d.getUTCMilliseconds()/3600000;
@@ -1148,16 +1198,17 @@ function solarScene(s,b,f,hold=0){
   const smooth=x=>{x=clampV(x,0,1);return x*x*(3-2*x);};
   const daylight=smooth((elevation+9)/24), twilight=(1-smooth(Math.abs(elevation)/18))*smooth((elevation+12)/9);
   const sunPos=skyTrack((hour-rise)/Math.max(.1,set-rise));
-  const nightLength=Math.max(.1,24-set+rise);
-  const nightHour=hour>=set?hour-set:hour<rise?hour+24-set:0;
-  // The moon rises into the upper sky, then drifts right without descending
-  // during the final midnight hold. Keep this decorative track continuous.
-  const moonProgress=clampV(nightHour/nightLength,0,1);
-  const moonRise=clampV(moonProgress/.42,0,1);
-  const moonBaseX=150+620*moonProgress;
-  const moonPos={x:moonBaseX+Math.min(75,Math.max(0,835-moonBaseX))*hold,y:214-174*(1-Math.pow(1-moonRise,3))};
+  if(!moonPos){
+    // The sample forecast has no geographic position. Use an illustrative arc.
+    const nightLength=Math.max(.1,24-set+rise);
+    const nightHour=hour>=set?hour-set:hour<rise?hour+24-set:0;
+    const pos=skyTrack(nightHour/nightLength);
+    moonPos={...pos,elevation:elevation<0?(214-pos.y)/5:-10,
+     phase:lunarPhase(phaseTime(s)+f*(b.hourOffset-s.hourOffset)*3600000)};
+  }
   return {hour,elevation,daylight,twilight,night:1-daylight,
-    sunX:sunPos.x,sunY:sunPos.y,moonX:moonPos.x,moonY:moonPos.y};
+    sunX:sunPos.x,sunY:sunPos.y,moonX:moonPos.x,moonY:moonPos.y,
+    moonElevation:moonPos.elevation,moonPhase:moonPos.phase};
 }
 function goldenHour(solar,w){
  const clear=clampV(1-Math.max(w.cloud*.95,w.rain,w.snow,w.fog),0,1);
@@ -1796,7 +1847,7 @@ function draw(ms){
  if(canvas.width!==1920||canvas.height!==1080){canvas.width=1920;canvas.height=1080;}
 const duration=Number($("duration").value)*1000,t=ms/1000;
 const cards=forecastCards(data),runHours=timelineHours(data);
-const {s,b,f,cardIndex,clock,hold}=timelineSample(data,ms/duration,cards);
+const {s,b,f,cardIndex,clock}=timelineSample(data,ms/duration,cards);
 const progress=cardProgress(clock,cardIndex,cards,runHours);
 const w=weatherKind(s),wb=weatherKind(b);
 // Interpolate between hourly forecast samples.
@@ -1805,7 +1856,7 @@ const weather=Object.fromEntries(Object.keys(w).map(k=>[k,blend(w[k],wb[k],trans
 const rainHere=weather.rain;
 const snowCover=snowCoverAt(data,clock);
 const wet=(fixedEnabled())?wetDeckAt(data,ms,duration,rainHere):0;
-const solar=solarScene(s,b,f,hold);
+const solar=solarScene(s,b,f);
 weather.night=solar.night;
 const colors=scenePalette(solar,weather);
 const height=blend(s.wave,b.wave,transition), wind=blend(s.wind,b.wind,transition);
@@ -1865,12 +1916,12 @@ c.save();c.beginPath();c.rect(0,-44,900,258);c.clip();
 // illustrated clouds leave gaps. Fade the disks as overall cover thickens.
 const cloudTransmission=s.code===3?0:1-clampV((weather.cloud-.78)/.17,0,1);
 const visibility=cloudTransmission*(1-.62*weather.fog)*(1-.55*Math.max(weather.rain,weather.snow));
-const lunar=lunarPhase(phaseTime(s)+f*(b.hourOffset-s.hourOffset)*3600000);
+const lunar=solar.moonPhase;
 const sunAlpha=visibility*clampV((solar.elevation+7)/6,0,1);
 const warm=goldenHour(solar,weather);
 // The sea horizon clips the disk naturally as it rises or sinks.
 sun(solar.sunX,solar.sunY,23,sunAlpha,false,warm);
-const moonAlpha=visibility*clampV((-solar.elevation+2)/10,0,1);
+const moonAlpha=visibility*(.30+.70*solar.night)*(1-ramp(230,255,solar.moonY));
 moon(solar.moonX,solar.moonY,24,moonAlpha,lunar);
 c.restore();
 const stormClouds=[], seaShadows=[];
@@ -1907,7 +1958,7 @@ if(docked)drawDockedHarbour(night,tide);
 else wave(230,amp*.68,phase,mix("#57a9c2","#25485f",night),windWavelength,spray*.46,night,swell&&{...swell,amp:swell.amp*.68},shadow);
 if(!docked){
  drawSeaLight(solar.sunX,warm*sunAlpha,"#ffcf91",t,sea.amp);
- drawSeaLight(solar.moonX,moonAlpha*moonTransmission*.28*(1-Math.cos(lunar*2*Math.PI)),"#d9eaff",t,sea.amp);
+ drawSeaLight(solar.moonX,moonAlpha*moonTransmission*solar.night*ramp(0,4,solar.moonElevation)*.28*(1-Math.cos(lunar*2*Math.PI)),"#d9eaff",t,sea.amp);
 }
 drawHaze(weather.fog,night,false);
 if(!fixedEnabled()){
