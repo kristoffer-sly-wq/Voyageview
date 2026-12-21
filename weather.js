@@ -1169,7 +1169,20 @@ function ship(night,crane=null,dpProgress=null,docked=false,atmosphere=null){
   lantern(735,260,"#ff4549","#ff2838",9);
  }
 }
-function weatherKind(s){return {night:s.day===0?1:0,rain:(s.code>=51&&s.code<=67||s.code>=80&&s.code<=82||s.code>=95)?1:0,snow:(s.code>=71&&s.code<=77||s.code===85||s.code===86)?1:0,fog:s.code===45||s.code===48?1:0,thunder:s.code>=95?1:0,cloud:Number.isFinite(s.cloud)?s.cloud/100:s.code===0?.05:.7};}
+function weatherKind(s){
+ const code=s.code, overcast=code===3?1:0;
+ const cloud=Number.isFinite(s.cloud)?clampV(s.cloud/100,0,1):code===0?.05:.70;
+ return {
+  night:s.day===0?1:0,
+  rain:((code>=51&&code<=67)||(code>=80&&code<=82)||code>=95)?1:0,
+  snow:((code>=71&&code<=77)||code===85||code===86)?1:0,
+  fog:code===45||code===48?1:0,
+  thunder:code>=95?1:0,
+  overcast,
+  // Follow the condition code when the separate cloud-cover field disagrees.
+  cloud:code===0?Math.min(cloud,.10):overcast?Math.max(cloud,.88):cloud
+ };
+}
 // Approximate solar elevation and solar time along the predicted route.
 // Both disks use the forecast position and UTC whenever those are available.
 function solarScene(s,b,f){
@@ -1593,7 +1606,7 @@ function timelineSample(rows,progress,cards=forecastCards(rows)){
  const f=b.hourOffset>s.hourOffset?clampV((h-s.hourOffset)/(b.hourOffset-s.hourOffset),0,1):0;
  let cardIndex=0;
  for(let j=0;j<cards.length;j++)if(h>=cards[j].hourOffset)cardIndex=j;
- return {s,b,f,cardIndex,clock,hold:clampV((clock-end)/(runHours-end),0,1)};
+ return {s,b,f,index,cardIndex,clock,hold:clampV((clock-end)/(runHours-end),0,1)};
 }
 // Equal card widths, using the actual time between the card forecasts.
 const CARD_SPAN=876,CARD_GAP=4;
@@ -1776,12 +1789,30 @@ function ramp(a,b,x){
  const f=clampV((x-a)/(b-a),0,1);
  return f*f*(3-2*f);
 }
+// Blend weather effects for eight forecast minutes on either side of the
+// hour. The heading switches at the midpoint, at the forecast timestamp.
+const WEATHER_TRANSITION_HOURS=8/60;
+function sceneWeather(rows,index,clock){
+ const current=rows[index];
+ const next=rows[index+1];
+ let from=current,to=next;
+ if(index>0&&clock<current.hourOffset+WEATHER_TRANSITION_HOURS){
+  from=rows[index-1];
+  to=current;
+ }else if(!next||clock<=next.hourOffset-WEATHER_TRANSITION_HOURS){
+  return weatherKind(current);
+ }
+ const edge=to.hourOffset;
+ const amount=ramp(edge-WEATHER_TRANSITION_HOURS,edge+WEATHER_TRANSITION_HOURS,clock);
+ const a=weatherKind(from),b=weatherKind(to);
+ return Object.fromEntries(Object.keys(a).map(k=>[k,blend(a[k],b[k],amount)]));
+}
 function wetDeckAt(rows,ms,duration,rain){
  let wet=rain;
  // Look back a few seconds so a deck dries gradually after the rain passes.
  for(let age=.28;wet<.98&&age<=4.2&&age<=ms/1000;age+=.28){
   const sample=timelineSample(rows,(ms-age*1000)/duration);
-  const pastRain=blend(weatherKind(sample.s).rain,weatherKind(sample.b).rain,ramp(0,1,sample.f));
+  const pastRain=sceneWeather(rows,sample.index,sample.clock).rain;
   wet=Math.max(wet,pastRain*Math.exp(-age/1.45));
  }
  return wet;
@@ -1850,12 +1881,11 @@ function draw(ms){
  if(canvas.width!==1920||canvas.height!==1080){canvas.width=1920;canvas.height=1080;}
 const duration=Number($("duration").value)*1000,t=ms/1000;
 const cards=forecastCards(data),runHours=timelineHours(data);
-const {s,b,f,cardIndex,clock}=timelineSample(data,ms/duration,cards);
+const {s,b,f,index,cardIndex,clock}=timelineSample(data,ms/duration,cards);
 const progress=cardProgress(clock,cardIndex,cards,runHours);
-const w=weatherKind(s),wb=weatherKind(b);
-// Interpolate between hourly forecast samples.
+// Keep numeric forecasts on the existing smooth interpolation.
 const transition=f*f*(3-2*f);
-const weather=Object.fromEntries(Object.keys(w).map(k=>[k,blend(w[k],wb[k],transition)]));
+const weather=sceneWeather(data,index,clock);
 const rainHere=weather.rain;
 const snowCover=snowCoverAt(data,clock);
 const wet=(fixedEnabled())?wetDeckAt(data,ms,duration,rainHere):0;
@@ -1901,8 +1931,9 @@ c.save();c.beginPath();c.rect(0,0,900,359);c.clip();c.translate(0,44);
 const skyGradient=c.createLinearGradient(0,-44,0,214);
 skyGradient.addColorStop(0,colors[0]);skyGradient.addColorStop(.55,colors[1]);skyGradient.addColorStop(1,colors[4]);
 rect(0,-44,900,359,skyGradient);
-const starAlpha=(1-ramp(-12,CIVIL_TWILIGHT_ELEVATION,solar.elevation))*(1-clampV(weather.cloud,0,1));
-if(starAlpha>0&&s.code!==3){
+const overcastTransmission=1-ramp(0,.5,weather.overcast);
+const starAlpha=overcastTransmission*(1-ramp(-12,CIVIL_TWILIGHT_ELEVATION,solar.elevation))*(1-clampV(weather.cloud,0,1));
+if(starAlpha>0){
  c.save();c.globalAlpha=starAlpha;
  // Gentle, deterministic eastward star-field drift, tied to the forecast clock.
  // Wrap eight pixels outside the scene so stars never visibly jump at an edge.
@@ -1918,7 +1949,7 @@ if(starAlpha>0&&s.code!==3){
 c.save();c.beginPath();c.rect(0,-44,900,258);c.clip();
 // An overcast forecast is a continuous cloud deck, even where individual
 // illustrated clouds leave gaps. Fade the disks as overall cover thickens.
-const cloudTransmission=s.code===3?0:1-clampV((weather.cloud-.78)/.17,0,1);
+const cloudTransmission=overcastTransmission*(1-ramp(.78,.95,weather.cloud));
 const visibility=cloudTransmission*(1-.62*weather.fog)*(1-.55*Math.max(weather.rain,weather.snow));
 const lunar=solar.moonPhase;
 const sunAlpha=visibility*ramp(CIVIL_TWILIGHT_ELEVATION,0,solar.elevation);
