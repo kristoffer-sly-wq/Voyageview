@@ -2408,6 +2408,7 @@ let needsPaint=false,exporting=false,exportRun=null,lastPaint=0,lastCameraChange
 let fleetInView=null,globeBoost=1,globeEmptyFor=0,fleetClosingPainted=false;
 function resetAdaptiveSpin(){fleetInView=null;globeBoost=1;globeEmptyFor=0}
 let mapErrorSerial=0,mapRateLimitUntil=0,preparingMap=false;
+let routeSourceKey=null;
 // Fleet snapshots are requested only by the operator. Example data are kept
 // separate from authorized AIS data and can never be included in an export.
 const FLEET_KEY='voyageview-v2-fleet-v1',FLEET_ENDPOINT_KEY='voyageview-v2-fleet-endpoint-v1',OW_AIS_COOLDOWN_KEY='voyageview-v2-openwaters-ais-cooldown-v1';
@@ -2759,8 +2760,13 @@ const fit=map.cameraForBounds(bounds,{padding:{top:112,bottom:112,left:180,right
 views=[{center:[maplibregl.LngLat.convert(fit.center).lng,12],zoom:2.46},fit,{center:pos,zoom:6.25},{center:pts.length?[...pts.at(-1)].reverse():pos,zoom:7}];
 updateZoomViews();
 const parts=pts.length>1?splitRoute():{sailed:[],remaining:[]};
+// Avoid re-indexing identical GeoJSON in workers on replay/export.
+const sourceKey=JSON.stringify([parts,pts[0],pts.at(-1),d.from,d.to]);
+if(sourceKey!==routeSourceKey){
 for(const id of ['sailed','remaining'])map.getSource(id).setData({type:'FeatureCollection',features:parts[id].length<2?[]:[{type:'Feature',properties:{},geometry:{type:'LineString',coordinates:parts[id].map(([a,b])=>[b,a])}}]});
 map.getSource('ports').setData({type:'FeatureCollection',features:pts.length?[{type:'Feature',properties:{name:d.from,kind:'departure'},geometry:{type:'Point',coordinates:[pts[0][1],pts[0][0]]}},{type:'Feature',properties:{name:d.to,kind:'arrival'},geometry:{type:'Point',coordinates:[pts.at(-1)[1],pts.at(-1)[0]]}}]:[]});
+ routeSourceKey=sourceKey;
+}
 if(mode>0&&mode<4)transitionToView(mode);
 needsPaint=true;depthDirty=true;map.triggerRepaint();
 }
@@ -2787,7 +2793,7 @@ const metric=['any',['!', ['has','sys']],['==',['get','sys'],'m']];
 // Feature filters below avoid non-metric labels. Zoom-dependent thinning is done with
 // separate layers, since feature filters cannot use zoom interpolation.
 const contourBand=(id,minzoom,maxzoom,minDepth)=>({id,type:'line',source:'depth','source-layer':'contours',minzoom,maxzoom,filter:['all',metric,['<=',['get','depth_m'],0],['>=',['get','depth_abs_m'],minDepth]],paint:{'line-color':'#528bb0','line-opacity':0.32,'line-width':0.8}});
-map=new maplibregl.Map({container,interactive:false,attributionControl:false,pixelRatio:1,transformRequest:trackTileRequest,canvasContextAttributes:{preserveDrawingBuffer:true},style:{version:8,
+map=new maplibregl.Map({container,interactive:false,attributionControl:false,pixelRatio:1,maxTileCacheZoomLevels:8,maxTileCacheSize:160,transformRequest:trackTileRequest,canvasContextAttributes:{preserveDrawingBuffer:false},style:{version:8,
 glyphs:'https://tiles.openwaters.io/fonts/{fontstack}/{range}.pbf',
 sky:{'sky-color':'#eff9ff','horizon-color':'#c4e6f4','fog-color':'#eaf6ff','atmosphere-blend':['interpolate',['linear'],['zoom'],0,0.62,4,0.22,6,0]},
 sources:{
@@ -3237,7 +3243,7 @@ function drawAnimationProgress(){
 // Composite only after MapLibre renders the new camera pose. This prevents
 // the vessel from appearing over the preceding globe frame during rotation.
 function renderChartFrame(){
- if(!ready||panel.hidden)return;
+ if(!ready||panel.hidden||preparingMap)return;
  const now=performance.now();
  // GPU renders naturally on camera motion and new tile arrivals. Avoid full
  // canvas copies for extra fade frames, but never skip a requested camera frame.
@@ -3267,8 +3273,10 @@ function tick(now){if(panel.hidden)return;
     const run=exportRun,elapsed=Math.max(0,(now-run.last)/1000);
     run.last=now;advanceGlobeClock(elapsed,run.pace,true);seconds=Math.min(AUTO_DURATION,seconds);camera();
     const progress=clamp(seconds/AUTO_DURATION,0,1);
-    recordBar.style.width=Math.round(progress*100)+'%';
-    recordTime.textContent=Math.max(0,Math.ceil((AUTO_DURATION-seconds)/run.pace))+'s max';
+    const width=Math.round(progress*100)+'%';
+    if(run.width!==width)recordBar.style.width=run.width=width;
+    const remaining=Math.max(0,Math.ceil((AUTO_DURATION-seconds)/run.pace))+'s max';
+    if(run.remaining!==remaining)recordTime.textContent=run.remaining=remaining;
     run.end=progress>=1;
     }
    }
@@ -3292,7 +3300,7 @@ function tick(now){if(panel.hidden)return;
    const settled=now-lastCameraChange>=450;
    if(!preparingMap&&depthDirty&&settled&&map.getZoom()>=4&&now-depthLast>=1200&&(map.areTilesLoaded()||now-lastCameraChange>=2200)){needsPaint=true;map.triggerRepaint()}
    if(fleetClosingPainted!==closingGlobePhase()||exportRun?.end){needsPaint=true;map.triggerRepaint()}
-   if(!needsPaint&&!paused&&(exporting||mode===4||mode===0))drawAnimationProgress();
+   if(!preparingMap&&!needsPaint&&!paused&&(exporting||mode===4||mode===0))drawAnimationProgress();
   }else if(now-lastPaint>=150){lastPaint=now;paint()}
   previous=now;
  }
@@ -3343,7 +3351,15 @@ async function prepareExportMap(){
  if(incomplete.length&&!confirm('Some chart views did not finish loading: '+incomplete.join(', ')+'. Record anyway?'))throw Error('Export cancelled · map preparation incomplete.');
  if(!incomplete.length)msg='';
  // Capture begins at the initial globe, not during the preparation visits.
- seconds=0;camera();paint();flushTileUsage();
+ seconds=0;camera();flushTileUsage();
+ // Read the non-preserved WebGL buffer only in renderChartFrame. This
+ // listener runs after that compositor, even when the opening pose is unchanged.
+ await new Promise((resolve,reject)=>{
+  const finish=()=>{map.off('render',finish);clearTimeout(timer);resolve()};
+  const timer=setTimeout(()=>{map.off('render',finish);reject(Error('Opening frame timed out. Please retry.'))},4000);
+  map.on('render',finish);
+  needsPaint=true;map.triggerRepaint();
+ });
 }
 record.onclick=async()=>{
  if(exporting||state.isRecording||recording||busy||fleetBusy)return;
@@ -3380,6 +3396,7 @@ record.onclick=async()=>{
   recordText.textContent='Recording '+ext.toUpperCase()+' video…';
   rec.start(250);
   const recordingStarted=performance.now();
+   previous=recordingStarted;nextFrameAt=recordingStarted+1000/30;
   const done=new Promise((resolve,reject)=>{exportRun={last:recordingStarted,pace,resolve,reject,end:false}});
   await Promise.race([done,finished.then(()=>{throw Error('Recording stopped early.')})]);
   // Hold the final rendered globe long enough for the canvas capture track to receive it.
