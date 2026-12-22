@@ -1695,7 +1695,7 @@ async function recordVideoRealtime() {
     const a = document.createElement("a");
     const ext = videoExtensionForMime(blob.type || mime);
     a.href = url;
-    a.download = `Voyage_View_${safe(state.data.vessel)}_${state.data.dateLT}_${Math.round(duration)}s.${ext}`;
+    a.download = videoFilename(`Voyage_View_${safe(state.data.vessel)}_${state.data.dateLT}_${Math.round(duration)}s`, ext);
     document.body.appendChild(a);
     a.click();
     setTimeout(() => { URL.revokeObjectURL(url); a.remove(); }, 1500);
@@ -1792,7 +1792,7 @@ async function recordVideo() {
     VVClock.release();
     const result = await session.finish();
     session = null;
-    VVExport.download(result.blob, `Voyage_View_${safe(state.data.vessel)}_${state.data.dateLT}_${Math.round(duration)}s.mp4`);
+    VVExport.download(result.blob, videoFilename(`Voyage_View_${safe(state.data.vessel)}_${state.data.dateLT}_${Math.round(duration)}s`, "mp4"));
     console.info(`Voyage View export: ${VVExport.describeResult(result)}${incomplete ? ` · ${incomplete} frames without all tiles` : ""}`);
   } catch (e) {
     if (session) await session.abort();
@@ -1930,6 +1930,15 @@ function clamp(x,a=0,b=1) { return Math.max(a,Math.min(b,x)); }
 function normLon(lon) { while(lon>180)lon-=360; while(lon<-180)lon+=360; return lon; }
 function shortLon(a,b) { let d=b-a; while(d>180)d-=360; while(d<-180)d+=360; return d; }
 function safe(s) { return String(s||"voyage").replace(/[^a-z0-9_-]+/gi,"_").replace(/^_+|_+$/g,""); }
+let lastVideoExportStamp = "";
+let videoExportsAtSameTime = 0;
+function videoFilename(base, ext, exportedAt = new Date()) {
+  const stamp = exportedAt.toISOString().replace(/[:.]/g, "-");
+  videoExportsAtSameTime = stamp === lastVideoExportStamp ? videoExportsAtSameTime+1 : 1;
+  lastVideoExportStamp = stamp;
+  const suffix = videoExportsAtSameTime > 1 ? "_"+videoExportsAtSameTime : "";
+  return `${base}_${stamp}${suffix}.${ext}`;
+}
 function downloadFile(content,name,type) { const blob=new Blob([content],{type}),url=URL.createObjectURL(blob),a=document.createElement("a"); a.href=url; a.download=name; a.click(); URL.revokeObjectURL(url); }
 function saveToLocalStorage() {
   try {
@@ -1958,7 +1967,7 @@ function clearSavedData() {
   location.reload();
 }
 </script>
-<script src="weather.js?v=20261222-smooth-globe"></script>
+<script src="weather.js?v=20261222-unique-videos"></script>
 <script>
 document.body.classList.remove("weather-starting");
 </script>

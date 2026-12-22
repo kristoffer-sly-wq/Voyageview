@@ -2137,7 +2137,7 @@ if(signature(snapshot())!==forecastKey)throw Error("Voyage or weather settings c
 if(mode==="api"&&!$("license").checked)throw Error("Confirm eligible API use before exporting.");
 if(Date.now()-Date.parse(stamp)>6*3600000)throw Error("Forecast was retrieved more than six hours ago. Refresh before exporting.");
 }
-function save(blob,ext){const url=URL.createObjectURL(blob),a=document.createElement("a");a.href=url;a.download="VoyageWeather_"+safe(navSnapshot.vessel)+"_"+forecastDate()+"."+ext;document.body.append(a);a.click();setTimeout(()=>{URL.revokeObjectURL(url);a.remove();},1500);}
+function save(blob,ext){const url=URL.createObjectURL(blob),a=document.createElement("a");a.href=url;const base="VoyageWeather_"+safe(navSnapshot.vessel)+"_"+forecastDate();a.download=ext==="png"?base+".png":videoFilename(base,ext);document.body.append(a);a.click();setTimeout(()=>{URL.revokeObjectURL(url);a.remove();},1500);}
 $("png").onclick=async()=>{try{ready();await requireArtwork();ready();draw(elapsed);canvas.toBlob(b=>{if(b)save(b,"png");else status("PNG export failed.");});}catch(e){status(e.message);}};
 // Unchanged real-time MediaRecorder export, used when WebCodecs H.264 is unavailable.
 async function recordWeatherRealtime(){
@@ -3406,7 +3406,9 @@ record.onclick=async()=>{
   const blob=await finished;
   if(!blob.size)throw Error('The browser produced an empty video file.');
   const url=URL.createObjectURL(blob),a=document.createElement('a'),actualExt=videoExtensionForMime(blob.type||mime);
-  a.href=url;a.download='Voyage_View_2_'+safe(state.data.vessel)+'_'+state.data.dateLT+'_'+Math.round((performance.now()-recordingStarted)/1000)+'s.'+actualExt;
+  a.href=url;
+  const filenameBase='Voyage_View_2_'+safe(state.data.vessel)+'_'+state.data.dateLT+'_'+Math.round((performance.now()-recordingStarted)/1000)+'s';
+  a.download=videoFilename(filenameBase,actualExt);
   document.body.append(a);a.click();setTimeout(()=>{URL.revokeObjectURL(url);a.remove()},1500);
   recordText.textContent=actualExt==='mp4'?'MP4 export complete.':'WebM export complete · this browser does not support MP4 recording.';
   recordTime.textContent='';recordBar.style.width='100%';
