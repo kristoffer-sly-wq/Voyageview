@@ -16,7 +16,7 @@ css.textContent=`
 #vw-page .vw-check input{flex:none;margin-top:3px}
 #vw-page .vw-mode-checks{display:flex;gap:18px;align-items:center;flex-wrap:wrap}
 #vw-page .vw-dp-fields [hidden]{display:none!important}
-#vw-page .vw-dp-fields{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:8px;padding:10px;border:1px solid var(--border);border-radius:8px;background:#10283a}
+#vw-page .vw-dp-fields{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,166px),1fr));gap:8px;padding:10px;border:1px solid var(--border);border-radius:8px;background:#10283a}
 #vw-page .vw-dp-fields[hidden]{display:none}
 #vw-page .vw-dp-fields input{min-width:0;width:100%;box-sizing:border-box}
 #vw-page #vw-offset{width:100%;min-width:0;background:#122a3d;color:#fff;padding:9px;border:1px solid #365269;border-radius:8px;font:inherit;font-size:14px}
@@ -81,13 +81,13 @@ page.innerHTML=`<div class="topbar vw-toolbar"><h1 id="vw-title">NORMAND MAXIMUS
 <div id="vw-inputs" class="vw-status"></div>
 <div class="vw-mode-checks"><label class="vw-check"><input id="vw-dp" type="checkbox" aria-controls="vw-dp-fields"><strong>ON DP</strong></label><label class="vw-check"><input id="vw-docked" type="checkbox" aria-controls="vw-dp-fields"><strong>Docked</strong></label></div>
 <div id="vw-dp-fields" class="vw-dp-fields" hidden>
-<label>Latitude<input id="vw-dp-lat" type="text" autocomplete="off" placeholder="N36°22.1'"></label>
-<label>Longitude<input id="vw-dp-lon" type="text" autocomplete="off" placeholder="E017°30.2'"></label>
+<div id="vw-dp-lat"></div>
+<div id="vw-dp-lon"></div>
 <p id="vw-dp-note" class="small" style="grid-column:1/-1;margin:0">Illustrative DP scene: cable lay, crane cycle, day shapes, red-white-red lights and work lights; not actual vessel status.</p>
 </div>
 <label>Vessel time zone (UTC offset)<select id="vw-offset" aria-describedby="vw-offset-example"><option value="">Select UTC offset</option>${offsetOption(0)}<optgroup label="East (+) — ahead of UTC">${offsetEast.map(offsetOption).join("")}</optgroup><optgroup label="West (−) — behind UTC">${offsetWest.map(offsetOption).join("")}</optgroup><optgroup label="Fractional UTC offsets">${offsetFractional.map(offsetOption).join("")}</optgroup></select><span id="vw-offset-example" class="small"></span></label>
 <div class="vw-date-field"><label for="vw-date">Forecast day (vessel local date)</label><div class="vw-date-row"><input id="vw-date" type="text" placeholder="DD.MM.YY" autocomplete="off" aria-label="Forecast day DD.MM.YY"><button id="vw-date-open" type="button" aria-label="Choose forecast day">Calendar</button><input id="vw-date-picker" type="date" tabindex="-1" aria-label="Forecast calendar"></div></div>
-<label>Video duration<select id="vw-duration" style="background:#122a3d;color:white;padding:9px;border:1px solid #365269;border-radius:8px"><option value="60" selected>60 seconds</option><option value="45">45 seconds</option><option value="40">40 seconds</option><option value="75">75 seconds</option><option value="90">90 seconds</option></select></label>
+<label>Video duration<select id="vw-duration" style="background:#122a3d;color:white;padding:9px;border:1px solid #365269;border-radius:8px"><option value="60">60 seconds</option><option value="75" selected>75 seconds</option><option value="90">90 seconds</option></select></label>
 <label class="vw-check" id="vw-christmas-option"><input id="vw-christmas" type="checkbox" checked><span>Christmas Santa flyby (1–26 December only). Appears just before midnight in previews and exported videos.</span></label>
 <label class="vw-check"><input id="vw-license" type="checkbox"><span>Use Open-Meteo's free endpoint only for eligible non-commercial testing. <a href="https://open-meteo.com/en/pricing" target="_blank" rel="noopener">Licence terms</a>. Production/company use requires an appropriate licence and secure API setup.</span></label>
 <div id="vw-status" role="status" class="vw-status">Demo forecast • illustrative values only.</div>
@@ -182,47 +182,18 @@ function dockedEnabled(){return $("docked").checked===true;}
 function dpEnabled(){return $("dp").checked===true&&!dockedEnabled();}
 function fixedEnabled(){return dpEnabled()||dockedEnabled();}
 function weatherOperatingMode(){return dockedEnabled()?"docked":dpEnabled()?"dp":"transit";}
-function parseFixedCoord(value,axis){
- const limit=axis==="lat"?90:180, hemis=axis==="lat"?["N","S"]:["E","W"];
- let v=String(value).trim().toUpperCase().replace(/,/g,".").replace(/[′’]/g,"'");
- const leading=v.match(/^[NSEW]/)?.[0],trailing=v.match(/[NSEW]$/)?.[0];
- if(leading&&trailing)return NaN;
- const hemi=leading||trailing;
- if(hemi&&!hemis.includes(hemi))return NaN;
- if(leading)v=v.slice(1).trim();
- if(trailing)v=v.slice(0,-1).trim();
- // Accept decimal degrees or degrees and decimal minutes. Reject ambiguous/out-of-range inputs.
- if(hemi&&/^[+-]/.test(v))return NaN;
- const decimal=/^([+-]?\d+(?:\.\d+)?)\s*°?$/.exec(v);
- const ddm=/^([+-]?\d{1,3})(?:\s*°\s*|\s+)(\d+(?:\.\d+)?)\s*'?$/.exec(v);
- let coord;
- if(decimal)coord=Number(decimal[1]);
- else if(ddm){
-  const degrees=Number(ddm[1]),minutes=Number(ddm[2]);
-  if(minutes>=60)return NaN;
-  coord=(Math.abs(degrees)+minutes/60)*(ddm[1].startsWith("-")?-1:1);
- }else return NaN;
- if(hemi)coord=Math.abs(coord)*(hemi==="S"||hemi==="W"?-1:1);
- return Number.isFinite(coord)&&Math.abs(coord)<=limit?coord:NaN;
-}
-// Nautical degrees and decimal minutes, with a hemisphere prefix. Keep up
-// to three minute decimals so copied positions retain useful precision.
-function formatFixedCoord(value,axis){
- const limit=axis==="lat"?90:180;
- if(!Number.isFinite(value)||Math.abs(value)>limit)return "";
- const hemi=axis==="lat"?(value<0?"S":"N"):(value<0?"W":"E");
- const minuteUnits=Math.round(Math.abs(value)*60000);
- const degrees=Math.floor(minuteUnits/60000);
- const minutes=((minuteUnits%60000)/1000).toFixed(3).padStart(6,"0").replace(/0{1,2}$/,"").replace(/\.$/,".0");
- return hemi+String(degrees).padStart(axis==="lat"?2:3,"0")+"°"+minutes.padStart(4,"0")+"'";
-}
+const fixedCoordinates = {
+ lat:mountCoordinateField($("dp-lat"),"lat"),
+ lon:mountCoordinateField($("dp-lon"),"lon")
+};
+const fixedCoordinateControls=[...fixedCoordinates.lat.controls,...fixedCoordinates.lon.controls];
 function fixedPosition(){
- const lat=parseFixedCoord($("dp-lat").value,"lat"),lon=parseFixedCoord($("dp-lon").value,"lon");
+ const lat=fixedCoordinates.lat.read(),lon=fixedCoordinates.lon.read();
  if(!Number.isFinite(lat)||!Number.isFinite(lon))throw Error("Enter a valid fixed latitude and longitude for the stationary forecast.");
  return {lat,lon};
 }
 function signature(n){
- const input=fixedEnabled()?{vessel:n.vessel,position:[parseFixedCoord($("dp-lat").value,"lat"),parseFixedCoord($("dp-lon").value,"lon")]}:n;
+ const input=fixedEnabled()?{vessel:n.vessel,position:[fixedCoordinates.lat.read(),fixedCoordinates.lon.read()]}:n;
  return JSON.stringify([weatherOperatingMode(),input,readOffset(),forecastDate()]);
 }
 function status(s){$("status").textContent=s;}
@@ -333,9 +304,9 @@ function changeOperatingMode(id,other){
 }
 $("dp").onchange=()=>changeOperatingMode("dp","docked");
 $("docked").onchange=()=>changeOperatingMode("docked","dp");
-for(const [id,axis] of [["dp-lat","lat"],["dp-lon","lon"]]){
- $(id).oninput=invalidatePosition;
- $(id).onblur=()=>{const v=parseFixedCoord($(id).value,axis);if(Number.isFinite(v))$(id).value=formatFixedCoord(v,axis);};
+for(const control of fixedCoordinateControls){
+ control.oninput=invalidatePosition;
+ control.onchange=invalidatePosition;
 }
 $("offset").onchange=()=>{localStorage.setItem("voyage-weather-offset-v1",$("offset").value);updateOffsetExample();updateAutoDate(navSnapshot||snapshot());invalidate();};
 $("date").oninput=()=>{$("date").dataset.auto="0";invalidate();};
@@ -376,7 +347,8 @@ try{
 }
 async function request(host,path,p,fields,weather){return (await requestSeries(host,path,[p],fields,weather))[0];}
 function setButtons(){
-for(const id of ["generate","play","png","video","pause","offset","date","date-open","date-picker","duration","license","christmas","dp","docked","dp-lat","dp-lon"])$(id).disabled=busy||recording;
+for(const id of ["generate","play","png","video","pause","offset","date","date-open","date-picker","duration","license","christmas","dp","docked"])$(id).disabled=busy||recording;
+for(const control of fixedCoordinateControls)control.disabled=busy||recording;
 for(const b of page.querySelectorAll("[data-scene]"))b.disabled=busy||recording;
 }
 function updateSceneButtons(rows){
@@ -2301,7 +2273,7 @@ panel.innerHTML=`<style>#vv2{background:#0b1c2d;padding:8px;border-radius:12px}#
 <div class="vv2-diagnostics"><div class="vv2-monitor-row" style="font-size:12px;color:#a6bbcc;margin-top:10px;font-variant-numeric:tabular-nums"><label><input type="checkbox" id="vv2-monitor"> Performance monitor</label> <span id="vv2-stats" hidden></span></div>
 <p id="vv2-tile-usage" style="font-size:12px;color:#a6bbcc;margin:12px 0 4px" title="Browser-local count of tile requests initiated by this map, including cached responses. Not a provider quota or billing count."></p>
 <p class="vv2-credits" style="font-size:12px;color:#a6bbcc">Map data © <a href="https://www.openstreetmap.org/copyright" style="color:inherit">OpenStreetMap contributors</a> · <a style="color:inherit" href="https://openwaters.io/">Open Waters Seamap / Seascape</a> · Natural Earth · Crew information only</p></div></div></div>
-<dialog style="color:white;background:#10273c;border:1px solid #54738e;border-radius:16px;max-width:520px"><form><h3>Update voyage</h3><div style="display:grid;grid-template-columns:1fr 1fr;gap:12px"></div><p></p><button>Save update</button> <button type="button">Cancel</button></form></dialog>`;
+<dialog style="color:white;background:#10273c;border:1px solid #54738e;border-radius:16px;max-width:520px"><form><h3>Update voyage</h3><div style="display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,165px),1fr));gap:12px"></div><p></p><button>Save update</button> <button type="button">Cancel</button></form></dialog>`;
 const screen=panel.querySelector('#vv2'),c=screen.querySelector('canvas'),g=c.getContext('2d'),[edit,upload,full,record]=panel.querySelectorAll('.vbar')[1].children;
 // More room for the chart; leave a clean 28px bottom margin below the cards.
 const MAP_HEIGHT=850,CARD_TOP=868,CARD_HEIGHT=184;
@@ -2350,11 +2322,47 @@ const recordProgress=panel.querySelector('#vv2-record-progress'),recordText=pane
 const dialog=panel.querySelector('dialog'),form=dialog.querySelector('form');
 const fields=['from','to','dateLT','timeLT','lat','lon','cog','sog','manualEta'];
 const names=['Departure','Destination','Date LT','Time LT','Latitude','Longitude','Course °','Speed (kn)','Manual ETA LT (optional)'];
-const inputs=fields.map((id,i)=>{const label=document.createElement('label'),input=el[id].cloneNode();input.removeAttribute('id');input.required=i!==8;label.append(names[i],input);form.querySelector('div').append(label);return input});
-edit.onclick=()=>{inputs.forEach((v,i)=>v.value=i===8&&!el.etaEnabled.checked?'':el[fields[i]].value);form.querySelector('p').textContent=el.metricsEnabled.checked?'Manual distance overrides are active in Voyage Update.':'';dialog.showModal()};
+const formFields=form.querySelector('div');
+const inputs=fields.map((id,i)=>{
+ if(id==="lat"||id==="lon"){
+  const root=document.createElement('div');
+  formFields.append(root);
+  return mountCoordinateField(root,id);
+ }
+ const label=document.createElement('label'),input=el[id].cloneNode();
+ input.removeAttribute('id');
+ input.required=id!=="manualEta";
+ label.append(names[i],input);
+ formFields.append(label);
+ return input;
+});
+edit.onclick=()=>{
+ inputs.forEach((input,i)=>{
+  const id=fields[i];
+  if(id==="lat"||id==="lon")input.write(state.data.position[id]);
+  else input.value=id==="manualEta"&&!el.etaEnabled.checked?'':el[id].value;
+ });
+ form.querySelector('p').textContent=el.metricsEnabled.checked?'Manual distance overrides are active in Voyage Update Backup.':'';
+ dialog.showModal();
+};
 form.querySelector('[type=button]').onclick=()=>dialog.close();
-form.onsubmit=e=>{e.preventDefault();if(![4,5].every(i=>Math.abs(parseCoord(inputs[i].value,fields[i]))<=(i===4?90:180))||inputs[6].valueAsNumber<0||inputs[6].valueAsNumber>360||inputs[7].valueAsNumber<0){form.querySelector('p').textContent='Check coordinates, course and speed.';return}
-fields.forEach((id,i)=>el[id].value=inputs[i].value);el.etaEnabled.checked=!!inputs[8].value;applyForm();dialog.close();refresh();if(mode===4){if(autoPaused)paused=false;startAutoCountdown();buttons()}};
+form.onsubmit=e=>{
+ e.preventDefault();
+ const lat=inputs[4].read(),lon=inputs[5].read();
+ const course=inputs[6].valueAsNumber,speed=inputs[7].valueAsNumber;
+ if(!Number.isFinite(lat)||!Number.isFinite(lon)||!Number.isFinite(course)||course<0||course>360||!Number.isFinite(speed)||speed<0){
+  form.querySelector('p').textContent='Check coordinates, course and speed. Coordinate minutes must be below 60.';
+  return;
+ }
+ voyageCoordinates.lat.write(lat);
+ voyageCoordinates.lon.write(lon);
+ fields.forEach((id,i)=>{if(id!=="lat"&&id!=="lon")el[id].value=inputs[i].value;});
+ el.etaEnabled.checked=!!inputs[8].value;
+ applyForm();
+ dialog.close();
+ refresh();
+ if(mode===4){if(autoPaused)paused=false;startAutoCountdown();buttons();}
+};
 upload.onclick=()=>{el.rtzInput.value='';el.rtzInput.click()};
 full.onclick=()=>screen.requestFullscreen();
 const CAMERA_PREF_KEY='voyageview-v2-camera-v1';
@@ -3342,7 +3350,7 @@ record.onclick=async()=>{
  try{
   // Fail early if any map artwork has tainted the export canvas.
   g.getImageData(0,0,1,1);
-  applyForm();
+  if(!applyForm())return alert("Check the position in Voyage Update Backup before exporting.");
   state.isRecording=true;exporting=true;
   fleetExportTime=Date.now();fleetExport=fleetPreview||!fleetRecord.checked?null:recentFleet(fleetSnapshot,fleetExportTime);
   fleetExportGlobe=fleetGlobe.checked;fleetExportSource=fleetSnapshot?.source||'';fleetExportCredits=fleetExportSource==='openwaters'&&fleetExport?.length?getFleetCredits(fleetExport):[];

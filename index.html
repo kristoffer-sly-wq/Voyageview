@@ -76,6 +76,18 @@ input, textarea {
   width: 100%; padding: 10px 10px; border-radius: 10px; border: 1px solid rgba(255,255,255,.09);
   background: rgba(255,255,255,.045); color: var(--text); outline: none;
 }
+.coordinate-field { display: grid; min-width: 0; gap: 6px; color: var(--muted); font-size: 12px; }
+.coordinate-entry { display: grid; grid-template-columns: 2.85rem minmax(0, .8fr) minmax(0, 1.25fr); gap: 4px; align-items: stretch; }
+.coordinate-entry select, .coordinate-entry input {
+  width: 100%; min-width: 0; height: 36px; border: 1px solid rgba(255,255,255,.13);
+  border-radius: 8px; background: #122a3d; color: var(--text); font: inherit; font-size: 14px;
+}
+.coordinate-entry select { padding: 0 3px; }
+.coordinate-entry input { padding: 6px 12px 6px 5px; font-variant-numeric: tabular-nums; }
+.coordinate-entry input:focus, .coordinate-entry select:focus { border-color: #70dfff; }
+.coordinate-number { position: relative; min-width: 0; }
+.coordinate-unit { position: absolute; right: 4px; top: 50%; transform: translateY(-50%); pointer-events: none; }
+.position-error { grid-column: 1 / -1; color: #ffb9a8; font-size: 12px; margin: 0; }
 textarea { resize: vertical; min-height: 96px; line-height: 1.35; }
 input:focus, textarea:focus { border-color: rgba(112,223,255,.6); }
 .checkbox { flex-direction: row; align-items: center; color: var(--text); margin: 10px 0; }
@@ -204,8 +216,9 @@ input:focus, textarea:focus { border-color: rgba(112,223,255,.6); }
           <div class="formgrid">
             <label>Date LT<input id="dateLT" type="date"></label>
             <label>Time LT<input id="timeLT" type="time"></label>
-            <label>Latitude<input id="lat" type="text" placeholder="N10°00.8 or 10.0133"></label>
-            <label>Longitude<input id="lon" type="text" placeholder="W053°00.2 or -53.0033"></label>
+            <div id="lat"></div>
+            <div id="lon"></div>
+            <p id="position-error" class="position-error" role="status" hidden></p>
             <label>COG<input id="cog" type="number" step="1"></label>
             <label>SOG<input id="sog" type="number" step="0.1"></label>
             <label>HDG<input id="hdg" type="number" step="1"></label>
@@ -311,6 +324,10 @@ const ids = ["dashCanvas","mainTitle","rtzInput","fitBtn","overviewBtn","startPr
 for (const id of ids) el[id] = document.getElementById(id);
 
 const ctx = el.dashCanvas.getContext("2d");
+const voyageCoordinates = {
+  lat: mountCoordinateField(el.lat, "lat"),
+  lon: mountCoordinateField(el.lon, "lon")
+};
 
 init();
 
@@ -427,6 +444,13 @@ function parseRtz(xmlText, fallbackName) {
 }
 
 function applyForm() {
+  const lat = voyageCoordinates.lat.read(), lon = voyageCoordinates.lon.read();
+  const error = document.getElementById("position-error");
+  error.hidden = Number.isFinite(lat) && Number.isFinite(lon);
+  if (!error.hidden) {
+    error.textContent = "Enter valid latitude and longitude. Minutes must be below 60.";
+    return false;
+  }
   const d = state.data;
   d.vessel = el.vessel.value.trim() || d.vessel;
   d.title = el.title.value.trim() || d.title;
@@ -434,10 +458,8 @@ function applyForm() {
   d.to = el.to.value.trim() || d.to;
   d.dateLT = el.dateLT.value || d.dateLT;
   d.timeLT = el.timeLT.value || d.timeLT;
-  const lat = parseCoord(el.lat.value, "lat");
-  const lon = parseCoord(el.lon.value, "lon");
-  if (Number.isFinite(lat)) d.position.lat = lat;
-  if (Number.isFinite(lon)) d.position.lon = lon;
+  d.position.lat = lat;
+  d.position.lon = lon;
   d.navigation.cog = num(el.cog.value, d.navigation.cog);
   d.navigation.sog = num(el.sog.value, d.navigation.sog);
   d.navigation.hdg = num(el.hdg.value, d.navigation.hdg);
@@ -467,6 +489,7 @@ function applyForm() {
   d.manual.total = nullable(el.manualTotal.value);
   d.manual.progress = nullable(el.manualProgress.value);
   recalc(); fillForm(); saveToLocalStorage(); render();
+  return true;
 }
 
 function fillForm() {
@@ -474,7 +497,8 @@ function fillForm() {
   el.mainTitle.textContent = "NORMAND MAXIMUS — VOYAGE UPDATE";
   el.vessel.value = d.vessel; el.title.value = d.title; el.from.value = d.from; el.to.value = d.to;
   el.dateLT.value = d.dateLT; el.timeLT.value = d.timeLT;
-  el.lat.value = fmtLat(d.position.lat); el.lon.value = fmtLon(d.position.lon);
+  voyageCoordinates.lat.write(d.position.lat);
+  voyageCoordinates.lon.write(d.position.lon);
   el.cog.value = d.navigation.cog; el.sog.value = d.navigation.sog; el.hdg.value = d.navigation.hdg; el.avgSog.value = d.navigation.avgSog;
   el.summaryText.value = d.summary || "";
   d.chart = d.chart || {};
@@ -1624,7 +1648,7 @@ async function recordVideoRealtime() {
   let rec = null;
 
   try {
-    applyForm();
+    if (!applyForm()) return;
     render(state.routeDraw);
     assertCanvasExportReady();
 
@@ -1721,7 +1745,7 @@ async function recordVideo() {
   let session = null;
 
   try {
-    applyForm();
+    if (!applyForm()) return;
     render(state.routeDraw);
     try {
       // Throws if any previously drawn map tile has tainted the canvas.
@@ -1835,7 +1859,49 @@ function pointLabel(p,t) {
 }
 function progressBar(x,y,w,h,r) { roundRect(x,y,w,h,h/2,"rgba(255,255,255,.10)",""); const g=ctx.createLinearGradient(x,y,x+w,y); g.addColorStop(0,"#d9b45d"); g.addColorStop(1,"#70dfff"); roundRect(x,y,Math.max(h,w*clamp(r,0,1)),h,h/2,g,""); }
 function wrapText(text,x,y,maxWidth,lineHeight) { const words=text.split(" "); let line=""; for(const word of words){ const test=line+word+" "; if(ctx.measureText(test).width>maxWidth&&line){ctx.fillText(line,x,y); line=word+" "; y+=lineHeight;} else line=test; } ctx.fillText(line,x,y); }
-function parseCoord(v,axis) { const s=String(v).trim().toUpperCase().replace(",","."); const hemi=(s.match(/[NSEW]/)||[""])[0]; const nums=(s.match(/-?\d+(?:\.\d+)?/g)||[]).map(Number); if(!nums.length)return NaN; let res; if(nums.length>=2&&/[°'′]/.test(s))res=Math.abs(nums[0])+nums[1]/60; else res=Math.abs(nums[0]); if(nums[0]<0)res*=-1; if(hemi==="S"||hemi==="W")res=-Math.abs(res); if(hemi==="N"||hemi==="E")res=Math.abs(res); return axis==="lat"?clamp(res,-90,90):normLon(res); }
+function mountCoordinateField(root, axis) {
+  const latitude = axis === "lat";
+  const name = latitude ? "Latitude" : "Longitude";
+  const limit = latitude ? 90 : 180;
+  const degreeDigits = latitude ? 2 : 3;
+  const hemispheres = latitude ? ["N", "S"] : ["E", "W"];
+  root.classList.add("coordinate-field");
+  root.setAttribute("role", "group");
+  root.setAttribute("aria-label", name);
+  root.innerHTML = `<span>${name}</span><div class="coordinate-entry">
+    <select aria-label="${name} hemisphere">
+      <option value="${hemispheres[0]}">${hemispheres[0]}</option>
+      <option value="${hemispheres[1]}">${hemispheres[1]}</option>
+    </select>
+    <div class="coordinate-number"><input type="text" inputmode="numeric" autocomplete="off" maxlength="${degreeDigits}" placeholder="${"0".repeat(degreeDigits)}" aria-label="${name} degrees"><span class="coordinate-unit" aria-hidden="true">°</span></div>
+    <div class="coordinate-number"><input type="text" inputmode="decimal" autocomplete="off" placeholder="00.0" aria-label="${name} minutes"><span class="coordinate-unit" aria-hidden="true">′</span></div>
+  </div>`;
+  const hemisphere = root.querySelector("select");
+  const [degrees, minutes] = root.querySelectorAll("input");
+  hemisphere.value = hemispheres[0];
+
+  return {
+    controls: [hemisphere, degrees, minutes],
+    read() {
+      const degreeText = degrees.value.trim();
+      const minuteText = minutes.value.trim().replace(",", ".");
+      if (!/^\d+$/.test(degreeText) || !/^(?:\d+(?:\.\d*)?|\.\d+)$/.test(minuteText)) return NaN;
+      const d = Number(degreeText), m = Number(minuteText);
+      const sign = hemispheres.indexOf(hemisphere.value);
+      if (sign < 0 || d > limit || m >= 60 || (d === limit && m > 0)) return NaN;
+      return (d+m/60) * (sign === 1 ? -1 : 1);
+    },
+    write(value) {
+      if (!Number.isFinite(value) || Math.abs(value) > limit) return;
+      hemisphere.value = hemispheres[value < 0 || Object.is(value, -0) ? 1 : 0];
+      // Carry rounded minutes into the next degree, so 60.0 is never displayed.
+      const total = Math.round(Math.abs(value) * 600000);
+      degrees.value = String(Math.floor(total / 600000)).padStart(degreeDigits, "0");
+      minutes.value = ((total % 600000) / 10000).toFixed(4).padStart(7, "0")
+        .replace(/0{1,3}$/, "");
+    }
+  };
+}
 function fmtLat(lat) { const h=lat>=0?"N":"S", a=Math.abs(lat), d=Math.floor(a), m=(a-d)*60; return `${h}${pad(d)}°${m.toFixed(1).padStart(4,"0")}'`; }
 function fmtLon(lon) { const h=lon>=0?"E":"W", a=Math.abs(lon), d=Math.floor(a), m=(a-d)*60; return `${h}${String(d).padStart(3,"0")}°${m.toFixed(1).padStart(4,"0")}'`; }
 function toDatetimeLocal(v) { return v&&v!=="—" ? v.replace(" ","T").slice(0,16) : ""; }
@@ -1876,7 +1942,7 @@ function clearSavedData() {
   location.reload();
 }
 </script>
-<script src="weather.js?v=20261221-softer-clouds"></script>
+<script src="weather.js?v=20261222-position-fields"></script>
 <script>
 document.body.classList.remove("weather-starting");
 </script>
