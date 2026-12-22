@@ -413,8 +413,8 @@ function condition(s,solar){
 const clampV=(x,a,b)=>Math.max(a,Math.min(b,x));
 const numText=(x,d=0)=>Number.isFinite(x)?x.toFixed(d):"N/A";
 const dir=x=>Number.isFinite(x)?["N","NNE","NE","ENE","E","ESE","SE","SSE","S","SSW","SW","WSW","W","WNW","NW","NNW"][Math.round(x/22.5)%16]:"—";
-function windText(s){return Number.isFinite(s.wind)?dir(s.direction)+" "+numText(s.wind)+" kn":"N/A";}
-function gustText(s){return "Gusts "+(Number.isFinite(s.gust)?numText(s.gust)+" kn":"N/A");}
+function windText(s,unitGap=" "){return Number.isFinite(s.wind)?dir(s.direction)+" "+numText(s.wind)+unitGap+"kn":"N/A";}
+function gustText(s,unitGap=" "){return "Gusts "+(Number.isFinite(s.gust)?numText(s.gust)+unitGap+"kn":"N/A");}
 function fill(path,color){c.fillStyle=color;c.fill(new Path2D(path));}
 function stroke(path,color,w=2){c.strokeStyle=color;c.lineWidth=w;c.lineCap="round";c.lineJoin="round";c.stroke(new Path2D(path));}
 function rect(x,y,w,h,color,r=0){c.fillStyle=color;if(r){c.beginPath();c.roundRect(x,y,w,h,r);c.fill();}else c.fillRect(x,y,w,h);}
@@ -2116,10 +2116,12 @@ for(let j=0;j<cards.length;j++){
  text(periodName(ss.label),x+cardW-9,394,9,"#526e80",600,"right",cardW-62);
  icon(ss,x+34,417,16);
  text(numText(ss.temp)+"°",x+cardW-10,430,27,"#17394f",750,"right",cardW-73);
- const gust=gustText(ss);
+ const wind=windText(ss,""),gust=gustText(ss,"");
  text(gust,x+cardW-10,450,10.5,"#4c6575",500,"right");
- const windWidth=cardW-28-c.measureText(gust).width;
- text(windText(ss),x+10,450,13,"#24465c",600,"left",windWidth);
+ const windRoom=cardW-26-c.measureText(gust).width;
+ c.font="600 13px Segoe UI, Arial, sans-serif";
+ const windSize=Math.min(13,13*windRoom/c.measureText(wind).width);
+ text(wind,x+10,450,windSize,"#24465c",600);
  if(docked){
   if(Number.isFinite(ss.seaLevel))text("Level "+waterLevelText(ss.seaLevel)+" MSL",x+10,466,12,"#36576d",500,"left",cardW-20);
  }else text("Waves "+(Number.isFinite(ss.wave)?numText(ss.wave,1)+" m":"N/A"),x+10,466,13,"#36576d",500,"left",cardW-20);
