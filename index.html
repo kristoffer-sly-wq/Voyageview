@@ -1859,6 +1859,11 @@ function pointLabel(p,t) {
 }
 function progressBar(x,y,w,h,r) { roundRect(x,y,w,h,h/2,"rgba(255,255,255,.10)",""); const g=ctx.createLinearGradient(x,y,x+w,y); g.addColorStop(0,"#d9b45d"); g.addColorStop(1,"#70dfff"); roundRect(x,y,Math.max(h,w*clamp(r,0,1)),h,h/2,g,""); }
 function wrapText(text,x,y,maxWidth,lineHeight) { const words=text.split(" "); let line=""; for(const word of words){ const test=line+word+" "; if(ctx.measureText(test).width>maxWidth&&line){ctx.fillText(line,x,y); line=word+" "; y+=lineHeight;} else line=test; } ctx.fillText(line,x,y); }
+// Nautical minutes use two whole-minute digits followed by optional decimals.
+// A manually entered decimal point or comma always takes precedence.
+function formatMinuteInput(text) {
+  return /^\d{3,}$/.test(text) ? text.slice(0, 2) + "." + text.slice(2) : text;
+}
 function mountCoordinateField(root, axis) {
   const latitude = axis === "lat";
   const name = latitude ? "Latitude" : "Longitude";
@@ -1879,12 +1884,23 @@ function mountCoordinateField(root, axis) {
   const hemisphere = root.querySelector("select");
   const [degrees, minutes] = root.querySelectorAll("input");
   hemisphere.value = hemispheres[0];
+  minutes.title = "Type 345 for 34.5 minutes, or enter a decimal point or comma.";
+  minutes.addEventListener("input", () => {
+    const raw = minutes.value;
+    const formatted = formatMinuteInput(raw);
+    if (formatted === raw) return;
+    const start = minutes.selectionStart, end = minutes.selectionEnd;
+    minutes.value = formatted;
+    if (start !== null && end !== null) {
+      minutes.setSelectionRange(start + (start > 2 ? 1 : 0), end + (end > 2 ? 1 : 0));
+    }
+  });
 
   return {
     controls: [hemisphere, degrees, minutes],
     read() {
       const degreeText = degrees.value.trim();
-      const minuteText = minutes.value.trim().replace(",", ".");
+      const minuteText = formatMinuteInput(minutes.value.trim()).replace(",", ".");
       if (!/^\d+$/.test(degreeText) || !/^(?:\d+(?:\.\d*)?|\.\d+)$/.test(minuteText)) return NaN;
       const d = Number(degreeText), m = Number(minuteText);
       const sign = hemispheres.indexOf(hemisphere.value);
