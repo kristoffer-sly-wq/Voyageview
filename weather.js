@@ -2189,6 +2189,10 @@ panel.innerHTML=`<style>#vv2{background:#0b1c2d;padding:8px;border-radius:12px}#
 /* Fit the desktop preview and its controls into the available browser viewport.
    Only CSS display dimensions change; the recording canvas stays 1920 x 1080. */
 .vv2-main,.vv2-settings{min-width:0}
+/* Highlight the primary daily voyage editing action. */
+#vv2-update-voyage{background:linear-gradient(135deg,#8debf1,#43c8d8);color:#082b3d;border:1px solid #a1f2f7;font-weight:800;box-shadow:0 2px 8px rgba(0,164,196,.20)}
+#vv2-update-voyage:hover:not(:disabled){background:linear-gradient(135deg,#b2f3f6,#65dbe5);border-color:#c3fcff}
+#vv2-update-voyage:focus-visible{outline:2px solid #b2f3f6;outline-offset:3px}
 .vv2-preview{display:grid;place-items:center}
 .vv2-monitor-row label{display:inline-flex;flex-direction:row;align-items:center;gap:6px}
 .vv2-monitor-row input{width:auto;margin:0;accent-color:#00a4c4}
@@ -2247,7 +2251,7 @@ panel.innerHTML=`<style>#vv2{background:#0b1c2d;padding:8px;border-radius:12px}#
 }
 </style>
 <div class="vv2-workspace"><div class="vv2-main"><div id="vv2"><div class="vv2-preview"><canvas width="1920" height="1080"></canvas></div><div class="vbar"></div></div>
-<div class="vbar"><button>Update voyage</button><button>Import RTZ</button><button>Full screen</button><button class="primary">Export Video</button></div>
+<div class="vbar"><button id="vv2-update-voyage" type="button">Update Voyage</button><button>Import RTZ</button><button>Full screen</button><button class="primary">Export Video</button></div>
 <div class="progress" id="vv2-record-progress"><div class="progress-top"><span id="vv2-record-text" role="status">Preparing video…</span><span id="vv2-record-time"></span></div><div class="bar"><span id="vv2-record-bar"></span></div></div>
 </div><div class="vv2-settings"><div class="vv2-camera" aria-label="Camera settings">
  <label>Flyover speed<select id="vv2-camera-speed"><option value="0.5">Very slow · 0.5×</option><option value="0.75">Slow · 0.75×</option><option value="1">Normal · 1×</option><option value="1.25">Faster · 1.25×</option><option value="1.5">Fast · 1.5×</option></select></label>
