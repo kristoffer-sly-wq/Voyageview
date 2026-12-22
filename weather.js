@@ -414,6 +414,7 @@ const clampV=(x,a,b)=>Math.max(a,Math.min(b,x));
 const numText=(x,d=0)=>Number.isFinite(x)?x.toFixed(d):"N/A";
 const dir=x=>Number.isFinite(x)?["N","NNE","NE","ENE","E","ESE","SE","SSE","S","SSW","SW","WSW","W","WNW","NW","NNW"][Math.round(x/22.5)%16]:"—";
 function windText(s){return Number.isFinite(s.wind)?dir(s.direction)+" "+numText(s.wind)+" kn":"N/A";}
+function gustText(s){return "Gusts "+(Number.isFinite(s.gust)?numText(s.gust)+" kn":"N/A");}
 function fill(path,color){c.fillStyle=color;c.fill(new Path2D(path));}
 function stroke(path,color,w=2){c.strokeStyle=color;c.lineWidth=w;c.lineCap="round";c.lineJoin="round";c.stroke(new Path2D(path));}
 function rect(x,y,w,h,color,r=0){c.fillStyle=color;if(r){c.beginPath();c.roundRect(x,y,w,h,r);c.fill();}else c.fillRect(x,y,w,h);}
@@ -2096,7 +2097,7 @@ for(const {value,label,x,width} of metrics){
  text(value,x,247,size,"#fff",750,"left",width);
  text(label,x,264,10,"#d1e5ef",600,"left",width);
 }
-text("Gusts "+(Number.isFinite(s.gust)?numText(s.gust)+" kn":"N/A")+(docked?(hasLevel?"  ·  Modelled tide + weather":""):"  ·  Swell "+(Number.isFinite(s.swell)?numText(s.swell,1)+" m":"N/A")),30,287,12,"#d1e5ef",500,"left",360);
+text(gustText(s)+(docked?(hasLevel?"  ·  Modelled tide + weather":""):"  ·  Swell "+(Number.isFinite(s.swell)?numText(s.swell,1)+" m":"N/A")),30,287,12,"#d1e5ef",500,"left",360);
 c.restore();
 rect(0,359,900,3,"#c7dce6");rect(12,359,CARD_SPAN*progress,3,"#168fae");
 // Six evenly sized cards; keep the icon and temperature in separate columns.
@@ -2113,12 +2114,13 @@ for(let j=0;j<cards.length;j++){
  c.beginPath();c.roundRect(x,376,cardW,98,7);c.stroke();
  text(ss.label,x+10,395,14,"#24465c",700);
  text(periodName(ss.label),x+cardW-9,394,9,"#526e80",600,"right",cardW-62);
- icon(ss,x+34,417,16);
- text(numText(ss.temp)+"°",x+cardW-10,430,27,"#17394f",750,"right",cardW-73);
- text(windText(ss),x+10,450,13,"#36576d",500,"left",cardW-20);
+ icon(ss,x+34,413,16);
+ text(numText(ss.temp)+"°",x+cardW-10,425,27,"#17394f",750,"right",cardW-73);
+ text(windText(ss),x+10,442,13,"#36576d",500,"left",cardW-20);
+ text(gustText(ss),x+10,455,13,"#36576d",500,"left",cardW-20);
  if(docked){
-  if(Number.isFinite(ss.seaLevel))text("Level "+waterLevelText(ss.seaLevel)+" MSL",x+10,466,12,"#36576d",500,"left",cardW-20);
- }else text("Waves "+(Number.isFinite(ss.wave)?numText(ss.wave,1)+" m":"N/A"),x+10,466,13,"#36576d",500,"left",cardW-20);
+  if(Number.isFinite(ss.seaLevel))text("Level "+waterLevelText(ss.seaLevel)+" MSL",x+10,469,12,"#36576d",500,"left",cardW-20);
+ }else text("Waves "+(Number.isFinite(ss.wave)?numText(ss.wave,1)+" m":"N/A"),x+10,469,13,"#36576d",500,"left",cardW-20);
 }
 text(mode==="demo"?source:source+" · Retrieved "+stamp.slice(0,16).replace("T"," ")+" UTC",20,491,10,"#526e80",500,"left",580);
 text("CREW INFORMATION ONLY",880,491,10,"#526e80",600,"right");
