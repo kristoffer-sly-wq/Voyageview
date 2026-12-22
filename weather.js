@@ -89,7 +89,7 @@ page.innerHTML=`<div class="topbar vw-toolbar"><h1 id="vw-title">NORMAND MAXIMUS
 <div class="vw-date-field"><label for="vw-date">Forecast day (vessel local date)</label><div class="vw-date-row"><input id="vw-date" type="text" placeholder="DD.MM.YY" autocomplete="off" aria-label="Forecast day DD.MM.YY"><button id="vw-date-open" type="button" aria-label="Choose forecast day">Calendar</button><input id="vw-date-picker" type="date" tabindex="-1" aria-label="Forecast calendar"></div></div>
 <label>Video duration<select id="vw-duration" style="background:#122a3d;color:white;padding:9px;border:1px solid #365269;border-radius:8px"><option value="60">60 seconds</option><option value="75" selected>75 seconds</option><option value="90">90 seconds</option></select></label>
 <label class="vw-check" id="vw-christmas-option"><input id="vw-christmas" type="checkbox" checked><span>Christmas Santa flyby (1–26 December only). Appears just before midnight in previews and exported videos.</span></label>
-<label class="vw-check"><input id="vw-license" type="checkbox"><span>Use Open-Meteo's free endpoint only for eligible non-commercial testing. <a href="https://open-meteo.com/en/pricing" target="_blank" rel="noopener">Licence terms</a>. Production/company use requires an appropriate licence and secure API setup.</span></label>
+<p class="small">Use Open-Meteo's free endpoint only for eligible non-commercial testing. <a href="https://open-meteo.com/en/pricing" target="_blank" rel="noopener">Licence terms</a>. Production/company use requires an appropriate licence and secure API setup.</p>
 <div id="vw-status" role="status" class="vw-status">Demo forecast • illustrative values only.</div>
 <table class="vw-table"><thead><tr><th>Time LT</th><th id="vw-position-heading">Route position</th><th>NM from update</th></tr></thead><tbody id="vw-positions"></tbody></table>
 <p id="vw-past-note" class="small" hidden>* Earlier route position estimated from the latest update, not an observed position.</p>
@@ -347,7 +347,7 @@ try{
 }
 async function request(host,path,p,fields,weather){return (await requestSeries(host,path,[p],fields,weather))[0];}
 function setButtons(){
-for(const id of ["generate","play","png","video","pause","offset","date","date-open","date-picker","duration","license","christmas","dp","docked"])$(id).disabled=busy||recording;
+for(const id of ["generate","play","png","video","pause","offset","date","date-open","date-picker","duration","christmas","dp","docked"])$(id).disabled=busy||recording;
 for(const control of fixedCoordinateControls)control.disabled=busy||recording;
 for(const b of page.querySelectorAll("[data-scene]"))b.disabled=busy||recording;
 }
@@ -363,7 +363,6 @@ function updateSceneButtons(rows){
 function accept(d,src,key,kind){data=d;updateSceneButtons(d);source=src;forecastKey=key;mode=kind;stamp=new Date().toISOString();elapsed=0;playing=true;$("pause").textContent="Pause";last=VVClock.now();}
 $("generate").onclick=async()=>{
  if(busy||recording)return;
- if(!$("license").checked){status("Confirm eligibility for free non-commercial API testing.");return;}
  busy=true;setButtons();
  try{
  const n=snapshot();updateAutoDate(n);
@@ -2134,7 +2133,6 @@ $("duration").onchange=()=>{elapsed=0;};
 function ready(){
 if(mode==="demo")throw Error("Generate a real forecast before exporting.");
 if(signature(snapshot())!==forecastKey)throw Error("Voyage or weather settings changed. Regenerate the forecast.");
-if(mode==="api"&&!$("license").checked)throw Error("Confirm eligible API use before exporting.");
 if(Date.now()-Date.parse(stamp)>6*3600000)throw Error("Forecast was retrieved more than six hours ago. Refresh before exporting.");
 }
 function save(blob,ext){const url=URL.createObjectURL(blob),a=document.createElement("a");a.href=url;const base="VoyageWeather_"+safe(navSnapshot.vessel)+"_"+forecastDate();a.download=ext==="png"?base+".png":videoFilename(base,ext);document.body.append(a);a.click();setTimeout(()=>{URL.revokeObjectURL(url);a.remove();},1500);}
