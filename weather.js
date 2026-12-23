@@ -2262,7 +2262,9 @@ panel.innerHTML=`<style>#vv2{background:#0b1c2d;padding:8px;border-radius:12px}#
  <label title="Automatically speeds up to 2× the selected rate when no fetched AIS vessel is in view.">Globe spin speed<select id="vv2-globe-speed"><option value="0.25">Extra slow · 0.25×</option><option value="0.5" selected>Very slow · 0.5×</option><option value="0.75">Slow · 0.75×</option><option value="1">Normal · 1×</option><option value="1.25">Faster · 1.25×</option><option value="1.5">Fast · 1.5×</option></select></label>
  <label>Position zoom<select id="vv2-position-zoom"><option value="-1.5">Very wide</option><option value="-0.75">Wide</option><option value="0">Balanced</option><option value="0.75">Close</option><option value="1.5">Extra close</option><option value="3.5">Super close</option></select></label>
  <label>Destination zoom<select id="vv2-destination-zoom"><option value="-1.5">Very wide</option><option value="-0.75">Wide</option><option value="0">Balanced</option><option value="0.75">Close</option><option value="1.5">Extra close</option><option value="3.5">Super close</option></select></label>
- <output id="vv2-auto-duration"></output><button type="button" id="vv2-reset-camera">Reset camera</button>
+ <label>Depth detail<select id="vv2-depth"><option value="adaptive">Adaptive</option><option value="full">Full detail</option><option value="reduced">Reduced detail</option><option value="off">Seabed colours only</option></select></label>
+ <button type="button" id="vv2-reset-camera">Reset camera</button>
+ <output id="vv2-auto-duration" style="grid-column:1/-1"></output>
 </div>
 <section id="vv2-fleet" aria-label="Solstad fleet">
  <div class="fleet-row"><strong style="font-size:14px;margin-right:8px">Solstad Fleet</strong><button type="button" class="primary" id="vv2-get-ais">Get Solstad AIS</button><button type="button" id="vv2-cancel-ais" hidden>Stop update</button><button type="button" id="vv2-preview-ais">Preview fleet</button><button type="button" id="vv2-clear-ais">Clear</button><output id="vv2-fleet-status" role="status"></output></div>
@@ -2412,6 +2414,36 @@ let needsPaint=false,exporting=false,exportRun=null,lastPaint=0,lastCameraChange
 let fleetInView=null,globeBoost=1,globeEmptyFor=0,fleetClosingPainted=false;
 function resetAdaptiveSpin(){fleetInView=null;globeBoost=1;globeEmptyFor=0}
 let mapErrorSerial=0,mapRateLimitUntil=0,preparingMap=false;
+const depthSelect=panel.querySelector('#vv2-depth');
+try{
+ const saved=localStorage.getItem('vv2.depth');
+ if([...depthSelect.options].some(o=>o.value===saved))depthSelect.value=saved;
+}catch{}
+let depthModeApplied='',depthMoving=false;
+function syncDepth(moving){
+ const mode=depthSelect.value;
+ const light=mode==='adaptive'&&moving&&!preparingMap;
+ if(!ready||(mode===depthModeApplied&&light===depthMoving))return;
+ const reduced=mode==='reduced';
+ if(reduced!==(depthModeApplied==='reduced')){
+  for(const [id,min] of [['contours-fine',reduced?20:10],['contours-harbour',reduced?5:0],['soundings',reduced?5:0]]){
+   const filter=structuredClone(map.getFilter(id));
+   filter.at(-1)[2]=min;
+   map.setFilter(id,filter);
+  }
+ }
+ for(const id of ['contours-coarse','contours-medium','contours-fine','contours-harbour','soundings']){
+  const visible=mode!=='off'&&(!light||id==='contours-coarse'||id==='contours-medium');
+  if((map.getLayoutProperty(id,'visibility')!=='none')!==visible)
+   map.setLayoutProperty(id,'visibility',visible?'visible':'none');
+ }
+ depthModeApplied=mode;depthMoving=light;
+ depthDirty=true;depthLabels=[];depthLast=-Infinity;needsPaint=true;map.triggerRepaint();
+}
+depthSelect.onchange=()=>{
+ try{localStorage.setItem('vv2.depth',depthSelect.value)}catch{}
+ syncDepth(performance.now()-lastCameraChange<450);
+};
 let routeSourceKey=null;
 // Fleet snapshots are requested only by the operator. Example data are kept
 // separate from authorized AIS data and can never be included in an export.
@@ -2840,7 +2872,7 @@ map.on('error',e=>{
  }else if(Date.now()>=mapRateLimitUntil)msg='Chart data incomplete · check connection';
  needsPaint=true;map.triggerRepaint()
 });
-map.once('style.load',()=>{map.setProjection({type:'globe'});ready=true;msg='';refresh()});
+map.once('style.load',()=>{map.setProjection({type:'globe'});ready=true;syncDepth(false);msg='';refresh()});
 }catch(e){msg='Chart unavailable · check WebGL';loading=false}
 }
 function jumpCamera(v){
@@ -2848,6 +2880,7 @@ function jumpCamera(v){
  const c=map.getCenter(),p=maplibregl.LngLat.convert(v.center),pitch=v.pitch||0;
  if(Math.abs(shortLon(c.lng,p.lng))>0.00005||Math.abs(c.lat-p.lat)>0.00005||Math.abs(map.getZoom()-v.zoom)>0.00005||Math.abs(map.getPitch()-pitch)>0.015){
   lastCameraChange=performance.now();depthDirty=true;needsPaint=true;
+  syncDepth(true);
   map.jumpTo({...v,pitch,bearing:0});
  }
 }
@@ -2942,7 +2975,7 @@ function chooseDepthLabels(now){
  depthLabels=selected.slice(0,20);
 }
 function drawDepthLabels(){
- if(!ready||preparingMap||map.getZoom()<4)return;
+ if(depthModeApplied==="off"||depthMoving||!ready||preparingMap||map.getZoom()<4)return;
  const now=performance.now();
  if(now-lastCameraChange<450){depthLabels=[];return}
  chooseDepthLabels(now);
@@ -3302,7 +3335,8 @@ function tick(now){if(panel.hidden)return;
    // During a stationary hold, do not force a full GPU redraw 30 times/sec.
    // Redraw when delayed depth labels are ready or the final export frame is due.
    const settled=now-lastCameraChange>=450;
-   if(!preparingMap&&depthDirty&&settled&&map.getZoom()>=4&&now-depthLast>=1200&&(map.areTilesLoaded()||now-lastCameraChange>=2200)){needsPaint=true;map.triggerRepaint()}
+   if(settled&&depthMoving)syncDepth(false);
+   if(depthModeApplied!=="off"&&!preparingMap&&depthDirty&&settled&&map.getZoom()>=4&&now-depthLast>=1200&&(map.areTilesLoaded()||now-lastCameraChange>=2200)){needsPaint=true;map.triggerRepaint()}
    if(fleetClosingPainted!==closingGlobePhase()||exportRun?.end){needsPaint=true;map.triggerRepaint()}
    if(!preparingMap&&!needsPaint&&!paused&&(exporting||mode===4||mode===0))drawAnimationProgress();
   }else if(now-lastPaint>=150){lastPaint=now;paint()}
@@ -3337,9 +3371,10 @@ async function prepareExportMap(){
  const stages=[[0,'Globe'],[1,'Full route'],[2,'Current position'],[3,'Destination'],[0,'Opening globe']];
  for(const [to,label] of [[3,'Destination approach'],[2,'Position approach']]){
   if(views[to].zoom-views[1].zoom>=4)stages.splice(stages.findIndex(([id])=>id===to),0,[null,label,flightPose(views[1],views[to],.62)]);
+  if(views[to].zoom-views[1].zoom>=6)stages.splice(stages.findIndex(([id])=>id===to),0,[null,label+' · close',flightPose(views[1],views[to],.76)]);
  }
  const incomplete=[];
- preparingMap=true;
+ preparingMap=true;syncDepth(false);
  try{
   for(const [i,[view,label,approach]] of stages.entries()){
    if(Date.now()<mapRateLimitUntil)throw Error('Map provider rate limit reached. Wait before exporting again.');
