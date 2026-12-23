@@ -398,9 +398,17 @@ $("generate").onclick=async()=>{
  finally{busy=false;setButtons();}
 };
 const CIVIL_TWILIGHT_ELEVATION=-6;
+const NAUTICAL_TWILIGHT_ELEVATION=-12;
+const SUNRISE_ELEVATION=-.833;
 function condition(s,solar){
  const k=s.code;
- if(k===0)return solar.elevation>=CIVIL_TWILIGHT_ELEVATION?"Clear skies":"Clear night";
+ if(k===0){
+  if(solar.elevation>=SUNRISE_ELEVATION)return "Clear skies";
+  if(solar.elevation>=NAUTICAL_TWILIGHT_ELEVATION)return solar.hour<12?"Clear dawn":"Clear dusk";
+  const period=periodName(s.label);
+  if(period==="EVENING")return "Clear evening";
+  return period==="NIGHT"?"Clear night":"Clear skies";
+ }
  if(k===1||k===2)return "Partly cloudy";
  if(k===3)return "Overcast";
  if(k===45||k===48)return "Fog";
@@ -1172,7 +1180,7 @@ function solarScene(s,b,f){
     const eq=229.18*(.000075+.001868*Math.cos(g)-.032077*Math.sin(g)-.014615*Math.cos(2*g)-.040849*Math.sin(2*g));
     const decl=.006918-.399912*Math.cos(g)+.070257*Math.sin(g)-.006758*Math.cos(2*g)+.000907*Math.sin(2*g)-.002697*Math.cos(3*g)+.00148*Math.sin(3*g);
     hour=((h+lon/15+eq/60)%24+24)%24;
-    const horizon=(Math.sin(-.833*Math.PI/180)-Math.sin(lat)*Math.sin(decl))/(Math.cos(lat)*Math.cos(decl));
+    const horizon=(Math.sin(SUNRISE_ELEVATION*Math.PI/180)-Math.sin(lat)*Math.sin(decl))/(Math.cos(lat)*Math.cos(decl));
     const arc=Math.acos(clampV(horizon,-1,1))*12/Math.PI;
     rise=12-arc;set=12+arc;
     const ha=(hour-12)*Math.PI/12;
@@ -1182,7 +1190,7 @@ function solarScene(s,b,f){
     elevation=48*Math.sin((hour-6)*Math.PI/12);
   }
   const smooth=x=>{x=clampV(x,0,1);return x*x*(3-2*x);};
-  const daylight=smooth((elevation+9)/24), twilight=(1-smooth(Math.abs(elevation)/18))*smooth((elevation+12)/9);
+  const daylight=smooth((elevation+9)/24), twilight=(1-smooth(Math.abs(elevation)/18))*smooth((elevation-NAUTICAL_TWILIGHT_ELEVATION)/9);
   const sunPos=skyTrack((hour-rise)/Math.max(.1,set-rise));
   if(!moonPos){
     // The sample forecast has no geographic position. Use an illustrative arc.
@@ -1908,7 +1916,7 @@ const skyGradient=c.createLinearGradient(0,-44,0,214);
 skyGradient.addColorStop(0,colors[0]);skyGradient.addColorStop(.55,colors[1]);skyGradient.addColorStop(1,colors[4]);
 rect(0,-44,900,359,skyGradient);
 const overcastTransmission=1-ramp(0,.5,weather.overcast);
-const starAlpha=overcastTransmission*(1-ramp(-12,CIVIL_TWILIGHT_ELEVATION,solar.elevation))*(1-clampV(weather.cloud,0,1));
+const starAlpha=overcastTransmission*(1-ramp(NAUTICAL_TWILIGHT_ELEVATION,CIVIL_TWILIGHT_ELEVATION,solar.elevation))*(1-clampV(weather.cloud,0,1));
 if(starAlpha>0){
  c.save();c.globalAlpha=starAlpha;
  // Gentle, deterministic eastward star-field drift, tied to the forecast clock.
