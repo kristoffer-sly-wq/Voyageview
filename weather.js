@@ -627,7 +627,8 @@ const SHIP_ART_WIDTH=620;
 const SHIP_ART_SCALE=SHIP_ART_WIDTH/SHIP_ART_CROP.w;
 const SHIP_ART_LEFT=5, SHIP_ART_BOTTOM=244;
 const HULL_LOWER_ART_Y=676;
-const HULL_DEPTH_EXTENSION=12;
+const HULL_ART_DEPTH_EXTENSION=40;
+const HULL_DEPTH_EXTENSION=HULL_ART_DEPTH_EXTENSION*SHIP_ART_SCALE;
 const HULL_BULB_JOIN_Y=244;
 // Deterministic cycle: preview, pause, seek and export use the same timeline.
 function cranePose(progress,docked=false){
@@ -645,7 +646,8 @@ function activeCrane(progress){
 // Avoid a separate canvas filter pass for every spoke, cable and fitting.
 // Cache only the current twilight shade, shared across the whole ship.
 const gearPalette=new Map();
-let gearShade=-1, shadedArt=null, artShade=-1;
+const vesselShading={original:{canvas:null,shade:-1},extended:{canvas:null,shade:-1}};
+let gearShade=-1,extendedVesselArt=null;
 function gearColor(hex,night){
  const shade=Math.round(clampV(night,0,1)*82);
  if(!shade)return hex;
@@ -653,48 +655,74 @@ function gearColor(hex,night){
  if(!gearPalette.has(hex))gearPalette.set(hex,mix(hex,"#000000",shade/256));
  return gearPalette.get(hex);
 }
-function vesselArtwork(night){
+function vesselArtwork(night,deepHull=false){
+ const image=deepHull?deepHullArtwork():shipArt.image;
  const shade=Math.round(clampV(night,0,1)*82);
- if(!shade)return shipArt.image;
- if(!shadedArt){
-  shadedArt=document.createElement("canvas");
-  shadedArt.width=shipArt.image.naturalWidth;
-  shadedArt.height=shipArt.image.naturalHeight;
+ if(!shade)return image;
+ const cache=deepHull?vesselShading.extended:vesselShading.original;
+ if(!cache.canvas){
+  cache.canvas=document.createElement("canvas");
+  cache.canvas.width=image.naturalWidth??image.width;
+  cache.canvas.height=image.naturalHeight??image.height;
  }
- if(artShade!==shade){
-  const ctx=shadedArt.getContext("2d");
+ if(cache.shade!==shade){
+  const ctx=cache.canvas.getContext("2d");
   ctx.globalCompositeOperation="copy";
-  ctx.drawImage(shipArt.image,0,0);
+  ctx.drawImage(image,0,0);
   ctx.globalCompositeOperation="source-atop";
   ctx.fillStyle="rgba(0,0,0,"+(shade/256)+")";
-  ctx.fillRect(0,0,shadedArt.width,shadedArt.height);
+  ctx.fillRect(0,0,cache.canvas.width,cache.canvas.height);
   ctx.globalCompositeOperation="source-over";
-  artShade=shade;
+  cache.shade=shade;
  }
- return shadedArt;
+ return cache.canvas;
 }
-let lowerHullArt=null,lowerHullArtShade=-1;
-function paintedLowerHull(art,night,topsideFraction){
- const {x,y,w,h}=SHIP_ART_CROP;
- if(!lowerHullArt){
-  lowerHullArt=document.createElement("canvas");
-  lowerHullArt.width=w;
-  lowerHullArt.height=(y+h-HULL_LOWER_ART_Y)*2;
+function deepHullArtwork(){
+ if(extendedVesselArt)return extendedVesselArt;
+ const art=shipArt.image,{x,y,h}=SHIP_ART_CROP;
+ const width=art.naturalWidth,bottom=y+h,lower=bottom-HULL_LOWER_ART_Y;
+ const canvas=document.createElement("canvas");
+ canvas.width=width;canvas.height=bottom+HULL_ART_DEPTH_EXTENSION;
+ const ctx=canvas.getContext("2d");
+ ctx.drawImage(art,0,0,width,HULL_LOWER_ART_Y,0,0,width,HULL_LOWER_ART_Y);
+ ctx.drawImage(art,0,HULL_LOWER_ART_Y,width,lower,0,HULL_LOWER_ART_Y,width,lower+HULL_ART_DEPTH_EXTENSION);
+ // Remove the aft grille before sampling the red hull or applying shade.
+ ctx.clearRect(1940,633,90,39);
+ ctx.drawImage(art,1900,633,38,39,1940,633,90,39);
+
+ // Continue the existing topside colour into the extended hull, blending
+ // above the old paint line while keeping the hull markings and silhouette.
+ const sampleStart=646,paintStart=660;
+ const paintEnd=Math.round(bottom+(HULL_BULB_JOIN_Y-SHIP_ART_BOTTOM)/SHIP_ART_SCALE);
+ const strip=ctx.getImageData(0,sampleStart,width,paintEnd-sampleStart);
+ const pixels=strip.data,stride=width*4;
+ for(let column=0;column<width;column++){
+  let red=0,green=0,blue=0,count=0;
+  for(let row=sampleStart;row<675;row++){
+   const i=(row-sampleStart)*stride+column*4;
+   if(pixels[i+3]>=170&&pixels[i]>209&&pixels[i+1]<69&&pixels[i+2]<65){
+    red+=pixels[i];green+=pixels[i+1];blue+=pixels[i+2];count++;
+   }
+  }
+  const r=count?red/count:244,g=count?green/count:40,b=count?blue/count:27;
+  for(let row=paintStart;row<paintEnd;row++){
+   const i=(row-sampleStart)*stride+column*4;
+   if(!pixels[i+3])continue;
+   const marking=row<HULL_LOWER_ART_Y?ramp(62,110,pixels[i+1]):0;
+   const amount=ramp(paintStart,672,row)*(1-marking);
+   pixels[i]+=(r-pixels[i])*amount;
+   pixels[i+1]+=(g-pixels[i+1])*amount;
+   pixels[i+2]+=(b-pixels[i+2])*amount;
+  }
  }
- const shade=Math.round(night*82);
- if(shade!==lowerHullArtShade){
-  const ctx=lowerHullArt.getContext("2d");
-  const pixels=lowerHullArt.height;
-  ctx.clearRect(0,0,w,pixels);
-  ctx.drawImage(art,x,HULL_LOWER_ART_Y,w,pixels/2,0,0,w,pixels);
-  // Tint the existing hull silhouette instead of stretching paint with markings.
-  ctx.globalCompositeOperation="source-atop";
-  ctx.fillStyle=gearColor("#f4281b",night);
-  ctx.fillRect(0,0,w,topsideFraction*pixels);
-  ctx.globalCompositeOperation="source-over";
-  lowerHullArtShade=shade;
- }
- return lowerHullArt;
+ ctx.putImageData(strip,0,sampleStart);
+ // Carve the sweep of the lower stem in the same coordinates as the bulb.
+ const scale=SHIP_ART_SCALE;
+ ctx.setTransform(1/scale,0,0,1/scale,x-SHIP_ART_LEFT/scale,y-(SHIP_ART_BOTTOM-h*scale)/scale);
+ ctx.globalCompositeOperation="destination-out";
+ ctx.fill(new Path2D("M-4 222H18C20 226 24 231 29 235C35 240 40 242 42 245C45 249 49 254 55 258H-4Z"));
+ extendedVesselArt=canvas;
+ return canvas;
 }
 // Reuse the original lattice-boom artwork. Its pivot and the new cable
 // anchors are projected in ship coordinates; the IMECA tower never rotates.
@@ -1116,17 +1144,10 @@ function ship(night,crane=null,dpProgress=null,docked=false,atmosphere=null){
  outline(wireMask);
  for(const mask of oldCableMasks)outline(mask);
  c.clip("evenodd");
- const art=vesselArtwork(artNight);
- if(depth){
-  const top=HULL_LOWER_ART_Y-sy,lowerHeight=height-top*scale;
-  const lowerY=toY(HULL_LOWER_ART_Y);
-  const topsideFraction=(HULL_BULB_JOIN_Y-lowerY)/lowerHeight;
-  c.drawImage(art,sx,sy,sw,top,dx,dy,width,top*scale);
-  c.drawImage(paintedLowerHull(art,artNight,topsideFraction),dx,lowerY,width,lowerHeight);
- }else c.drawImage(art,sx,sy,sw,sh,dx,dy,width,height);
- // Cover the marked aft hull grille with the same adjacent red hull paint.
- // Sample at the same vertical level so the original waterline and shading remain.
- c.drawImage(art,1900,633,38,39,toX(1940),toY(633),90*scale,39*scale);
+ const art=vesselArtwork(artNight,!!depth);
+ c.drawImage(art,sx,sy,sw,sh+(depth?HULL_ART_DEPTH_EXTENSION:0),dx,dy,width,height);
+ // The unextended docked artwork still needs the aft grille covered.
+ if(docked)c.drawImage(art,1900,633,38,39,toX(1940),toY(633),90*scale,39*scale);
  c.restore();
  if(!crane){
  // Restore the small gold portion of the crane cap that the removed cable
@@ -1135,13 +1156,13 @@ function ship(night,crane=null,dpProgress=null,docked=false,atmosphere=null){
  c.imageSmoothingEnabled=true;c.imageSmoothingQuality="high";
  c.beginPath();outline(wireMask);c.clip();
  c.beginPath();outline([[1860,177],[1875,177],[1869,191],[1862,201],[1857,205.5],[1855,205.5],[1864,185],[1859,184.5]]);c.clip();
- c.drawImage(vesselArtwork(artNight),1884,177,4,30,toX(1855),toY(177),20*scale,30*scale);
+ c.drawImage(art,1884,177,4,30,toX(1855),toY(177),20*scale,30*scale);
  c.restore();
  // Restore the original gold finish behind the old cables where they
  // crossed the side of the tower, and leave the adjacent sky transparent.
  c.save();
  c.imageSmoothingEnabled=true;c.imageSmoothingQuality="high";
- c.drawImage(vesselArtwork(artNight),1263,332,35,12,toX(1263),toY(350),35*scale,39*scale);
+ c.drawImage(art,1263,332,35,12,toX(1263),toY(350),35*scale,39*scale);
  c.restore();
  // Three taut, individually attached cables meet on the marked forward
  // end of the truss. The single sheave wire now leaves its upper-left rim.
