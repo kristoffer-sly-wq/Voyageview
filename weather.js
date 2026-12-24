@@ -1286,30 +1286,29 @@ function wave(y,amp,phase,color,wavelength,foam=0,night=0,swell=null,shadow=null
    c.restore();
  }
 }
-function hullWaterline(surface,t,heave,roll){
+const FRONT_WAVE_LEVEL=262;
+function hullContactAt(surface,heave,roll){
  const keel=hullPoint(310,242,heave,roll);
  const slope=Math.tan(roll);
  return x=>{
-  const contact=ramp(345,391,x)*(1-ramp(852,900,x));
-  const ripples=1.5*Math.sin(x*.15-t*2.7)+.65*Math.sin(x*.23+t*1.6);
-  const water=surface(x)+contact*(-7.4+ripples);
-  // Keep a little water over the keel in a trough. Crests can still
-  // pass up the hull and the correction fades out ahead and astern.
-  const gap=Math.max(0,water-keel.y-(x-keel.x)*slope-ripples+2.4);
-  return water-contact*gap*gap/(1+gap);
+  const side=ramp(385,410,x)*(1-ramp(842,866,x));
+  const depth=keel.y+(x-keel.x)*slope-surface(x);
+  return side*ramp(0,3,depth)*(1-ramp(15,25,depth));
  };
 }
-function drawHullContact(surface,night,t,height){
- const shadow=c.createLinearGradient(360,0,894,0);
- shadow.addColorStop(0,"#132d4400");
- const shade=night>.5?"#091b31a6":"#10354d80";
- shadow.addColorStop(.085,shade);
- shadow.addColorStop(.91,shade);
- shadow.addColorStop(1,"#132d4400");
+function drawHullContact(surface,contactAt,night,t,height){
+ const left=384,right=866;
+ const shadow=c.createLinearGradient(left,0,right,0);
+ const shade=night>.5?"9,27,49":"16,53,77";
+ const opacity=night>.5?.65:.5;
+ for(let i=0;i<=32;i++){
+  const x=left+(right-left)*i/32;
+  shadow.addColorStop(i/32,"rgba("+shade+","+(opacity*contactAt(x))+")");
+ }
  c.save();c.fillStyle=shadow;c.beginPath();
- c.moveTo(360,surface(360)+.15);
- for(let x=363;x<=894;x+=3)c.lineTo(x,surface(x)+.15);
- for(let x=894;x>=360;x-=3)c.lineTo(x,surface(x)+1.7);
+ c.moveTo(left,surface(left)+.15);
+ for(let x=left+2;x<=right;x+=2)c.lineTo(x,surface(x)+.15);
+ for(let x=right;x>=left;x-=2)c.lineTo(x,surface(x)+1.7);
  c.closePath();c.fill();
  // Short reflections move along the same foreground profile as the hull overlap.
  c.strokeStyle=mix("#b6e5ec","#83b1d0",night);
@@ -1317,10 +1316,10 @@ function drawHullContact(surface,night,t,height){
  const strength=.15+.16*ramp(.4,3,height);
  for(let j=0;j<15;j++){
   const seed=particleSeed(j,124);
-  const x=363+(j*34+seed*20+t*(17+seed*9))%515;
+  const x=left+(j*34+seed*20+t*(17+seed*9))%(right-left);
   const end=x+6+seed*13;
   const inset=2.3+seed*4;
-  c.globalAlpha=strength*(.40+seed*.60)*ramp(363,391,x)*(1-ramp(857,898,end));
+  c.globalAlpha=strength*(.40+seed*.60)*Math.min(contactAt(x),contactAt(end));
   c.lineWidth=.65+seed*.52;
   c.beginPath();c.moveTo(x,surface(x)+inset);
   c.lineTo((x+end)/2,surface((x+end)/2)+inset);
@@ -1334,7 +1333,7 @@ function waveFollowingPose(surface,sea,beamSwell=0){
  if(!sea.heave&&!sea.pitch)return {heave:0,roll:0};
  const section=x=>(surface(x-26)+2*surface(x)+surface(x+26))/4;
  const bow=section(409),mid=section(616),stern=section(823);
- const lift=(bow+2*mid+stern)/4-271;
+ const lift=(bow+2*mid+stern)/4-FRONT_WAVE_LEVEL;
  const slope=Math.atan2(stern-bow,823-409);
  const heaveLimit=sea.heave*(1+beamSwell);
  const pitchLimit=sea.pitch*(1-.70*beamSwell);
@@ -1946,11 +1945,15 @@ const rainSlope=(windDrift*2.8+30*gustPulse)/180;
 const spray=clampV(sea.foam+.16*gustPulse*clampV(height/3,0,1),0,.85);
 const tide=docked?dockedTideOffset(data,s,b,f):0;
 const swellLayer=(weight,depth,m=motion)=>swell&&{...swell,amp:swell.amp*weight,phase:m.swellPhase-depth*swell.acrossView};
-const foregroundSurface=m=>waterSurface(271,amp*.90,m.wavePhase+1.9,windWavelength*.91,swellLayer(.90,1.9,m));
-const foreground=foregroundSurface(motion);
+// The swell and the small surface ripples run across the entire scene.
+// The silhouette masks the ship where they meet without reshaping the sea.
+const foregroundSurface=(m,time)=>{
+ const surface=waterSurface(FRONT_WAVE_LEVEL,amp*.90,m.wavePhase+1.9,windWavelength*.91,swellLayer(.90,1.9,m));
+ return x=>surface(x)+.75*Math.sin(x*.15-time*2.7)+.32*Math.sin(x*.23+time*1.6);
+};
+const foreground=foregroundSurface(motion,t);
 const beamSwell=swell?Math.abs(swell.acrossView)*swell.amp/sea.amp:0;
 const {heave,roll}=waveFollowingPose(foreground,sea,beamSwell);
-const waterline=hullWaterline(foreground,t,heave,roll);
 c.setTransform(1920/900,0,0,1920/900,0,0);
 // Full-bleed animated scene: no outer frame, no weather over the cards.
 rect(0,0,900,506.25,"#edf3f7");
@@ -2039,8 +2042,8 @@ c.save();c.translate(371,74+tide+heave);c.scale(.79,.79);c.translate(310,225);c.
 const nearSwell=swellLayer(.74,3.8);
 if(docked)drawDockedWaterForeground(night,tide);
 else{
- wave(271,amp*.90,phase+1.9,mix("#358eae","#173d58",night),windWavelength*.91,spray*.82,night,swellLayer(.90,1.9),shadow,waterline);
- drawHullContact(waterline,night,t,height);
+ wave(FRONT_WAVE_LEVEL,amp*.90,phase+1.9,mix("#358eae","#173d58",night),windWavelength*.91,spray*.82,night,null,shadow,foreground);
+ drawHullContact(foreground,hullContactAt(foreground,heave,roll),night,t,height);
  wave(296,amp*.74,phase+3.8,mix("#237a9e","#102b44",night),windWavelength*.83,spray*.56,night,nearSwell,shadow);
 }
 if(rainHere>0){
@@ -2055,14 +2058,14 @@ if(!docked&&height>=1.8){
   const age=frame/20;
   if(age>t)break;
   const at=frame===0?motion:motionAt(data,ms-age*1000,duration);
-  const profile=frame===0?foreground:foregroundSurface(at);
-   const pose=frame===0?{heave,roll}:waveFollowingPose(profile,sea,beamSwell);
+  const profile=frame===0?foreground:foregroundSurface(at,t-age);
+  const pose=frame===0?{heave,roll}:waveFollowingPose(profile,sea,beamSwell);
   const bow=hullPoint(17,239,pose.heave,pose.roll);
-   const surface=(frame===0?waterline:hullWaterline(profile,t-age,pose.heave,pose.roll))(bow.x);
+  const surface=profile(bow.x);
   const gap=surface-bow.y;
   if(later&&later.gap<=0&&gap>0){
    if(later.age<.75)drawBowSpray(later.point,Math.max(.035,later.age),height,wind,night);
-   drawHullFoam(later.age,height,night,heave,roll,waterline);
+   drawHullFoam(later.age,height,night,heave,roll,foreground);
    break;
   }
   later={gap,age,point:{x:bow.x,y:surface}};
