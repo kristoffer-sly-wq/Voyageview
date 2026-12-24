@@ -574,7 +574,7 @@ function particleSeed(j,salt){
 function fallbackShip(night,docked=false){
 if(!docked)drawBowBulb(night);
 fill("M22 190L86 178L229 166L265 190H320L321 205H612V230Q611 242 590 244H65Q45 240 35 218Z","#ee4826");
-const depth=docked?0:HULL_DEPTH_EXTENSION;
+const depth=docked?0:HULL_KEEL_Y-SHIP_ART_BOTTOM;
 fill("M35 228H612L605 "+(239+depth)+"Q600 "+(244+depth)+" 581 "+(244+depth)+"H65Q45 "+(241+depth)+" 35 228Z","#a82f2b");
 fill("M22 190L67 185L112 167L139 150L150 113H244L256 143L266 190V205L22 201Z","#f3f5ef");
 fill("M145 113H248L242 101H159Z","#ed5b33");fill("M151 115H246L241 129H156Z",mix("#163e57","#b5a56b",clampV(night,0,1)));
@@ -627,9 +627,10 @@ const SHIP_ART_WIDTH=620;
 const SHIP_ART_SCALE=SHIP_ART_WIDTH/SHIP_ART_CROP.w;
 const SHIP_ART_LEFT=5, SHIP_ART_BOTTOM=244;
 const HULL_LOWER_ART_Y=676;
-const HULL_ART_DEPTH_EXTENSION=40;
+const HULL_ART_DEPTH_EXTENSION=86;
 const HULL_DEPTH_EXTENSION=HULL_ART_DEPTH_EXTENSION*SHIP_ART_SCALE;
 const HULL_BULB_JOIN_Y=244;
+const HULL_KEEL_Y=263;
 // Deterministic cycle: preview, pause, seek and export use the same timeline.
 function cranePose(progress,docked=false){
  const smooth=(a,b)=>{const t=clampV((progress-a)/(b-a),0,1);return t*t*(3-2*t);};
@@ -720,7 +721,7 @@ function deepHullArtwork(){
  const scale=SHIP_ART_SCALE;
  ctx.setTransform(1/scale,0,0,1/scale,x-SHIP_ART_LEFT/scale,y-(SHIP_ART_BOTTOM-h*scale)/scale);
  ctx.globalCompositeOperation="destination-out";
- ctx.fill(new Path2D("M-4 222H18C20 226 24 231 29 235C35 240 40 242 42 245C45 249 49 254 55 258H-4Z"));
+ ctx.fill(new Path2D("M-4 222H18C20 226 24 231 29 235C35 240 40 242 42 245C45 249 49 254 55 258C59 262 59 266 64 271H-4Z"));
  extendedVesselArt=canvas;
  return canvas;
 }
@@ -1094,12 +1095,12 @@ function drawSettledSnow(amount,night,toX,toY,scale){
  c.restore();
 }
 function drawBowBulb(night){
- const shade=c.createLinearGradient(0,HULL_BULB_JOIN_Y,0,265);
+ const shade=c.createLinearGradient(0,HULL_BULB_JOIN_Y,0,HULL_KEEL_Y);
  shade.addColorStop(0,gearColor("#a40030",night));
  shade.addColorStop(.55,gearColor("#94002b",night));
- shade.addColorStop(1,gearColor("#75001f",night));
- // The painted stem overlaps the root. The fuller, lower lobe sits below the waterline.
- fill("M42 242C35 243 31 245 25 246C18 246 13 248 12 252C10 258 14 262 21 263C31 265 40 260 48 253L55 244Z",shade);
+ shade.addColorStop(1,gearColor("#90002a",night));
+ // Continue the underside into the keel, behind the swept-in stem.
+ fill("M42 242C35 243 31 245 25 246C18 246 13 248 12 252C10 258 15 263 24 "+HULL_KEEL_Y+"H66L68 250L55 244Z",shade);
 }
 function ship(night,crane=null,dpProgress=null,docked=false,atmosphere=null){
  if(!assetAvailable(shipArt)){
@@ -1358,7 +1359,7 @@ function surfaceRipples(x,t){
  return .75*Math.sin(x*.15-t*2.7)+.32*Math.sin(x*.23+t*1.6);
 }
 function hullContactAt(surface,heave,roll){
- const keel=hullPoint(310,242+HULL_DEPTH_EXTENSION,heave,roll);
+ const keel=hullPoint(310,HULL_KEEL_Y,heave,roll);
  const slope=Math.tan(roll);
  return x=>{
   const side=ramp(385,410,x)*(1-ramp(842,866,x));
