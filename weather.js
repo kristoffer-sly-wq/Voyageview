@@ -1286,7 +1286,10 @@ function wave(y,amp,phase,color,wavelength,foam=0,night=0,swell=null,shadow=null
    c.restore();
  }
 }
-const FRONT_WAVE_LEVEL=262;
+const FRONT_WAVE_LEVEL=259;
+function surfaceRipples(x,t){
+ return .75*Math.sin(x*.15-t*2.7)+.32*Math.sin(x*.23+t*1.6);
+}
 function hullContactAt(surface,heave,roll){
  const keel=hullPoint(310,242,heave,roll);
  const slope=Math.tan(roll);
@@ -1945,15 +1948,12 @@ const rainSlope=(windDrift*2.8+30*gustPulse)/180;
 const spray=clampV(sea.foam+.16*gustPulse*clampV(height/3,0,1),0,.85);
 const tide=docked?dockedTideOffset(data,s,b,f):0;
 const swellLayer=(weight,depth,m=motion)=>swell&&{...swell,amp:swell.amp*weight,phase:m.swellPhase-depth*swell.acrossView};
-// The swell and the small surface ripples run across the entire scene.
-// The silhouette masks the ship where they meet without reshaping the sea.
-const foregroundSurface=(m,time)=>{
- const surface=waterSurface(FRONT_WAVE_LEVEL,amp*.90,m.wavePhase+1.9,windWavelength*.91,swellLayer(.90,1.9,m));
- return x=>surface(x)+.75*Math.sin(x*.15-time*2.7)+.32*Math.sin(x*.23+time*1.6);
-};
-const foreground=foregroundSurface(motion,t);
+const swellProfile=m=>waterSurface(FRONT_WAVE_LEVEL,amp*.90,m.wavePhase+1.9,windWavelength*.91,swellLayer(.90,1.9,m));
+const shipSwell=swellProfile(motion);
+const foreground=x=>shipSwell(x)+surfaceRipples(x,t);
 const beamSwell=swell?Math.abs(swell.acrossView)*swell.amp/sea.amp:0;
-const {heave,roll}=waveFollowingPose(foreground,sea,beamSwell);
+// Short ripples remain visible at the waterline. The ship rides the longer wave underneath.
+const {heave,roll}=waveFollowingPose(shipSwell,sea,beamSwell);
 c.setTransform(1920/900,0,0,1920/900,0,0);
 // Full-bleed animated scene: no outer frame, no weather over the cards.
 rect(0,0,900,506.25,"#edf3f7");
@@ -2058,10 +2058,10 @@ if(!docked&&height>=1.8){
   const age=frame/20;
   if(age>t)break;
   const at=frame===0?motion:motionAt(data,ms-age*1000,duration);
-  const profile=frame===0?foreground:foregroundSurface(at,t-age);
+  const profile=frame===0?shipSwell:swellProfile(at);
   const pose=frame===0?{heave,roll}:waveFollowingPose(profile,sea,beamSwell);
   const bow=hullPoint(17,239,pose.heave,pose.roll);
-  const surface=profile(bow.x);
+  const surface=profile(bow.x)+surfaceRipples(bow.x,t-age);
   const gap=surface-bow.y;
   if(later&&later.gap<=0&&gap>0){
    if(later.age<.75)drawBowSpray(later.point,Math.max(.035,later.age),height,wind,night);
