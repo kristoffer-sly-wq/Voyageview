@@ -572,6 +572,7 @@ function particleSeed(j,salt){
  return ((n^(n>>>16))>>>0)/4294967296;
 }
 function fallbackShip(night,docked=false){
+if(!docked)drawBowBulb(night);
 fill("M22 190L86 178L229 166L265 190H320L321 205H612V230Q611 242 590 244H65Q45 240 35 218Z","#ee4826");
 const depth=docked?0:HULL_DEPTH_EXTENSION;
 fill("M35 228H612L605 "+(239+depth)+"Q600 "+(244+depth)+" 581 "+(244+depth)+"H65Q45 "+(241+depth)+" 35 228Z","#a82f2b");
@@ -1040,6 +1041,14 @@ function drawSettledSnow(amount,night,toX,toY,scale){
  }
  c.restore();
 }
+function drawBowBulb(night){
+ const shade=c.createLinearGradient(0,243,0,253);
+ shade.addColorStop(0,gearColor("#a40030",night));
+ shade.addColorStop(.55,gearColor("#94002b",night));
+ shade.addColorStop(1,gearColor("#75001f",night));
+ // The upper bow silhouette overlaps this rounded continuation of the keel.
+ fill("M42 238C35 240 30 244 25 244C18 244 13 246 13 249C13 252 17 253 23 253C32 253 38 251 45 250Z",shade);
+}
 function ship(night,crane=null,dpProgress=null,docked=false,atmosphere=null){
  if(!assetAvailable(shipArt)){
   // Reserve the placeholder for a failed image, not the initial download.
@@ -1053,6 +1062,7 @@ function ship(night,crane=null,dpProgress=null,docked=false,atmosphere=null){
  const depth=docked?0:HULL_DEPTH_EXTENSION;
  const width=sw*scale,height=sh*scale+depth;
  const toX=x=>dx+(x-sx)*scale,toY=y=>dy+(y-sy)*scale;
+ if(depth)drawBowBulb(artNight);
  deckGear(night,dpProgress,toX,toY,scale);
  c.save();
  c.imageSmoothingEnabled=true;c.imageSmoothingQuality="high";
