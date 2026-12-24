@@ -626,8 +626,9 @@ const SHIP_ART_CROP={x:58,y:8,w:2070,h:700};
 const SHIP_ART_WIDTH=620;
 const SHIP_ART_SCALE=SHIP_ART_WIDTH/SHIP_ART_CROP.w;
 const SHIP_ART_LEFT=5, SHIP_ART_BOTTOM=244;
-const HULL_LOWER_ART_Y=680;
+const HULL_LOWER_ART_Y=676;
 const HULL_DEPTH_EXTENSION=12;
+const HULL_BULB_JOIN_Y=244;
 // Deterministic cycle: preview, pause, seek and export use the same timeline.
 function cranePose(progress,docked=false){
  const smooth=(a,b)=>{const t=clampV((progress-a)/(b-a),0,1);return t*t*(3-2*t);};
@@ -671,6 +672,29 @@ function vesselArtwork(night){
   artShade=shade;
  }
  return shadedArt;
+}
+let lowerHullArt=null,lowerHullArtShade=-1;
+function paintedLowerHull(art,night,topsideFraction){
+ const {x,y,w,h}=SHIP_ART_CROP;
+ if(!lowerHullArt){
+  lowerHullArt=document.createElement("canvas");
+  lowerHullArt.width=w;
+  lowerHullArt.height=(y+h-HULL_LOWER_ART_Y)*2;
+ }
+ const shade=Math.round(night*82);
+ if(shade!==lowerHullArtShade){
+  const ctx=lowerHullArt.getContext("2d");
+  const pixels=lowerHullArt.height;
+  ctx.clearRect(0,0,w,pixels);
+  ctx.drawImage(art,x,HULL_LOWER_ART_Y,w,pixels/2,0,0,w,pixels);
+  // Tint the existing hull silhouette instead of stretching paint with markings.
+  ctx.globalCompositeOperation="source-atop";
+  ctx.fillStyle=gearColor("#f4281b",night);
+  ctx.fillRect(0,0,w,topsideFraction*pixels);
+  ctx.globalCompositeOperation="source-over";
+  lowerHullArtShade=shade;
+ }
+ return lowerHullArt;
 }
 // Reuse the original lattice-boom artwork. Its pivot and the new cable
 // anchors are projected in ship coordinates; the IMECA tower never rotates.
@@ -1042,12 +1066,12 @@ function drawSettledSnow(amount,night,toX,toY,scale){
  c.restore();
 }
 function drawBowBulb(night){
- const shade=c.createLinearGradient(0,243,0,253);
+ const shade=c.createLinearGradient(0,HULL_BULB_JOIN_Y,0,265);
  shade.addColorStop(0,gearColor("#a40030",night));
  shade.addColorStop(.55,gearColor("#94002b",night));
  shade.addColorStop(1,gearColor("#75001f",night));
- // The upper bow silhouette overlaps this rounded continuation of the keel.
- fill("M42 238C35 240 30 244 25 244C18 244 13 246 13 249C13 252 17 253 23 253C32 253 38 251 45 250Z",shade);
+ // The painted stem overlaps the root. The fuller, lower lobe sits below the waterline.
+ fill("M42 242C35 243 31 245 25 246C18 246 13 248 12 252C10 258 14 262 21 263C31 265 40 260 48 253L55 244Z",shade);
 }
 function ship(night,crane=null,dpProgress=null,docked=false,atmosphere=null){
  if(!assetAvailable(shipArt)){
@@ -1094,10 +1118,11 @@ function ship(night,crane=null,dpProgress=null,docked=false,atmosphere=null){
  c.clip("evenodd");
  const art=vesselArtwork(artNight);
  if(depth){
-  // Extend the plain underwater hull below the original red topsides.
-  const top=HULL_LOWER_ART_Y-sy,bottom=sh-top;
+  const top=HULL_LOWER_ART_Y-sy,lowerHeight=height-top*scale;
+  const lowerY=toY(HULL_LOWER_ART_Y);
+  const topsideFraction=(HULL_BULB_JOIN_Y-lowerY)/lowerHeight;
   c.drawImage(art,sx,sy,sw,top,dx,dy,width,top*scale);
-  c.drawImage(art,sx,HULL_LOWER_ART_Y,sw,bottom,dx,toY(HULL_LOWER_ART_Y),width,bottom*scale+depth);
+  c.drawImage(paintedLowerHull(art,artNight,topsideFraction),dx,lowerY,width,lowerHeight);
  }else c.drawImage(art,sx,sy,sw,sh,dx,dy,width,height);
  // Cover the marked aft hull grille with the same adjacent red hull paint.
  // Sample at the same vertical level so the original waterline and shading remain.
