@@ -573,7 +573,8 @@ function particleSeed(j,salt){
 }
 function fallbackShip(night,docked=false){
 fill("M22 190L86 178L229 166L265 190H320L321 205H612V230Q611 242 590 244H65Q45 240 35 218Z","#ee4826");
-fill("M35 228H612L605 239Q600 244 581 244H65Q45 241 35 228Z","#a82f2b");
+const depth=docked?0:HULL_DEPTH_EXTENSION;
+fill("M35 228H612L605 "+(239+depth)+"Q600 "+(244+depth)+" 581 "+(244+depth)+"H65Q45 "+(241+depth)+" 35 228Z","#a82f2b");
 fill("M22 190L67 185L112 167L139 150L150 113H244L256 143L266 190V205L22 201Z","#f3f5ef");
 fill("M145 113H248L242 101H159Z","#ed5b33");fill("M151 115H246L241 129H156Z",mix("#163e57","#b5a56b",clampV(night,0,1)));
 stroke("M167 114L170 129M184 114L185 129M201 114V129M219 114L217 129M235 114L232 129","#e9f2f0",2.7);
@@ -624,6 +625,8 @@ const SHIP_ART_CROP={x:58,y:8,w:2070,h:700};
 const SHIP_ART_WIDTH=620;
 const SHIP_ART_SCALE=SHIP_ART_WIDTH/SHIP_ART_CROP.w;
 const SHIP_ART_LEFT=5, SHIP_ART_BOTTOM=244;
+const HULL_LOWER_ART_Y=680;
+const HULL_DEPTH_EXTENSION=12;
 // Deterministic cycle: preview, pause, seek and export use the same timeline.
 function cranePose(progress,docked=false){
  const smooth=(a,b)=>{const t=clampV((progress-a)/(b-a),0,1);return t*t*(3-2*t);};
@@ -1047,6 +1050,8 @@ function ship(night,crane=null,dpProgress=null,docked=false,atmosphere=null){
  const artNight=clampV(night+(atmosphere?.cloudShade||0)*.62,0,1);
  const {x:sx,y:sy,w:sw,h:sh}=SHIP_ART_CROP;
  const scale=SHIP_ART_SCALE,dx=SHIP_ART_LEFT,dy=SHIP_ART_BOTTOM-sh*scale;
+ const depth=docked?0:HULL_DEPTH_EXTENSION;
+ const width=sw*scale,height=sh*scale+depth;
  const toX=x=>dx+(x-sx)*scale,toY=y=>dy+(y-sy)*scale;
  deckGear(night,dpProgress,toX,toY,scale);
  c.save();
@@ -1060,7 +1065,7 @@ function ship(night,crane=null,dpProgress=null,docked=false,atmosphere=null){
  const wireMask=[[1862,177],[1873,177],[1873,180],[1869,188],[1864,198],[1857.5,205.5],[1853.5,210],[1806,264.2],[1803,264.7],[1798,263.5],[1789,262.7],[1790,259],[1843,199],[1855,185]];
  const outline=pts=>{c.moveTo(toX(pts[0][0]),toY(pts[0][1]));for(const [x,y] of pts.slice(1))c.lineTo(toX(x),toY(y));c.closePath();};
  if(crane){
-  c.beginPath();c.rect(dx,dy,sw*scale,sh*scale);
+  c.beginPath();c.rect(dx,dy,width,height);
   c.rect(toX(1011),toY(387),(1935-1011)*scale,(454-387)*scale);
   outline([[1011,417],[1011,454],[1061,454],[969,541],[969,580],[945,580],[941,562],[938,541],[937,520],[1007,446],[1007,418]]);
   c.rect(toX(1735),toY(125),(1940-1735)*scale,(387-125)*scale);
@@ -1068,7 +1073,7 @@ function ship(night,crane=null,dpProgress=null,docked=false,atmosphere=null){
   // old-cable mask handles the original art there.
   c.clip("evenodd");
  }
- c.beginPath();c.rect(dx,dy,sw*scale,sh*scale);
+ c.beginPath();c.rect(dx,dy,width,height);
  c.rect(toX(521),toY(285),49*scale,39*scale);
  // Remove the two dark rectangular stubs on the wheelhouse roof.
  c.rect(toX(584),toY(279),25*scale,45*scale);
@@ -1077,10 +1082,16 @@ function ship(night,crane=null,dpProgress=null,docked=false,atmosphere=null){
  outline(wireMask);
  for(const mask of oldCableMasks)outline(mask);
  c.clip("evenodd");
- c.drawImage(vesselArtwork(artNight),sx,sy,sw,sh,dx,dy,sw*scale,sh*scale);
+ const art=vesselArtwork(artNight);
+ if(depth){
+  // Extend the plain underwater hull below the original red topsides.
+  const top=HULL_LOWER_ART_Y-sy,bottom=sh-top;
+  c.drawImage(art,sx,sy,sw,top,dx,dy,width,top*scale);
+  c.drawImage(art,sx,HULL_LOWER_ART_Y,sw,bottom,dx,toY(HULL_LOWER_ART_Y),width,bottom*scale+depth);
+ }else c.drawImage(art,sx,sy,sw,sh,dx,dy,width,height);
  // Cover the marked aft hull grille with the same adjacent red hull paint.
  // Sample at the same vertical level so the original waterline and shading remain.
- c.drawImage(vesselArtwork(artNight),1900,633,38,39,toX(1940),toY(633),90*scale,39*scale);
+ c.drawImage(art,1900,633,38,39,toX(1940),toY(633),90*scale,39*scale);
  c.restore();
  if(!crane){
  // Restore the small gold portion of the crane cap that the removed cable
@@ -1286,16 +1297,16 @@ function wave(y,amp,phase,color,wavelength,foam=0,night=0,swell=null,shadow=null
    c.restore();
  }
 }
-const FRONT_WAVE_LEVEL=259;
+const FRONT_WAVE_LEVEL=266;
 function surfaceRipples(x,t){
  return .75*Math.sin(x*.15-t*2.7)+.32*Math.sin(x*.23+t*1.6);
 }
 function hullContactAt(surface,heave,roll){
- const keel=hullPoint(310,242,heave,roll);
+ const keel=hullPoint(310,242+HULL_DEPTH_EXTENSION,heave,roll);
  const slope=Math.tan(roll);
  return x=>{
   const side=ramp(385,410,x)*(1-ramp(842,866,x));
-  const depth=keel.y+(x-keel.x)*slope-surface(x);
+  const depth=keel.y+(x-keel.x)*slope-7*(1-side)-surface(x);
   return side*ramp(0,3,depth)*(1-ramp(15,25,depth));
  };
 }
