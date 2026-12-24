@@ -176,7 +176,7 @@ function localMs(d,t){return Date.parse(d+"T"+t+":00Z");}
 function upcomingDate(d,vesselToday=d.dateLT){return d.dateLT>vesselToday?d.dateLT:vesselToday;}
 function snapshot(){
 const d=state.data;
-return {vessel:d.vessel,dateLT:d.dateLT,timeLT:d.timeLT,position:{...d.position},sog:Number(d.navigation.sog),pts:routePts().filter(p=>p.every(Number.isFinite))};
+return {vessel:d.vessel,dateLT:d.dateLT,timeLT:d.timeLT,position:{...d.position},sog:Number(d.navigation.sog),course:d.navigation.cog,pts:routePts().filter(p=>p.every(Number.isFinite))};
 }
 function dockedEnabled(){return $("docked").checked===true;}
 function dpEnabled(){return $("dp").checked===true&&!dockedEnabled();}
@@ -280,6 +280,18 @@ const plan=hours.map(h=>{
  }
  return {hourOffset:h,label:labelAt(lt),date:dateString(lt),utc,lat:p[0],lon:normLon(p[1]),dist,sog:n.sog,earlier,atStart:earlier&&n.sog>0&&!!proj&&Math.abs(dist)>=startDist&&routeDist<=0,atEnd:!earlier&&n.sog>0&&!!proj&&dist>=startDist&&routeDist>=total};
 });
+ for(let i=0;i<plan.length;i++){
+  const current=plan[i], neighbors=[[current,plan[i+1]],[plan[i-1],current]];
+  current.course=n.course;
+  for(const [a,b] of neighbors){
+   if(!a||!b)continue;
+   const north=b.lat-a.lat;
+   const east=shortLon(a.lon,b.lon)*cosDeg((a.lat+b.lat)/2);
+   if(Math.hypot(north,east)<1e-6)continue;
+   current.course=Math.atan2(east,north)/SKY_DEG;
+   break;
+  }
+ }
  return {plan,warning:(plan.some(p=>p.earlier)?"Earlier times use back-estimated positions at the entered SOG, not actual track or observed weather. ":"")+(startDist>3?"Position is "+startDist.toFixed(1)+" NM off the route; uses nearest route segment. ":"")+(plan.some(p=>p.atStart)?"Some earlier points reach route start; position held there. ":"")+(plan.some(p=>p.atEnd)?"Some forecast points reach route end; position held there.":"")};
 }
 function showPlan(plan){
@@ -1243,7 +1255,8 @@ function seaStyle(height,wind,period){
 }
 function waterSurface(y,amp,phase,wavelength,swell){
  const k=2*Math.PI/wavelength;
- const swellK=swell?2*Math.PI/swell.wavelength:0;
+ // The slightly oblique view lets a beam swell cross the screen diagonally.
+ const swellK=swell?2*Math.PI*(swell.alongView+.16*swell.acrossView)/swell.wavelength:0;
  return x=>y+amp*(Math.sin(x*k-phase)+.15*Math.sin(x*k*2-phase*1.35+.7))
   +(swell?swell.amp*Math.sin(x*swellK-swell.phase):0);
 }
@@ -1273,37 +1286,61 @@ function wave(y,amp,phase,color,wavelength,foam=0,night=0,swell=null,shadow=null
    c.restore();
  }
 }
-// Waterline points follow the same roll and heave as the vessel artwork.
-// Sample the rendered water along the hull. Averaging the three sections
-// softens short crests, while the fore/aft height difference drives pitch.
-function hullWaterline(surface,t){
+function hullWaterline(surface,t,heave,roll){
+ const keel=hullPoint(310,242,heave,roll);
+ const slope=Math.tan(roll);
  return x=>{
   const contact=ramp(345,391,x)*(1-ramp(852,900,x));
-  const ripples=.88*Math.sin(x*.15-t*2.7)+.40*Math.sin(x*.23+t*1.6);
-  return surface(x)+contact*(-8.4+ripples);
+  const ripples=1.5*Math.sin(x*.15-t*2.7)+.65*Math.sin(x*.23+t*1.6);
+  const water=surface(x)+contact*(-7.4+ripples);
+  // Keep a little water over the keel in a trough. Crests can still
+  // pass up the hull and the correction fades out ahead and astern.
+  const gap=Math.max(0,water-keel.y-(x-keel.x)*slope-ripples+2.4);
+  return water-contact*gap*gap/(1+gap);
  };
 }
-function drawHullContactShadow(surface,night){
+function drawHullContact(surface,night,t,height){
  const shadow=c.createLinearGradient(360,0,894,0);
  shadow.addColorStop(0,"#132d4400");
- shadow.addColorStop(.085,night>.5?"#091b31a6":"#10354d80");
- shadow.addColorStop(.91,night>.5?"#091b31a6":"#10354d80");
+ const shade=night>.5?"#091b31a6":"#10354d80";
+ shadow.addColorStop(.085,shade);
+ shadow.addColorStop(.91,shade);
  shadow.addColorStop(1,"#132d4400");
  c.save();c.fillStyle=shadow;c.beginPath();
  c.moveTo(360,surface(360)+.15);
  for(let x=363;x<=894;x+=3)c.lineTo(x,surface(x)+.15);
- for(let x=894;x>=360;x-=3)c.lineTo(x,surface(x)+2.6);
- c.closePath();c.fill();c.restore();
+ for(let x=894;x>=360;x-=3)c.lineTo(x,surface(x)+1.7);
+ c.closePath();c.fill();
+ // Short reflections move along the same foreground profile as the hull overlap.
+ c.strokeStyle=mix("#b6e5ec","#83b1d0",night);
+ c.lineCap="round";
+ const strength=.15+.16*ramp(.4,3,height);
+ for(let j=0;j<15;j++){
+  const seed=particleSeed(j,124);
+  const x=363+(j*34+seed*20+t*(17+seed*9))%515;
+  const end=x+6+seed*13;
+  const inset=2.3+seed*4;
+  c.globalAlpha=strength*(.40+seed*.60)*ramp(363,391,x)*(1-ramp(857,898,end));
+  c.lineWidth=.65+seed*.52;
+  c.beginPath();c.moveTo(x,surface(x)+inset);
+  c.lineTo((x+end)/2,surface((x+end)/2)+inset);
+  c.lineTo(end,surface(end)+inset);c.stroke();
+ }
+ c.restore();
 }
-function waveFollowingPose(surface,sea){
+// Averaging three hull sections softens short crests. The difference
+// in surface height between bow and stern drives the vessel's pitch.
+function waveFollowingPose(surface,sea,beamSwell=0){
  if(!sea.heave&&!sea.pitch)return {heave:0,roll:0};
  const section=x=>(surface(x-26)+2*surface(x)+surface(x+26))/4;
  const bow=section(409),mid=section(616),stern=section(823);
  const lift=(bow+2*mid+stern)/4-271;
  const slope=Math.atan2(stern-bow,823-409);
+ const heaveLimit=sea.heave*(1+beamSwell);
+ const pitchLimit=sea.pitch*(1-.70*beamSwell);
  return {
-  heave:sea.heave?sea.heave*Math.tanh(lift/sea.heave):0,
-  roll:sea.pitch?sea.pitch*Math.tanh(.94*slope/sea.pitch):0
+  heave:heaveLimit?heaveLimit*Math.tanh(lift/heaveLimit):0,
+  roll:pitchLimit?pitchLimit*Math.tanh(.94*slope/pitchLimit):0
  };
 }
 function hullPoint(x,y,lift,roll){
@@ -1380,6 +1417,11 @@ function drawBowSpray(impact,age,height,wind,night){
  c.stroke();
  c.restore();
 }
+function swellInView(s){
+ const ahead=Number.isFinite(s.course)?s.course:s.windWaveDirection??s.waveDirection??s.direction;
+ const angle=Number.isFinite(s.swellDirection)&&Number.isFinite(ahead)?(s.swellDirection-ahead)*SKY_DEG:0;
+ return {along:Math.cos(angle),across:Math.sin(angle)};
+}
 // Integrate movement across the hourly timeline instead of multiplying the
 // current speed by elapsed time. This avoids clouds jumping backwards and
 // wave phases resetting when the forecast changes or a scene is selected.
@@ -1390,12 +1432,7 @@ function motionAt(rows,ms,duration){
  const speed=s=>2+Math.max(0,Number.isFinite(s.wind)?s.wind:0)*.85;
  const frequency=(period,fallback)=>2*Math.PI*2.5/clampV(period>0?period:fallback,3,22);
  const windFrequency=s=>frequency(s.windWavePeriod,s.period>0?s.period:8);
- const swellFrequency=s=>{
-   const windFrom=s.windWaveDirection??s.waveDirection??s.direction;
-   const projection=Number.isFinite(s.swellDirection)&&Number.isFinite(windFrom)
-    ? Math.cos((s.swellDirection-windFrom)*Math.PI/180):1;
-   return frequency(s.swellPeriod,11)*projection;
- };
+ const swellFrequency=s=>frequency(s.swellPeriod,11);
  let cloudTravel=0,wavePhase=0,swellPhase=0;
  for(let j=0;j<rows.length-1;j++){
    const a=rows[j],b=rows[j+1],span=b.hourOffset-a.hourOffset;
@@ -1888,9 +1925,14 @@ const windWave=interp("windWave"),swellHeight=interp("swell");
 const hasComponents=windWave!==null&&swellHeight!==null&&Math.hypot(windWave,swellHeight)>0;
 const componentHeight=Math.hypot(windWave,swellHeight);
 const amp=hasComponents?sea.amp*windWave/componentHeight:sea.amp;
+const swellA=swellInView(s),swellB=swellInView(b);
 const swell=hasComponents&&swellHeight>0?{
  amp:sea.amp*swellHeight/componentHeight,
  wavelength:75+19*clampV(interp("swellPeriod")||11,3,22),
+ // A swell crossing the view rises and falls here even when its crests
+ // travel mainly toward or away from the camera.
+ alongView:blend(swellA.along,swellB.along,transition),
+ acrossView:blend(swellA.across,swellB.across,transition),
  phase:motion.swellPhase
 }:null;
 const windWavelength=hasComponents?75+19*clampV(interp("windWavePeriod")||period,3,22):sea.wavelength;
@@ -1903,11 +1945,12 @@ const windDrift=2+Math.max(0,wind)*.85;
 const rainSlope=(windDrift*2.8+30*gustPulse)/180;
 const spray=clampV(sea.foam+.16*gustPulse*clampV(height/3,0,1),0,.85);
 const tide=docked?dockedTideOffset(data,s,b,f):0;
-const swellLayer=(weight,shift,m=motion)=>swell&&{...swell,amp:swell.amp*weight,phase:m.swellPhase+shift};
+const swellLayer=(weight,depth,m=motion)=>swell&&{...swell,amp:swell.amp*weight,phase:m.swellPhase-depth*swell.acrossView};
 const foregroundSurface=m=>waterSurface(271,amp*.90,m.wavePhase+1.9,windWavelength*.91,swellLayer(.90,1.9,m));
 const foreground=foregroundSurface(motion);
-const {heave,roll}=waveFollowingPose(foreground,sea);
-const waterline=hullWaterline(foreground,t);
+const beamSwell=swell?Math.abs(swell.acrossView)*swell.amp/sea.amp:0;
+const {heave,roll}=waveFollowingPose(foreground,sea,beamSwell);
+const waterline=hullWaterline(foreground,t,heave,roll);
 c.setTransform(1920/900,0,0,1920/900,0,0);
 // Full-bleed animated scene: no outer frame, no weather over the cards.
 rect(0,0,900,506.25,"#edf3f7");
@@ -1997,7 +2040,7 @@ const nearSwell=swellLayer(.74,3.8);
 if(docked)drawDockedWaterForeground(night,tide);
 else{
  wave(271,amp*.90,phase+1.9,mix("#358eae","#173d58",night),windWavelength*.91,spray*.82,night,swellLayer(.90,1.9),shadow,waterline);
- drawHullContactShadow(waterline,night);
+ drawHullContact(waterline,night,t,height);
  wave(296,amp*.74,phase+3.8,mix("#237a9e","#102b44",night),windWavelength*.83,spray*.56,night,nearSwell,shadow);
 }
 if(rainHere>0){
@@ -2013,9 +2056,9 @@ if(!docked&&height>=1.8){
   if(age>t)break;
   const at=frame===0?motion:motionAt(data,ms-age*1000,duration);
   const profile=frame===0?foreground:foregroundSurface(at);
-  const pose=frame===0?{heave,roll}:waveFollowingPose(profile,sea);
+   const pose=frame===0?{heave,roll}:waveFollowingPose(profile,sea,beamSwell);
   const bow=hullPoint(17,239,pose.heave,pose.roll);
-  const surface=(frame===0?waterline:hullWaterline(profile,t-age))(bow.x);
+   const surface=(frame===0?waterline:hullWaterline(profile,t-age,pose.heave,pose.roll))(bow.x);
   const gap=surface-bow.y;
   if(later&&later.gap<=0&&gap>0){
    if(later.age<.75)drawBowSpray(later.point,Math.max(.035,later.age),height,wind,night);
